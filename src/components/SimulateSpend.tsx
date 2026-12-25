@@ -2,31 +2,37 @@
  * verdad lo paga (PLA-04, 22 y 29, aprobadas el 2026-12-23).
  *
  *   - Una vez, con débito: contra lo disponible.
- *   - Una vez, con tarjeta: contra la capacidad de pago del mes en que se paga,
- *     en las cuotas que se elijan, y mes a mes en los saldos de Próximos.
+ *   - Una vez, con tarjeta: el recorrido hasta la fecha de pago (`CardRoute`), y
+ *     cada cuota contra el sueldo que la paga. El gasto puede ser de la casa o a
+ *     medias: de tu sueldo sale solo tu parte.
  *   - Cada mes: el saldo de cada ciclo con ese gasto fijo dentro.
  *
  * Son números, no un consejo (ADR-0004), y nada se escribe hasta pasar a
  * registrar el gasto, crear el gasto fijo o crear el ahorro. */
-import { useEffect, useId, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useId, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
+import type { AfterExpenseResult, PlannedExpense } from "../data/afterExpense";
 import { cuotaOptions } from "../data/cuotas";
-import { dayMonthLabel, dayMonthMaybeYear } from "../data/format";
+import { dayMonthLabel } from "../data/format";
 import type { ProfileDocument } from "../data/model";
 import { formatMoney, montoEditable, montoSimulado, simboloDeMoneda, splitMinor } from "../data/money";
 import { capacityOnDate } from "../data/paymentCapacity";
 import type { PersonalCycleView } from "../data/personalCycle";
 import { cardCurrencies } from "../data/selectors";
-import { cardPaymentsOf, cyclesWithMonthly, cyclesWithPayments, firstDayIn, type SimulatedCycle } from "../data/simulateSpend";
+import { financialMonthKeyOf } from "../data/dates";
+import { cardPaymentsOf, cardRouteOf, cyclesWithMonthly, cyclesWithPayments, firstDayIn, routeSpan, sharedPayments, type SimulatedCycle, type SimulatedScope } from "../data/simulateSpend";
 import { cycleMonthName, type UpcomingCycleRow } from "../data/upcomingCycles";
-import { accountViews } from "../state/views";
+import { accountViews, cardViews } from "../state/views";
 import { categoryColor } from "../visual-kit/categoryVisual";
+import { cardTone } from "./CardCarousel";
+import { CardRoute, type RouteMonth } from "./CardRoute";
 import { DateField } from "./DateField";
 import { DESTINOS, GoalCreateForm } from "./Goals";
 import { MarcaCategoria } from "./MarcaCategoria";
 import { stageName } from "./PaymentCapacity";
+import { SwitchRow } from "./ProductPrimitives";
 import { RuleForm } from "./Recurrences";
 import { Select } from "./Select";
-import { DetailSheet } from "./TaskPrimitives";
+import { DetailSheet, IssuerBadge, issuerMonogram } from "./TaskPrimitives";
 import type { MovementDraft } from "./TransactionDialog";
 import { HojaPie } from "./HojaPie";
 
@@ -41,6 +47,12 @@ export interface SimulateGroup { id: string; name: string; emoji?: string; color
 export interface SimulateContext {
   /** Los ciclos de Próximos, desde el que está en curso. */
   cycles: UpcomingCycleRow[];
+  /** Los mismos ciclos más lejos: doce cuotas pasan de los seis de Próximos. */
+  cyclesAhead?: (count: number) => UpcomingCycleRow[];
+  /** Lo mismo que se lee al registrar un gasto: cuánto baja lo disponible. */
+  preview?: (expense: PlannedExpense) => AfterExpenseResult;
+  /** La casa que compartes, para simular un gasto de la casa o a medias. */
+  house?: { doc: ProfileDocument; me: string; members: { id: string; name: string }[] };
   /** Tu parte de la casa en el ciclo, para «Crear ahorro». */
   houseShareMinor: number;
   onRegister: (draft: MovementDraft) => void;
@@ -54,6 +66,7 @@ interface Simulation {
   date: string;
   count: number;
   withInterest: boolean;
+  scope: SimulatedScope;
   groupId: string;
   /** Cada mes: el ciclo en que empieza. */
   from: string;
@@ -63,7 +76,7 @@ export function SimulateSpend({ open, onClose, view, doc, groups, context, onNot
   open: boolean; onClose: () => void; view: PersonalCycleView; doc?: ProfileDocument; groups: SimulateGroup[]; context?: SimulateContext; onNotify?: (message: string) => void;
 }) {
   const cycles = context?.cycles ?? [];
-  const blank: Simulation = { mode: "once", raw: "", source: "debito", date: view.today, count: 1, withInterest: false, groupId: "", from: (cycles[1] ?? cycles[0])?.cycle ?? "" };
+  const blank: Simulation = { mode: "once", raw: "", source: "debito", date: view.today, count: 1, withInterest: false, scope: "personal", groupId: "", from: (cycles[1] ?? cycles[0])?.cycle ?? "" };
   const [sim, setSim] = useState<Simulation | null>(null);
   const [step, setStep] = useState<"simular" | "ahorro" | "fijo">("simular");
   const now = sim ?? blank;
@@ -76,10 +89,10 @@ export function SimulateSpend({ open, onClose, view, doc, groups, context, onNot
   const card = doc?.creditCards.find((candidate) => candidate.id === now.source);
 
   return (
-    <DetailSheet live={step === "simular"} open={open} onClose={close}
+    <DetailSheet live={step === "simular"} wide={step === "simular" && card != null && now.mode === "once"} open={open} onClose={close}
       title={step === "ahorro" ? "Nuevo ahorro" : step === "fijo" ? "Nuevo gasto fijo" : "Simular un gasto"}
       action={step === "simular" ? undefined : <button type="button" className="button-secondary limit-back" onClick={() => setStep("simular")}>Ver simulación</button>}>
-      {step === "simular" && <SimulateBody sim={now} onChange={(patch) => setSim({ ...now, ...patch })} amount={amount} view={view} doc={doc} groups={groups} cycles={cycles} startDay={startDay}
+      {step === "simular" && <SimulateBody sim={now} onChange={(patch) => setSim({ ...now, ...patch })} amount={amount} view={view} doc={doc} groups={groups} cycles={cycles} startDay={startDay} context={context}
         onRegister={context && ((draft) => { close(); context.onRegister(draft); })}
         onSave={context && doc ? () => setStep("ahorro") : undefined}
         onFixed={() => setStep("fijo")} />}
@@ -94,8 +107,8 @@ export function SimulateSpend({ open, onClose, view, doc, groups, context, onNot
 /** En qué moneda se paga con esa tarjeta: la de la pantalla, si la tiene. */
 const laneOf = (card: ProfileDocument["creditCards"][number], currency: string) => (cardCurrencies(card).includes(currency) ? currency : card.currency);
 
-function SimulateBody({ sim, onChange, amount, view, doc, groups, cycles, startDay, onRegister, onSave, onFixed }: {
-  sim: Simulation; onChange: (patch: Partial<Simulation>) => void; amount: number; view: PersonalCycleView; doc?: ProfileDocument; groups: SimulateGroup[]; cycles: UpcomingCycleRow[]; startDay: number;
+function SimulateBody({ sim, onChange, amount, view, doc, groups, cycles, startDay, context, onRegister, onSave, onFixed }: {
+  sim: Simulation; onChange: (patch: Partial<Simulation>) => void; amount: number; view: PersonalCycleView; doc?: ProfileDocument; groups: SimulateGroup[]; cycles: UpcomingCycleRow[]; startDay: number; context?: SimulateContext;
   onRegister?: (draft: MovementDraft) => void; onSave?: () => void; onFixed: () => void;
 }) {
   const id = useId();
@@ -121,36 +134,46 @@ function SimulateBody({ sim, onChange, amount, view, doc, groups, cycles, startD
       type: "expense", cardId: card.id, cardCurrency: lane, date: sim.date,
       // Con una tarjeta sólo en dólares, los soles simulados no son el monto.
       ...(lane === view.currency ? { amount: montoEditable(amount / 100) } : {}),
+      ...(sim.scope !== "personal" ? { alcance: sim.scope } : {}),
       ...(sim.count > 1 ? { installments: { count: sim.count, ...(interest > 0 && lane === view.currency ? { interest: montoEditable(interest / 100) } : {}) } } : {})
     });
   };
 
+  const route = card != null && !monthly && doc != null;
+  const amountField = (
+    <label className="field personal-simulate-input">
+      <span>Monto</span>
+      <span className="input-affix"><b>{simboloDeMoneda(view.currency)}</b>
+        <input id={id} autoFocus inputMode="decimal" value={sim.raw} placeholder="0.00" onChange={(event) => onChange({ raw: event.target.value })} />
+      </span>
+    </label>
+  );
+  const source = monthly ? (
+    <div className="personal-simulate-source">
+      {cards.length > 0 && <div className="field"><span>Pagado con</span><Select value={card ? sim.source : "debito"} onChange={(next) => onChange({ source: next })} ariaLabel="Pagado con" options={[{ value: "debito", label: "Débito" }, ...cards.map((candidate) => ({ value: candidate.id, label: candidate.name }))]} /></div>}
+      <div className="field"><span>Desde</span><Select value={sim.from} onChange={(from) => onChange({ from })} ariaLabel="Desde" options={cycles.map(({ cycle }) => ({ value: cycle, label: `${capital(nameOf(cycle))} ${cycle.slice(0, 4)}` }))} /></div>
+    </div>
+  ) : cards.length > 0 && doc && <SourcePicker doc={doc} value={card ? sim.source : "debito"} date={sim.date} onPick={(next) => onChange({ source: next })} />;
+
   return (
-    <section className="house-detail personal-simulate">
-      {cycles.length > 0 && (
-        <span className="house-seg simulate-mode" role="group" aria-label="Frecuencia del gasto">
-          <button type="button" aria-pressed={!monthly} onClick={() => onChange({ mode: "once" })}>Una vez</button>
-          <button type="button" aria-pressed={monthly} onClick={() => onChange({ mode: "monthly" })}>Cada mes</button>
-        </span>
-      )}
-      {usual}
-      <label className="field personal-simulate-input">
-        <span>Monto</span>
-        <span className="input-affix"><b>{simboloDeMoneda(view.currency)}</b>
-          <input id={id} autoFocus inputMode="decimal" value={sim.raw} placeholder="0.00" onChange={(event) => onChange({ raw: event.target.value })} />
-        </span>
-      </label>
-      {(cards.length > 0 || monthly) && (
-        <div className="personal-simulate-source">
-          {cards.length > 0 && <div className="field"><span>Pagado con</span><Select value={card ? sim.source : "debito"} onChange={(source) => onChange({ source })} ariaLabel="Pagado con" options={[{ value: "debito", label: "Débito" }, ...cards.map((candidate) => ({ value: candidate.id, label: candidate.name }))]} /></div>}
-          {monthly
-            ? <div className="field"><span>Desde</span><Select value={sim.from} onChange={(from) => onChange({ from })} ariaLabel="Desde" options={cycles.map(({ cycle }) => ({ value: cycle, label: `${capital(nameOf(cycle))} ${cycle.slice(0, 4)}` }))} /></div>
-            : card && <div className="field"><span>Fecha de compra</span><DateField value={sim.date} onChange={(next) => onChange({ date: next < view.today ? view.today : next })} ariaLabel="Fecha de compra" /></div>}
-        </div>
-      )}
+    <section className={`house-detail personal-simulate ${route ? "is-route" : ""}`.trim()}>
+      <div className="simulate-start">
+        {cycles.length > 0 && (
+          <span className="house-seg simulate-mode" role="group" aria-label="Frecuencia del gasto">
+            <button type="button" aria-pressed={!monthly} onClick={() => onChange({ mode: "once" })}>Una vez</button>
+            <button type="button" aria-pressed={monthly} onClick={() => onChange({ mode: "monthly" })}>Cada mes</button>
+          </span>
+        )}
+        {usual}
+        {route
+          ? <div className="simulate-pair">{amountField}<div className="field"><span>Fecha de compra</span><DateField value={sim.date} onChange={(next) => onChange({ date: next < view.today ? view.today : next })} ariaLabel="Fecha de compra" /></div></div>
+          : amountField}
+        {source}
+      </div>
       {monthly
         ? <CycleBalances title="Saldo de tu sueldo con este gasto" cycles={cyclesWithMonthly(cycles, amount, sim.from)} nameOf={nameOf} m={m} note={amount > 0 ? `${m(amount * 12)} al año.` : undefined} />
-        : <OnceAnswer sim={sim} onChange={onChange} amount={amount} view={view} doc={doc} card={card} cycles={cycles} startDay={startDay} nameOf={nameOf} m={m} />}
+        : route ? <CardAnswer sim={sim} onChange={onChange} amount={amount} view={view} doc={doc} card={card} context={context} startDay={startDay} m={m} />
+        : <DebitAnswer amount={amount} view={view} m={m} />}
       {!monthly && <GroupAnswer groups={groups} groupId={sim.groupId} onPick={(groupId) => onChange({ groupId })} amount={amount} m={m} />}
       {(monthly || onRegister) && (
         <HojaPie>
@@ -166,100 +189,162 @@ function SimulateBody({ sim, onChange, amount, view, doc, groups, cycles, startD
   );
 }
 
-/** Una vez: la respuesta y, con tarjeta, sus cuotas y los meses que las pagan. */
-function OnceAnswer({ sim, onChange, amount, view, doc, card, cycles, startDay, nameOf, m }: {
-  sim: Simulation; onChange: (patch: Partial<Simulation>) => void; amount: number; view: PersonalCycleView; doc?: ProfileDocument; card?: ProfileDocument["creditCards"][number];
-  cycles: UpcomingCycleRow[]; startDay: number; nameOf: (cycle: string) => string; m: (minor: number) => string;
-}) {
-  const cardId = card?.id;
-  const paid = useMemo(() => (!cardId || !view.capacity || !doc ? undefined
-    : capacityOnDate(doc, view.capacity, sim.date).flatMap((entry) => entry.cards.filter((candidate) => candidate.cardId === cardId).map((candidate) => ({ ...candidate, stage: entry.stage })))[0]),
-  [cardId, view.capacity, doc, sim.date]);
-  const tea = sim.withInterest ? card?.annualRatePercent : undefined;
-  /* La cuota es la que quedaría registrada: el total repartido sin perder un céntimo. */
-  const options = card ? cuotaOptions(amount, tea).map((option) => ({ ...option, monthlyMinor: splitMinor(option.totalMinor, option.count)[0] })) : [];
-  const chosen = options.find((option) => option.count === sim.count);
-  const payments = useMemo(() => (doc && cardId && amount > 0
-    ? cardPaymentsOf(doc, cardId, { amountMinor: amount, interestMinor: chosen?.interestMinor, count: sim.count, date: sim.date, currency: view.currency }) : []),
-  [doc, cardId, amount, chosen?.interestMinor, sim.count, sim.date, view.currency]);
-  const quotas = sim.count > 1 && chosen != null;
-  const pays = quotas ? chosen.monthlyMinor : amount;
-  const name = !paid || paid.stage.current ? "disponible" : `capacidad de pago de ${stageName(paid.stage)}`;
-  const total = paid ? paid.stage.amountMinor : view.availableMinor;
-  const left = total - pays;
-  const fits = left >= 0;
-  const dueOn = payments[0]?.dueOn ?? paid?.dueOn;
-  const due = dueOn ? `Pago: ${dayMonthLabel(dueOn)}` : "";
-  /* Con tarjeta y sin un sueldo previsto que la pague no hay contra qué medir:
-     compararla con el dinero de hoy daba una respuesta de otro mes. */
-  const unknown = card != null && !paid;
+interface Choice { value: string; name: string; label: ReactNode; detail?: string }
 
-  const simulated = cyclesWithPayments(cycles, payments, startDay);
-  const first = simulated.find((cycle) => cycle.chargeMinor > 0);
-  const base = first && first.beforeMinor > 0 ? first : undefined;
-  const last = payments.at(-1);
-  /* La capacidad cuenta también el dinero de tus cuentas. Si el sueldo de ese mes
-     no cubre el pago, se dice aquí mismo: abajo ese mes sale en negativo. */
-  const beyond = fits && first && first.afterMinor < 0 ? first : undefined;
+/** Una fila de opciones en la que se elige una: con flechas y con el dedo. */
+function Choices({ title, options, value, onPick, className = "" }: { title: string; options: Choice[]; value: string; onPick: (value: string) => void; className?: string }) {
+  const move = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const by = ["ArrowRight", "ArrowDown"].includes(event.key) ? 1 : ["ArrowLeft", "ArrowUp"].includes(event.key) ? -1 : 0;
+    if (!by) return;
+    event.preventDefault();
+    const next = (index + by + options.length) % options.length;
+    onPick(options[next]!.value);
+    (event.currentTarget.parentElement?.children[next] as HTMLElement | undefined)?.focus();
+  };
+  return (
+    <div className={`simulate-choices ${className}`.trim()} role="radiogroup" aria-label={title}>
+      {options.map((option, index) => (
+        <button key={option.value} type="button" role="radio" aria-checked={option.value === value} tabIndex={option.value === value ? 0 : -1} aria-label={[option.name, option.detail].filter(Boolean).join(", ")}
+          onClick={() => onPick(option.value)} onKeyDown={(event) => move(event, index)}><span>{option.label}{option.detail && <small>{option.detail}</small>}</span></button>
+      ))}
+    </div>
+  );
+}
+
+/** Débito o una tarjeta, con el día en que se pagaría con cada una. */
+function SourcePicker({ doc, value, date, onPick }: { doc: ProfileDocument; value: string; date: string; onPick: (value: string) => void }) {
+  const views = useMemo(() => cardViews(doc), [doc]);
+  const options: Choice[] = [
+    { value: "debito", name: "Débito", label: "Débito", detail: "Pago inmediato" },
+    ...doc.creditCards.filter((card) => card.deletedAt == null && !card.archived).map((card) => {
+      const look = views.find((candidate) => candidate.id === card.id);
+      const due = cardRouteOf(doc, card.id, date)?.dueOn;
+      return {
+        value: card.id, name: card.name, detail: due ? `Pago ${dayMonthLabel(due)}` : undefined,
+        label: <>{look && <IssuerBadge text={look.shortLabel?.trim() || issuerMonogram(look.issuerName, look.name)} color={look.color} on={cardTone(look.colorRole).on} />}{card.name}</>
+      };
+    })
+  ];
+  return <div className="field simulate-source"><span>Pagado con</span><Choices title="Pagado con" options={options} value={value} onPick={onPick} /></div>;
+}
+
+/** Una vez, con débito: contra lo disponible. */
+function DebitAnswer({ amount, view, m }: { amount: number; view: PersonalCycleView; m: (minor: number) => string }) {
+  const total = view.availableMinor;
+  const left = total - amount;
+  const fits = left >= 0;
+  return (
+    <>
+      <span className="personal-stack is-gauge" role="img" aria-label={`Gasto ${m(amount)}, disponible ${m(total)}`}>
+        {amount > 0 && <i style={{ width: `${pct(amount, Math.max(total, amount))}%`, background: fits ? "var(--color-ink-primary)" : "var(--color-data-outflow)" }} />}
+        <i style={{ flex: 1, background: "var(--color-data-income)" }} />
+      </span>
+      <div className={`personal-answer ${amount === 0 ? "" : fits ? "is-ok" : "is-over"}`.trim()} aria-live="polite">
+        <strong>{amount === 0 ? `Disponible: ${m(total)}` : fits ? "Dentro de tu disponible" : `Supera tu disponible por ${m(-left)}`}</strong>
+        {amount > 0 && fits && <span>Saldo después del gasto: {m(left)}</span>}
+      </div>
+    </>
+  );
+}
+
+/** Los ciclos que se piden: el pago más lejano de doce cuotas entra entero. */
+const CICLOS_A_LA_VISTA = 15;
+
+/** Una vez, con tarjeta: cuándo se paga, en qué cuotas y con qué sueldos. */
+function CardAnswer({ sim, onChange, amount, view, doc, card, context, startDay, m }: {
+  sim: Simulation; onChange: (patch: Partial<Simulation>) => void; amount: number; view: PersonalCycleView; doc: ProfileDocument; card: ProfileDocument["creditCards"][number];
+  context?: SimulateContext; startDay: number; m: (minor: number) => string;
+}) {
+  const house = context?.house;
+  const others = house?.members.filter((member) => member.id !== house.me) ?? [];
+  const otherName = others.length === 1 ? others[0]!.name : "La casa";
+  const scopes: Choice[] = others.length === 0 ? [] : [
+    { value: "personal", name: "Personal", label: "Personal" }, { value: "casa", name: "La casa", label: "La casa" },
+    ...(others.length === 1 ? [{ value: "medias", name: "A medias", label: "A medias" }] : [])
+  ];
+  const look = useMemo(() => cardViews(doc).find((candidate) => candidate.id === card.id), [doc, card.id]);
+  // No dependen de la compra: se leen una vez, no con cada tecla ni al arrastrar.
+  const rows = useMemo(() => context?.cyclesAhead?.(CICLOS_A_LA_VISTA) ?? context?.cycles ?? [], [context?.cyclesAhead, context?.cycles]);
+  const span = useMemo(() => routeSpan(doc, card.id, view.today, sim.date), [doc, card.id, view.today, sim.date]);
+  const tea = sim.withInterest ? card.annualRatePercent : undefined;
+  /* La cuota es la que se registraría: el total repartido sin perder un céntimo. */
+  const options = cuotaOptions(Math.max(amount, 1), tea).map((option) => ({ ...option, monthlyMinor: amount > 0 ? splitMinor(option.totalMinor, option.count)[0]! : 0 }));
+  const chosen = options.find((option) => option.count === sim.count) ?? options[0]!;
+  const interestMinor = amount > 0 ? chosen.interestMinor : 0;
+  const parts = useMemo(() => {
+    const payments = cardPaymentsOf(doc, card.id, { amountMinor: amount, interestMinor, count: sim.count, date: sim.date, currency: view.currency });
+    return sharedPayments(payments, sim.scope, house && { doc: house.doc, me: house.me, members: house.members.map((member) => member.id) });
+  }, [doc, card.id, amount, interestMinor, sim.count, sim.date, sim.scope, view.currency, house?.doc, house?.me]);
+  const dates = cardRouteOf(doc, card.id, sim.date)!;
+  const first = parts[0];
+  const mineMinor = first?.mineMinor ?? 0;
+
+  const simulated = cyclesWithPayments(rows, parts.map(({ dueOn, mineMinor: own }) => ({ dueOn, amountMinor: own })), startDay);
+  const dueBy = new Map(parts.map((part) => [financialMonthKeyOf(part.dueOn, startDay), part.dueOn]));
+  const name = (cycle: string) => cycleMonthName(cycle, startDay, "long").toLowerCase();
+  // El ciclo en curso solo sale si el gasto se paga en él.
+  const start = simulated[0]?.chargeMinor ? 0 : 1;
+  const last = simulated.reduce((far, cycle, index) => (cycle.chargeMinor > 0 ? index : far), 0);
+  const months: RouteMonth[] = simulated.slice(start, Math.max(start + 6, last + 1)).map((cycle) => ({
+    cycle: cycle.cycle, name: name(cycle.cycle), short: capital(cycleMonthName(cycle.cycle, startDay)), beforeMinor: cycle.beforeMinor, mineMinor: cycle.chargeMinor, dueOn: dueBy.get(cycle.cycle)
+  }));
+
+  const paid = useMemo(() => (view.capacity
+    ? capacityOnDate(doc, view.capacity, sim.date).flatMap((entry) => entry.cards.filter((candidate) => candidate.cardId === card.id).map(() => entry.stage))[0] : undefined),
+  [view.capacity, doc, card.id, sim.date]);
+  const limit = !paid || paid.current ? "disponible" : `capacidad de pago de ${stageName(paid)}`;
+  const total = paid ? paid.amountMinor : view.availableMinor;
+  const left = total - mineMinor;
+  const over = left < 0;
+  /* La capacidad cuenta también el dinero de tus cuentas. Si el sueldo de un mes
+     no cubre su pago, ese mes se dice aquí. */
+  const short = simulated.find((cycle) => cycle.chargeMinor > 0 && cycle.afterMinor < 0);
+
+  /* La misma cuenta que «Después de este gasto», con tu parte como la compra.
+     Lee el libro como quedaría, así que espera a que se suelte la fecha. */
+  const mineTotal = parts.reduce((sum, part) => sum + part.mineMinor, 0);
+  const ask = useDeferredValue(mineTotal);
+  const askDate = useDeferredValue(sim.date);
+  const preview = context?.preview;
+  const available = useMemo(() => (ask > 0
+    ? preview?.({ amountMinor: ask, currency: view.currency, date: askDate, source: { kind: "card", id: card.id }, installments: sim.count })?.available : undefined),
+  [preview, ask, askDate, card.id, sim.count, view.currency]);
+  // Redondeado donde el renglón o el botón no dan para los céntimos.
+  const enSoles = (minor: number) => m(Math.round(minor / 100) * 100).replace(/\.\d{2}$/, "");
+  // Como lo diría Inicio con la compra registrada: lo disponible no baja de cero.
+  const availableAfter = available ? Math.max(0, Math.min(available.availableMinor, available.leftMinor)) : view.availableMinor;
 
   return (
     <>
-      {!unknown && (
-        <span className="personal-stack is-gauge" role="img" aria-label={`${quotas ? "Primera cuota" : "Gasto"} ${m(pays)}, ${name} ${m(total)}`}>
-          {pays > 0 && <i style={{ width: `${pct(pays, Math.max(total, pays))}%`, background: fits ? "var(--color-ink-primary)" : "var(--color-data-outflow)" }} />}
-          <i style={{ flex: 1, background: "var(--color-data-income)" }} />
-        </span>
-      )}
-      {unknown ? (
-        <div className="personal-answer" aria-live="polite">
-          <strong>Sin sueldo previsto para ese pago</strong>
-          {due && <span>{due}</span>}
+      <CardRoute today={view.today} dates={dates} {...span} onDate={(date) => onChange({ date })} cardId={card.id} cardName={card.name}
+        cardColor={look?.color ?? "var(--data-alert)"} cardOn={look ? cardTone(look.colorRole).on : "var(--on-light)"}
+        amountMinor={amount} count={sim.count} scope={sim.scope} withInterest={sim.withInterest} chargeMinor={first?.amountMinor ?? 0} months={months}
+        share={sim.scope !== "personal" && first ? { otherName, mineMinor, otherMinor: first.otherMinor } : undefined} m={m} />
+      <div className="simulate-options">
+        <div className="field">
+          <span>Número de cuotas</span>
+          <Choices title="Número de cuotas" value={String(sim.count)} onPick={(count) => onChange({ count: Number(count) })} options={options.map((option) => ({
+            value: String(option.count), name: option.count === 1 ? "Contado" : `${option.count} cuotas`, label: option.count === 1 ? "Contado" : String(option.count),
+            detail: amount > 0 ? enSoles(option.monthlyMinor) : undefined
+          }))} />
         </div>
-      ) : (
-        <div className={`personal-answer ${amount === 0 || beyond ? "" : fits ? "is-ok" : "is-over"}`.trim()} aria-live="polite">
-          <strong>{amount === 0 ? `${capital(name)}: ${m(total)}` : fits ? `Dentro de tu ${name}` : `Supera tu ${name} por ${m(-left)}`}</strong>
-          {(paid || (amount > 0 && fits)) && <span>{[amount > 0 && fits ? `Saldo después ${quotas ? "de la primera cuota" : "del gasto"}: ${m(left)}` : "", due].filter(Boolean).join(". ")}</span>}
-          {beyond && <span>Saldo de tu sueldo en {nameOf(beyond.cycle)}: {m(beyond.afterMinor)}</span>}
-        </div>
-      )}
-      {card && amount > 0 && (
-        <div className="personal-simulate-groups cuota-compare">
-          <span className="house-eyebrow">Pago en cuotas</span>
-          <span className="house-seg" role="group" aria-label="Intereses">
-            <button type="button" aria-pressed={!sim.withInterest} onClick={() => onChange({ withInterest: false })}>Sin intereses</button>
-            <button type="button" aria-pressed={sim.withInterest} onClick={() => onChange({ withInterest: true })}>Con la TEA</button>
-          </span>
-          <div className={`cuota-picks ${sim.withInterest ? "has-interest" : ""} ${base ? "has-share" : ""}`.replace(/\s+/g, " ").trim()}>
-            <div className="cuota-pick is-head" aria-hidden="true"><span>Cuotas</span><span>Al mes</span>{sim.withInterest && <span>Intereses</span>}{base && <span>De {sim.withInterest ? cycleMonthName(base.cycle, startDay).toLowerCase() : nameOf(base.cycle)}</span>}</div>
-            <div role="radiogroup" aria-label="Número de cuotas">
-              {options.map((option) => {
-                const label = option.count === 1 ? "Contado" : `${option.count} cuotas`;
-                const share = base ? `${Math.round((option.monthlyMinor / base.beforeMinor) * 100)} %` : "";
-                return (
-                  <button key={option.count} type="button" role="radio" aria-checked={option.count === sim.count} className="cuota-pick" onClick={() => onChange({ count: option.count })}
-                    aria-label={[label, `${m(option.monthlyMinor)}${option.count > 1 ? " al mes" : ""}`, option.interestMinor > 0 ? `intereses ${m(option.interestMinor)}` : "", base ? `${share} del saldo de ${nameOf(base.cycle)}` : ""].filter(Boolean).join(", ")}>
-                    <b>{option.count === 1 ? label : `${option.count}×`}</b><span>{m(option.monthlyMinor)}</span>
-                    {sim.withInterest && <span>{m(option.interestMinor)}</span>}
-                    {base && <span>{share}</span>}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-          <small className="field-hint">
-            {[
-              sim.withInterest && (card.annualRatePercent != null
-                ? `TEA de ${card.name}: ${card.annualRatePercent} %, sin seguros ni comisiones.`
-                : `${card.name} no tiene TEA registrada. Regístrala en Tarjetas para calcular los intereses.`),
-              base && `Proporción del saldo de tu sueldo en ${nameOf(base.cycle)}, ${m(base.beforeMinor)}.`
-            ].filter(Boolean).join(" ")}
-          </small>
-        </div>
-      )}
-      {first && (
-        <CycleBalances title={`Saldo de tu sueldo ${quotas ? `con ${sim.count} cuotas` : "con este gasto"}`} cycles={simulated} nameOf={nameOf} m={m}
-          note={quotas && last ? `Última cuota: ${dayMonthMaybeYear(last.dueOn, view.today).replace(/\.$/, "")}.` : undefined} />
-      )}
+        <SwitchRow checked={sim.withInterest} onChange={(withInterest) => onChange({ withInterest })} label="Con intereses"
+          detail={!sim.withInterest ? undefined : card.annualRatePercent != null ? `TEA ${card.annualRatePercent} %, sin seguros ni comisiones` : `${card.name} no tiene TEA registrada. Regístrala en Tarjetas.`} />
+        {scopes.length > 0 && <div className="field"><span>Tipo</span><Choices title="Tipo" options={scopes} value={sim.scope} onPick={(scope) => onChange({ scope: scope as SimulatedScope })} /></div>}
+      </div>
+      <div className={`simulate-result ${amount === 0 ? "" : over ? "is-over" : "is-ok"}`.trim()} aria-live="polite">
+        {!paid ? <strong>Sin sueldo previsto para ese pago</strong> : <>
+          <span className="simulate-gauge" aria-hidden="true"><i style={{ transform: `scaleX(${Math.min(1, mineMinor / Math.max(total, 1))})` }} /></span>
+          <strong>{amount === 0 ? capital(limit) : over ? `Supera tu ${limit} por ${m(-left)}` : `Dentro de tu ${limit}`}</strong>
+          <p><span>{paid.current ? "Disponible" : "Capacidad de pago"}</span><span>{amount > 0 && <>{enSoles(total)} → </>}<b className={over ? "is-neg" : undefined}>{m(left)}</b></span></p>
+        </>}
+        {!paid?.current && <p><span>Disponible hoy</span>{availableAfter === view.availableMinor
+          ? <b>{m(view.availableMinor)}{amount > 0 && ", sin cambio"}</b>
+          : <span>{enSoles(view.availableMinor)} → <b>{m(availableAfter)}</b></span>}</p>}
+        {interestMinor > 0 && <><p><span>Intereses</span><b>{m(interestMinor)}</b></p><p><span>Total de la compra</span><b>{m(amount + interestMinor)}</b></p></>}
+        {short && <p><span>Saldo de tu sueldo en {name(short.cycle)}</span><b className="is-neg">{m(short.afterMinor)}</b></p>}
+        {first && first.otherMinor > 0 && <small>{others.length === 1 ? `La tarjeta cobra ${m(first.amountMinor)}. Los saldos cuentan la devolución de ${otherName}.` : `La tarjeta cobra ${m(first.amountMinor)}. Los saldos cuentan la devolución de la casa.`}</small>}
+      </div>
     </>
   );
 }

@@ -2,7 +2,7 @@
    que si se registrara, y no cambia el libro. */
 import { describe, expect, it } from "vitest";
 import { emptyDoc, account, card } from "./helpers";
-import { cardPaymentsOf, cyclesWithMonthly, cyclesWithPayments, firstDayIn } from "../simulateSpend";
+import { cardPaymentsOf, cardRouteOf, cyclesWithMonthly, cyclesWithPayments, firstDayIn, routeSpan, sharedPayments } from "../simulateSpend";
 import { upcomingCycles, type UpcomingCycleRow } from "../upcomingCycles";
 import type { ExpenseMovement } from "../model";
 
@@ -46,5 +46,27 @@ describe("Simular un gasto, mes a mes", () => {
   it("el gasto fijo empieza hoy si el ciclo ya está en curso", () => {
     expect(firstDayIn("2026-12", 1, TODAY)).toBe(TODAY);
     expect(firstDayIn("2027-02", 1, TODAY)).toBe("2027-02-01");
+  });
+
+  it("el recorrido usa el cierre de la tarjeta: un día después cambia el mes del pago", () => {
+    expect(cardRouteOf(doc, "norte", "2027-01-04")).toEqual({ purchaseOn: "2027-01-04", closeOn: "2027-01-04", dueOn: "2027-02-01" });
+    expect(cardRouteOf(doc, "norte", "2027-01-05")).toMatchObject({ closeOn: "2027-02-04", dueOn: "2027-03-01" });
+    const { reachDays, axisDays } = routeSpan(doc, "norte", TODAY, TODAY);
+    expect(reachDays).toBe(35);
+    expect(axisDays).toBeGreaterThan(69);
+  });
+
+  it("la suma de las partes es siempre el pago, y tu parte sigue el acuerdo de la casa", () => {
+    const casa = emptyDoc({ householdAgreements: [{ id: "a", profileId: "ana", sharePercent: 60, updatedAt: 1 }, { id: "r", profileId: "rocco", sharePercent: 40, updatedAt: 1 }] });
+    const payments = cardPaymentsOf(doc, "norte", compra({ amountMinor: 100_001, count: 3 }));
+    const house = { doc: casa, members: ["ana", "rocco"], me: "ana" };
+    for (const scope of ["personal", "casa", "medias"] as const) {
+      const parts = sharedPayments(payments, scope, house);
+      expect(parts.map((part) => part.mineMinor + part.otherMinor)).toEqual(payments.map((payment) => payment.amountMinor));
+    }
+    const other = (scope: "personal" | "casa" | "medias") => sharedPayments(payments, scope, house).reduce((sum, part) => sum + part.otherMinor, 0);
+    expect(other("personal")).toBe(0);
+    expect(other("medias")).toBe(50_000);
+    expect(Math.abs(other("casa") - 40_000)).toBeLessThanOrEqual(3);
   });
 });

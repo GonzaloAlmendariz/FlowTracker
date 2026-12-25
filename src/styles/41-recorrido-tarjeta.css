@@ -1,0 +1,138 @@
+/* 41 · El recorrido de una compra con tarjeta, en «Simular un gasto» (2026-12-25).
+ *
+ * En el teléfono las opciones van justo debajo de la escena, y los meses se ven
+ * mientras se cambian; en iPad y PC la escena va a la derecha y las opciones a la izquierda. Los colores son
+ * los de los datos: la tarjeta en terracota, el saldo en verde y la otra persona
+ * en azul petróleo. Aquí solo se mueven `transform` y `opacity`. */
+
+/* ---- Las opciones -------------------------------------------------------- */
+.personal-simulate.is-route { min-width: 0; max-width: 100%; }
+.is-route > :is(div, section) { min-width: 0; }
+.simulate-start, .simulate-options { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--space-4); min-width: 0; }
+.simulate-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.simulate-pair > .field { min-width: 0; }
+/* Con el recorrido a la vista, los gastos frecuentes van en un solo renglón. */
+.is-route .personal-simulate-chips:not([role="radiogroup"]) { flex-wrap: nowrap; margin-inline: calc(var(--hoja-borde) * -1); padding-inline: var(--hoja-borde); overflow-x: auto; scrollbar-width: none; }
+.is-route .personal-simulate-chips:not([role="radiogroup"]) > button { flex: none; }
+.simulate-choices { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 3px; border-radius: var(--radius-card); background: var(--color-surface-sunken); box-shadow: var(--altura-hundido); }
+.simulate-source > .simulate-choices { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.simulate-source > .simulate-choices > button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.simulate-choices > button {
+  display: grid; place-items: center; min-width: 0; min-height: 48px; padding: var(--space-1); border: 0; border-radius: calc(var(--radius-card) - 3px); background: none;
+  color: var(--color-ink-muted); font: 600 var(--text-note)/1.25 var(--font-body); font-variant-numeric: tabular-nums; cursor: pointer; transition: transform var(--dur-press) var(--ease-sheet);
+}
+.simulate-choices > button > span { max-width: 100%; overflow: hidden; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.simulate-choices small { display: block; font: 450 var(--text-foot)/1.25 var(--font-body); }
+.simulate-choices > button[aria-checked="true"] { background: var(--contenido-pieza, var(--color-surface-paper)); color: var(--color-ink-primary); box-shadow: var(--altura-levantado); }
+.simulate-choices > button:active { transform: scale(.97); }
+.simulate-choices > button:focus-visible { outline: 2px solid var(--color-ink-primary); outline-offset: 1px; }
+.simulate-source .simulate-choices > button:not(:first-child) > span { display: grid; grid-template-columns: auto minmax(0, auto); align-items: center; column-gap: var(--space-2); text-align: start; }
+.simulate-source .simulate-choices .issuer-badge { grid-row: 1 / 3; }
+.simulate-source .simulate-choices small { grid-column: -2 / -1; }
+
+/* ---- La respuesta --------------------------------------------------------- */
+.simulate-result { display: grid; align-content: start; gap: var(--space-1); padding: var(--space-4); border-radius: var(--radius-card); background: var(--color-surface-sunken); font: var(--text-note)/1.4 var(--font-body); }
+.simulate-result.is-ok { background: color-mix(in srgb, var(--data-in) 14%, var(--color-surface-paper)); }
+.simulate-result.is-over { background: color-mix(in srgb, var(--data-alert) 14%, var(--color-surface-paper)); }
+.simulate-result > strong { font: 650 var(--text-body)/1.3 var(--font-body); }
+.simulate-result > p { display: flex; justify-content: space-between; gap: var(--space-3); margin: 0; color: var(--color-ink-muted); font-variant-numeric: tabular-nums; }
+.simulate-result > p > :last-child { text-align: end; }
+.simulate-result b { color: var(--color-ink-primary); font-weight: 600; }
+.simulate-result b.is-neg { color: var(--data-alert); }
+.simulate-result > small { color: var(--color-ink-muted); font: var(--text-foot)/1.4 var(--font-body); }
+.simulate-gauge { display: block; height: 8px; margin-bottom: var(--space-2); border-radius: var(--radius-round); overflow: hidden; background: var(--data-in); }
+.simulate-gauge > i { display: block; height: 100%; background: var(--color-ink-primary); transform-origin: 0 0; transition: transform 420ms var(--ease-sheet); }
+.is-over > .simulate-gauge > i { background: var(--data-alert); }
+
+/* ---- La escena ------------------------------------------------------------ */
+.ruta { position: relative; display: flex; flex-direction: column; min-width: 0; padding: var(--space-4); border-radius: var(--radius-panel, 20px); background: var(--contenido-pieza, var(--color-surface-paper)); box-shadow: var(--altura-apoyado); font: var(--text-note)/1.35 var(--font-body); font-variant-numeric: tabular-nums; --ruta-alto: 96px; --ruta-tinta: color-mix(in srgb, var(--data-alert) 24%, var(--color-surface-paper)); }
+.ruta-cabeza { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-3); }
+.ruta-cabeza > div { display: grid; align-content: start; }
+.ruta-cabeza > div:first-child { animation: ruta-entra 320ms var(--ease-sheet); }
+.ruta-cabeza > div:last-child { text-align: end; }
+.ruta-cabeza :is(div > span, small) { color: var(--color-ink-muted); font: var(--text-note)/1.35 var(--font-body); white-space: nowrap; }
+.ruta-cabeza strong { font: 650 var(--text-display)/1.15 var(--font-display); letter-spacing: -.03em; white-space: nowrap; }
+@keyframes ruta-entra { from { opacity: 0; transform: translateY(8px); } }
+
+.ruta-eje { position: relative; height: 104px; margin: var(--space-1) var(--space-3) 0; user-select: none; -webkit-user-select: none; }
+.ruta-via, .ruta-tramo { position: absolute; top: 47px; height: 4px; border-radius: 2px; }
+.ruta-via { inset-inline: calc(var(--space-3) * -1); background: var(--color-line-subtle); }
+.ruta-mes { position: absolute; left: 0; top: 44px; width: 1px; height: 10px; background: color-mix(in srgb, var(--color-ink-primary) 20%, transparent); }
+.ruta-tramo.is-bought { left: 0; width: 100%; background: var(--data-alert); transform-origin: 0 0; }
+.ruta-tramo.is-waiting { background: repeating-linear-gradient(90deg, var(--data-alert) 0 4px, transparent 4px 8px); }
+.ruta-hito { position: absolute; left: 0; top: 49px; width: 0; height: 0; pointer-events: none; }
+.ruta-hito > b { position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; border-radius: 50%; background: var(--color-surface-paper); box-shadow: 0 0 0 3px var(--data-alert), 0 0 0 6px var(--color-surface-paper); }
+.ruta-hito.is-pay > b { background: var(--data-alert); }
+.ruta-hito.is-buy > b { left: -15px; top: -15px; width: 30px; height: 30px; background: var(--color-ink-primary); box-shadow: 0 0 0 3px var(--color-surface-paper), var(--altura-levantado); }
+/* Las dos puntas dicen que se corre a los lados. */
+.ruta-hito.is-buy > b::before, .ruta-hito.is-buy > b::after { position: absolute; top: 11px; width: 6px; height: 6px; border: solid var(--color-surface-paper); border-width: 2px 0 0 2px; content: ""; }
+.ruta-hito.is-buy > b::before { left: 7px; transform: rotate(-45deg); }
+.ruta-hito.is-buy > b::after { right: 7px; transform: rotate(135deg); }
+.ruta-hito > span { position: absolute; top: 19px; left: 0; color: var(--color-ink-muted); font: var(--text-foot)/1.25 var(--font-body); text-align: center; white-space: nowrap; transform: translateX(-50%); }
+.ruta-hito > span[data-edge="start"] { left: -14px; text-align: start; transform: none; }
+.ruta-hito > span[data-edge="end"] { left: 14px; text-align: end; transform: translateX(-100%); }
+.ruta-hito > span > strong { display: block; color: var(--color-ink-primary); font: 600 var(--text-note)/1.25 var(--font-body); }
+.ruta-hito.is-close > span { top: -48px; }
+.ruta-pulso { position: absolute; left: -18px; top: -18px; width: 36px; height: 36px; border-radius: 50%; background: var(--data-alert); opacity: 0; }
+/* El deslizador va encima de todo: sus 44 px llegan 22 más allá de cada punta. */
+:root:root .ruta-eje > input[type="range"] { position: absolute; left: -22px; top: 27px; width: calc(100% + 44px); height: 44px; margin: 0; padding: 0; opacity: 0; cursor: grab; touch-action: pan-y; -webkit-appearance: none; appearance: none; }
+:root:root .ruta-eje > input[type="range"]:active { cursor: grabbing; }
+.ruta-eje > input::-webkit-slider-thumb { width: 44px; height: 44px; -webkit-appearance: none; }
+.ruta-eje > input::-moz-range-thumb { width: 44px; height: 44px; border: 0; }
+.ruta-eje > input:focus-visible ~ .is-buy > b { outline: 2px solid var(--color-ink-primary); outline-offset: 4px; }
+.ruta-repetir { position: absolute; right: calc(var(--space-3) * -1); top: 0; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--color-ink-primary) 7%, transparent); color: var(--color-ink-primary); cursor: pointer; transition: transform var(--dur-press) var(--ease-sheet); }
+.ruta-repetir::after { position: absolute; inset: -6px; content: ""; }
+.ruta-repetir:active { transform: scale(.92); }
+
+.ruta-lectura { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); margin: 0; padding-top: var(--space-3); border-top: 1px solid var(--color-line-subtle); color: var(--color-ink-muted); }
+.ruta-lectura > :last-child { flex: none; }
+.ruta-lectura strong { color: var(--color-ink-primary); font: 600 var(--text-body)/1.3 var(--font-body); }
+.ruta :is(strong, em).is-neg { color: var(--data-alert); }
+
+.ruta-meses { display: grid; flex: 1 1 auto; grid-auto-flow: column; grid-auto-columns: minmax(44px, 1fr); margin: var(--space-2) calc(var(--space-1) * -1) 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.ruta-meses::-webkit-scrollbar { display: none; }
+.ruta-columna { display: grid; grid-template-rows: 20px minmax(var(--ruta-alto), 1fr) 24px; justify-items: center; min-width: 0; padding: 2px 0; border: 0; border-radius: var(--radius-control); background: none; color: var(--color-ink-muted); font: var(--text-foot)/1.3 var(--font-body); font-variant-numeric: inherit; cursor: pointer; }
+.ruta-columna[aria-pressed="true"] { background: color-mix(in srgb, var(--color-ink-primary) 5%, transparent); color: var(--color-ink-primary); }
+.ruta-columna:focus-visible { outline: 2px solid var(--color-ink-primary); outline-offset: -2px; }
+.ruta-columna > em { color: var(--color-ink-primary); font-style: normal; font-weight: 600; white-space: nowrap; }
+.ruta-columna > span:last-child { align-self: center; }
+/* Una ventana fija con dos capas que solo se trasladan: la cuota atrás y el saldo delante. */
+.ruta-tubo { position: relative; width: 100%; height: 100%; overflow: hidden; border-bottom: 1px solid var(--color-line-strong, var(--color-line-subtle)); }
+.ruta-tubo > i { position: absolute; inset: 0 18%; border-radius: 4px 4px 0 0; transition: transform 550ms var(--ease-sheet); }
+.ruta-tubo > .is-saldo { background: var(--data-in); transform: translateY(var(--saldo)); }
+.ruta-tubo > .is-cuota { background: var(--ruta-tinta); box-shadow: inset 0 0 0 1px var(--data-alert); transform: translateY(var(--antes)); }
+.ruta-tubo.is-over > .is-cuota { background: var(--data-alert); }
+
+.ruta-leyenda { display: flex; justify-content: center; gap: var(--space-4); margin: var(--space-1) 0 0; color: var(--color-ink-muted); font: var(--text-foot)/1.3 var(--font-body); }
+.ruta-leyenda > span { display: inline-flex; align-items: center; gap: var(--space-1); }
+.ruta-leyenda i { width: 10px; height: 10px; border-radius: 3px; background: var(--data-in); }
+.ruta-leyenda .is-cuota { background: var(--ruta-tinta); box-shadow: inset 0 0 0 1px var(--data-alert); }
+.ruta-reparto { position: relative; display: flex; justify-content: space-between; height: 42px; margin-top: var(--space-3); border-radius: var(--radius-control); overflow: hidden; background: var(--data-serie); color: var(--color-surface-paper); font: var(--text-foot)/1.25 var(--font-body); }
+.ruta-reparto > i { position: absolute; inset: 0; background: var(--data-alert); border-inline-end: 2px solid var(--color-surface-paper); transition: transform 600ms var(--ease-sheet); }
+.ruta-reparto > span { position: relative; display: grid; align-content: center; padding: 0 var(--space-3); white-space: nowrap; }
+.ruta-reparto > span:last-child { text-align: end; }
+.ruta-reparto b { display: block; font-weight: 650; font-size: var(--text-note); }
+
+/* Lo que vuela: la tarjeta de la compra y las cuotas. */
+.ruta-vuelo { position: absolute; inset: 0; z-index: 2; border-radius: inherit; overflow: hidden; pointer-events: none; }
+.ruta-ficha { position: absolute; left: 0; top: 0; display: grid; align-content: center; gap: 1px; min-width: 70px; height: 32px; padding: 0 var(--space-3); border-radius: 9px; box-shadow: var(--altura-flotante); font: 650 var(--text-note)/1.1 var(--font-body); white-space: nowrap; opacity: 0; }
+.ruta-ficha > small { max-width: 110px; overflow: hidden; font: 500 var(--text-micro)/1.1 var(--font-body); text-overflow: ellipsis; }
+.ruta-gota { position: absolute; left: 0; top: 0; width: 22px; height: 10px; border-radius: 5px; background: var(--data-alert); opacity: 0; }
+
+/* ---- El orden ------------------------------------------------------------- */
+@media (max-width: 760px) {
+  .personal-simulate.is-route { display: flex; flex-direction: column; }
+}
+@media (min-width: 761px) {
+  .personal-simulate.is-route { display: grid; grid-template-columns: minmax(280px, 37%) minmax(0, 1fr); column-gap: var(--space-5); row-gap: var(--space-4); }
+  .is-route > .simulate-start { grid-area: 1 / 1; }
+  .is-route .personal-simulate-chips:not([role="radiogroup"]) { margin-inline: 0; padding-inline: 0; }
+  .simulate-pair { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+  .is-route > .ruta { grid-area: 1 / 2 / span 2; }
+  .is-route > .simulate-options { grid-area: 2 / 1 / span 2; }
+  .is-route > .simulate-result { grid-area: 3 / 2; }
+  .is-route > .personal-simulate-groups { grid-column: 1 / -1; }
+  .ruta-meses { grid-auto-columns: minmax(36px, 1fr); }
+  .ruta { --ruta-alto: 116px; padding: var(--space-5); }
+}
+@media (prefers-reduced-motion: reduce) { .ruta, .ruta *, .simulate-gauge > i { animation: none; transition-duration: 0s; } }

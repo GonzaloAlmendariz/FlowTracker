@@ -5,9 +5,9 @@
  * mes que diría la app si la compra se registrara, porque se calculan con la
  * misma cuenta (`cardCharges`). No escribe nada. */
 import type { ExpenseMovement, ProfileDocument } from "./model";
-import type { Minor } from "./money";
-import { compareISO, financialMonthKeyOf, financialMonthRange } from "./dates";
-import { cardCharges, cardCloseOf, cardDueForClose } from "./selectors";
+import { splitMinor, type Minor } from "./money";
+import { addDays, compareISO, daysBetween, financialMonthKeyOf, financialMonthRange } from "./dates";
+import { cardCharges, cardCloseOf, cardDueForClose, householdAgreementsOf, householdShares } from "./selectors";
 import { committedOfRow, incomeOfRow, type UpcomingCycleRow } from "./upcomingCycles";
 
 export interface SimulatedPayment { dueOn: string; amountMinor: Minor }
@@ -37,6 +37,52 @@ export const cardPaymentsOf = (doc: ProfileDocument, cardId: string, purchase: {
     .filter((charge) => charge.movementId === SIMULATED)
     .map((charge) => ({ dueOn: cardDueForClose(card, charge.billedOn), amountMinor: charge.amountMinor }))
     .sort((a, b) => compareISO(a.dueOn, b.dueOn));
+};
+
+/** De quién es el gasto simulado. */
+export type SimulatedScope = "personal" | "casa" | "medias";
+
+/** La casa de quien simula: su libro, sus personas y quién paga. */
+export interface SimulatedHouse { doc: ProfileDocument; members: string[]; me: string }
+
+export interface SharedPayment extends SimulatedPayment {
+  /** La tarjeta cobra el pago entero; de tu sueldo sale solo tu parte. */
+  mineMinor: Minor;
+  otherMinor: Minor;
+}
+
+/** Tu parte de cada pago. En la casa, con el acuerdo guardado del ciclo en que
+ *  se paga (porcentajes y topes); a medias, con la mitad que registra el formulario. */
+export const sharedPayments = (payments: readonly SimulatedPayment[], scope: SimulatedScope, house?: SimulatedHouse): SharedPayment[] => {
+  const halves = scope === "medias" && payments.length > 0
+    ? splitMinor(Math.floor(payments.reduce((sum, payment) => sum + payment.amountMinor, 0) / 2), payments.length) : [];
+  const startDay = house?.doc.preferences.startDayOfMonth ?? 1;
+  return payments.map((payment, index) => {
+    const mineMinor = scope === "medias" ? payment.amountMinor - halves[index]!
+      : scope === "casa" && house
+        ? householdShares(payment.amountMinor, house.members, householdAgreementsOf(house.doc, financialMonthKeyOf(payment.dueOn, startDay))).get(house.me) ?? payment.amountMinor
+        : payment.amountMinor;
+    return { ...payment, mineMinor, otherMinor: payment.amountMinor - mineMinor };
+  });
+};
+
+export interface CardRouteDates { purchaseOn: string; closeOn: string; dueOn: string }
+
+/** Las tres fechas de una compra: el día, el cierre que la cobra y su pago. */
+export const cardRouteOf = (doc: ProfileDocument, cardId: string, purchaseOn: string): CardRouteDates | undefined => {
+  const card = doc.creditCards.find((candidate) => candidate.id === cardId);
+  if (!card) return undefined;
+  const closeOn = cardCloseOf(card, purchaseOn);
+  return { purchaseOn, closeOn, dueOn: cardDueForClose(card, closeOn) };
+};
+
+/** Cuántos días se puede correr la compra, y cuántos muestra la línea para que
+ *  el pago más lejano siempre se vea. */
+export const routeSpan = (doc: ProfileDocument, cardId: string, today: string, purchaseOn: string): { reachDays: number; axisDays: number } => {
+  const reachDays = Math.max(35, daysBetween(today, purchaseOn));
+  const last = Array.from({ length: reachDays + 1 }, (_, day) => cardRouteOf(doc, cardId, addDays(today, day))?.dueOn ?? today)
+    .reduce((far, due) => (compareISO(due, far) > 0 ? due : far), today);
+  return { reachDays, axisDays: daysBetween(today, last) + 2 };
 };
 
 /** El saldo previsto de cada ciclo con esos pagos descontados. */
