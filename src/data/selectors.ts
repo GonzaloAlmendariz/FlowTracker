@@ -4313,7 +4313,8 @@ const matchDates = (
      fecha, salda la más antigua que falte antes de él. */
   const settleLate = (taken: ReadonlySet<string> = new Set()) => {
     if (sorted.every((dueOn) => out.has(dueOn))) return out;
-    const until = addDays(sorted.at(-1)!, DUES_LOOKBACK_DAYS);
+    // Un gasto se resta hasta pagarlo (`duesFloor`): su pago lo salda, llegue cuando llegue.
+    const until = rule.type === "expense" ? "9999-12-31" : addDays(sorted.at(-1)!, DUES_LOOKBACK_DAYS);
     const late = (rule.type === "income" ? liveIncomes(doc) : liveExpenses(doc))
       .filter((m) => m.recurringRuleId === rule.id && !claimed.has(m.id) && compareISO(m.date, from) >= 0 && compareISO(m.date, until) <= 0)
       .sort((a, b) => compareISO(a.date, b.date));

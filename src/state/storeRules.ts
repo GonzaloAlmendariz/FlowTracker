@@ -7,7 +7,7 @@ import type { Category, CategoryGroup, Movement, PaidWith, ProfileDocument, Recu
 import { addDays, compareISO } from "../data/dates";
 import { HOUSE_GROUP_ID } from "../data/groupPlan";
 import { recurringOccurrenceDates } from "../data/recurrenceSchedule";
-import { categoryLimitOn, DUES_LOOKBACK_DAYS, duesFloor, isUndatedRule, partialPayments, recurrenceMatches } from "../data/selectors";
+import { categoryLimitOn, duesFloor, isUndatedRule, partialPayments, recurrenceMatches } from "../data/selectors";
 import { validateDocumentIntegrity, validateProfileAccountHolders } from "../data/validate";
 
 
@@ -319,7 +319,7 @@ export function sinReabrirElFijo(doc: ProfileDocument, movementId: string, t: nu
   const paid = doc.movements.find((m) => m.id === movementId);
   const rule = paid?.kind === "expense" ? doc.recurringRules.find((r) => r.id === paid.recurringRuleId && r.deletedAt == null) : undefined;
   if (!paid || !rule || isUndatedRule(rule)) return doc.recurringRules;
-  const dates = recurringOccurrenceDates(rule, addDays(paid.date, 45)).filter((date) => compareISO(date, addDays(paid.date, -DUES_LOOKBACK_DAYS)) >= 0);
+  const dates = recurringOccurrenceDates(rule, addDays(paid.date, 45)).filter((date) => compareISO(date, duesFloor(paid.date, rule.type)) >= 0);
   const settled = [...recurrenceMatches(doc, rule, dates)].find(([, match]) => "movementId" in match && match.movementId === movementId)?.[0];
   if (!settled) return doc.recurringRules;
   return doc.recurringRules.map((r) => (r.id === rule.id ? { ...r, skippedDates: [...new Set([...(r.skippedDates ?? []), settled])].sort(), updatedAt: t } : r));
