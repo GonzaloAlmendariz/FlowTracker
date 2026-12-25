@@ -26,6 +26,7 @@ import { IconOpen } from "../visual-kit/icons";
 import { PorRevisar, type PorRevisarHousehold } from "./PorRevisar";
 import type { DisplayCategory } from "../state/display";
 import { quickCaptureInbox, gapsToReview } from "../data/selectors";
+import { llegoTarde } from "../data/llegoTarde";
 
 const TOPE_VENCIDAS = 3;
 const TOPE_FIJOS = 3;
@@ -100,7 +101,7 @@ export function PorResolver({ doc, parte, canRetake = true, onNavigate, onNotify
   const quienes = [...new Set(porCobrar.map((item) => item.owedBy).filter(Boolean))].slice(0, 3).join(", ");
 
   const titleId = parte === "lista" ? "por-resolver-lista" : "por-resolver-title";
-  const hayRevisar = Boolean(revisar) && (quickCaptureInbox(doc).length > 0 || gapsToReview(doc).length > 0);
+  const hayRevisar = Boolean(revisar) && (quickCaptureInbox(doc).length > 0 || gapsToReview(doc).length > 0 || llegoTarde(doc).length > 0);
   const enOtroPerfil = parte !== "lista" && atajosEnOtroPerfil && atajosEnOtroPerfil.cantidad > 0 ? atajosEnOtroPerfil : undefined;
   if (parte === "lista" && pendientes.total === 0) return <p className="home-task-note">Sin pendientes.</p>;
   if (!pausa && pendientes.total === 0 && !hayRevisar && !enOtroPerfil) return null;

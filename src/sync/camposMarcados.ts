@@ -179,15 +179,21 @@ export function copiarCampos<T extends Versioned>(registro: T, cambios: Partial<
   return { ...registro, ...cambios, updatedAt: Math.max(...Object.values(marcas)), fieldUpdatedAt: marcas };
 }
 
+/** Un cambio hecho sobre `previo` es posterior a él, diga lo que diga el reloj de
+ *  este aparato: con una marca menor, la fusión lo revertía sin aviso. */
+const despuesDe = <T extends Versioned>(previo: T, registro: T): T =>
+  registro.updatedAt > previo.updatedAt || igual({ ...previo, updatedAt: 0 }, { ...registro, updatedAt: 0 }) ? registro : { ...registro, updatedAt: previo.updatedAt + 1 };
+
 /** Pone las marcas en una colección entera, comparando con cómo estaba. Lo que
  *  no se tocó conserva su identidad, así que casi todo se salta sin mirar. */
 export function marcarColeccion<T extends Versioned>(clave: string, antes: T[] | undefined, ahora: T[] | undefined): T[] | undefined {
-  if (!ahora || ahora === antes || !POR_CAMPO.has(clave)) return ahora;
+  if (!ahora || ahora === antes) return ahora;
   const previos = new Map((antes ?? []).map((registro) => [registro.id, registro]));
   let tocado = false;
   const salida = ahora.map((registro) => {
     const previo = previos.get(registro.id);
-    const marcado = previo === registro ? registro : previo ? marcarRegistro(previo, registro) : sinMarcas(sinCopias(registro));
+    const posterior = previo && previo !== registro ? despuesDe(previo, registro) : registro;
+    const marcado = previo === registro || !POR_CAMPO.has(clave) ? posterior : previo ? marcarRegistro(previo, posterior) : sinMarcas(sinCopias(registro));
     if (marcado !== registro) tocado = true;
     return marcado;
   });
