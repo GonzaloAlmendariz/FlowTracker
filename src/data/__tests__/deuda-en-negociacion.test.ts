@@ -118,4 +118,17 @@ describe("el interruptor", () => {
     expect(aparte()).toBe(0);
     expect(store.setCardNegotiating(sur, true)).toBe(false);
   });
+
+  it("registrar el acuerdo termina la negociación, salvo en la otra moneda que sigue vencida", () => {
+    const registrar = (minorByCurrency: Record<string, number>) => {
+      const store = new FlowStore(new MemoryAdapter());
+      expect(store.upsertCard({ name: "Norte", currency: "PEN", currencies: ["PEN", "USD"], creditLimitMinor: 600_000, closingDay: 7, dueDay: 4, openingAsOf: HOY, openingDebtMinor: minorByCurrency.PEN, openingDebtMinorByCurrency: minorByCurrency, openingOverdue: { dueOn: "2026-08-04", minorByCurrency }, negotiatingSince: HOY })).toBe(true);
+      const id = store.getSnapshot().document.creditCards[0]!.id;
+      expect(store.recordAgreement({ name: "Acuerdo", currency: "PEN", cardIds: [id], stage: { on: HOY, form: "cuotas", owedMinor: 440_000, dues: [{ date: "2027-01-20", amountMinor: 440_000 }] } })).toBe(true);
+      return store.getSnapshot().document;
+    };
+    expect(registrar({ PEN: 440_000 }).creditCards[0]!.negotiatingSince).toBeUndefined();
+    const conDolares = registrar({ PEN: 440_000, USD: 20_000 });
+    expect(debtsAside(conDolares, HOY)).toMatchObject([{ currency: "USD", amountMinor: 20_000 }]);
+  });
 });

@@ -22,7 +22,7 @@ creer que sobra dinero.
    aparte con lo demás.
 4. **Termina sola.** `negotiatingSince` guarda el día en que se encendió. Al pagarse lo que ya estaba
    vencido ese día, un atraso nuevo se vuelve a restar. «Registrar acuerdo» pasa la deuda al acuerdo
-   y se resta solo cada cuota.
+   y se resta solo cada cuota; la marca se quita, salvo que la otra moneda siga vencida.
 5. **Un pago a esa deuda sí sale de la cuenta**, también si se anota para después.
 
 El campo es opcional: `SCHEMA_VERSION` sigue en 3 y no hay migración.

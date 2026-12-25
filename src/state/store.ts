@@ -3306,6 +3306,11 @@ export class FlowStore {
       const createdAt = adjusted?.date === stage.on ? Math.max(t, adjusted.at + 1) : t;
       next = { ...next, movements: [{ ...move, id: `mov-acuerdo-${loan.id}-${cardId}`, createdAt, updatedAt: t } as Movement, ...next.movements] };
     }
+    // Con el acuerdo termina la negociación, salvo en la otra moneda que siga vencida: lo que
+    // vuelva a deberse en la tarjeta se resta como cualquier atraso.
+    const agreed = next;
+    next = { ...next, creditCards: next.creditCards.map((card) => card.negotiatingSince && input.cardIds!.includes(card.id)
+      && !cardCurrencies(card).some((currency) => overdueStatement(agreed, card.id, todayISO(), currency)?.aside) ? { ...card, negotiatingSince: undefined, updatedAt: t } : card) };
     return this.commit(next);
   }
 
