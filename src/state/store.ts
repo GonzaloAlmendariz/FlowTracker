@@ -989,9 +989,10 @@ export class FlowStore {
       /* Restaurar es volver A ESTO, también frente a la sincronización: lo que
          se creó después del respaldo se borra con lápida y lo demás se escribe
          con la marca de ahora. Si no, la nube —más nueva— lo «des-restauraba»
-         en la siguiente corrida (E2). */
+         en la siguiente corrida (E2). Marca solo lo que cambia: con el registro entero
+         como nuevo, tu mitad de un aporte tapaba el monto que la casa ya corrigió. */
       const previous = before.get(restored.profileId);
-      const document: ProfileDocument = { ...(previous ? invertirHacia(previous, restored, t) : restored), meta: { updatedAt: t, schemaVersion: SCHEMA_VERSION } };
+      const document: ProfileDocument = { ...(previous ? marcarCambios(previous, invertirHacia(previous, restored, t)) : restored), meta: { updatedAt: t, schemaVersion: SCHEMA_VERSION } };
       escritos.set(document.profileId, document);
       const write = this.repo.saveProfile(document);
       if (!write.ok) {

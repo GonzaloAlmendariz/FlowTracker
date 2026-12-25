@@ -55,6 +55,31 @@ describe("volver a un día anterior", () => {
     expect(vivos(alinearConLaCasa(personal, casa(mio!.updatedAt + 5)).document.movements)).toHaveLength(0);
   });
 
+  it("restaurar todo conserva el monto que la otra persona ya corrigió en la casa", async () => {
+    const m = await montar();
+    await m.banco.en(m.g, () => { expect(m.g.store.addHouseholdAdvance({
+      sharedProfileId: m.casa, payerProfileId: m.g.yo, amountMinor: 30_000, date: HOY, note: "Gas", behavior: "flexible",
+      sharedCategoryId: vivos(m.documento(m.g).categories)[0]!.id, instrument: { method: "debit", accountId: "sueldo" }
+    })).toBeTruthy(); });
+    await m.juntar();
+    const respaldo = structuredClone(m.banco.leer(m.g, () => m.g.store.exportEverything()));
+    const mio = () => vivos(m.documento(m.g, m.g.yo).movements).find((q) => q.linkId)!;
+    m.banco.reloj.avanzar();
+    await m.abrir(m.a, m.casa);
+    await m.banco.en(m.a, () => { const enCasa = vivos(m.documento(m.a).movements).find((q) => q.kind === "expense")!; expect(m.a.store.editHouseholdAdvance({ movementId: enCasa.id, amountMinor: 25_000, date: HOY, note: "Gas" })).toBe(true); });
+    m.banco.reloj.avanzar();
+    m.g.sinSenal = true;
+    await m.banco.en(m.g, () => { expect(m.g.store.editMovement(mio().id, { ...mio(), note: "diciembre" } as never)).toBe(true); });
+    m.banco.reloj.avanzar();
+    await m.banco.en(m.g, () => { expect(m.g.store.restoreEverything(respaldo)).toBe(true); });
+    m.g.sinSenal = false;
+    await m.juntar();
+    await m.juntar();
+    expect(m.deLaCasa()).toEqual([25_000, 25_000]);
+    expect(mio().amountMinor).toBe(25_000);
+    expect(m.saldo()).toBe(74_000);
+  });
+
   it("lo que la casa ya eliminó no vuelve a restar", async () => {
     const m = await montar();
     await m.aporta(30_000);
