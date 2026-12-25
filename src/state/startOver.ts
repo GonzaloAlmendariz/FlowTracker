@@ -90,9 +90,9 @@ function anchoredLoan(doc: ProfileDocument, loan: Loan, today: string, t: number
   if (!loan.agreement) {
     const point = sortedCheckpoints(loan.checkpoints).at(-1)!;
     // Los pagos anteriores ya no estarán: quedan los días con algo pendiente.
-    const schedule = loan.schedule && loanSchedule({ ...doc, loans: [loan] }, loan, today).filter((due) => due.pendingMinor > 0)
-      .map((due) => ({ date: due.date, ...(loan.schedule!.some((one) => one.date === due.date && one.amountMinor == null) ? {} : { amountMinor: due.pendingMinor }) }));
-    return { ...loan, openingBalanceMinor: point.balanceMinor, openingAsOf: today, openingOverdue: loan.schedule ? undefined : point.overdue, checkpoints: [point], ...(schedule ? { schedule } : {}), updatedAt: t };
+    const schedule = loan.schedule && loanSchedule({ ...doc, loans: [loan] }, loan, today).filter((due) => due.pendingMinor > 0 || due.open)
+      .map((due) => due.open ? { date: due.date, open: true as const } : ({ date: due.date, ...(loan.schedule!.some((one) => one.date === due.date && one.amountMinor == null) ? {} : { amountMinor: due.pendingMinor }) }));
+    return { ...loan, openingBalanceMinor: point.balanceMinor, openingAsOf: today, openingOverdue: loan.schedule ? undefined : point.overdue, checkpoints: [point], ...(schedule ? { schedule, scheduleBaseMinor: undefined } : {}), updatedAt: t };
   }
   const reading = agreementReading(doc, loan.id, today);
   if (!reading || reading.paidMinor === 0) return loan;

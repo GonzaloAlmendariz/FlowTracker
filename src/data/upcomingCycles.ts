@@ -13,7 +13,7 @@ import { formatMoney, type Minor } from "./money";
 import { cardRows, fixedCharges } from "./paymentCapacity";
 import type { ProfileDocument, RecurringRule } from "./model";
 import { recurringOccurrenceDates } from "./recurrenceSchedule";
-import { cardAllocation, cardCharges, cardDueForClose, cardOpeningParts, cardPaymentsAhead, categoryLimitOn, convertMinor, groupLimitOn, isCompleteCycle, isLive, isUndatedRule, loanDueLabel, loanDuesInRange, movementCurrency, overdueInstallments, overdueStatement, partialPayments, recurringRuleCurrency, recurrenceMatches, skippedBy, stillAwaited } from "./selectors";
+import { cardAllocation, cardCharges, cardDueForClose, cardOpeningParts, cardPaymentsAhead, categoryLimitOn, convertMinor, groupLimitOn, isCompleteCycle, isLive, isUndatedRule, loanDueLabel, loanDuesInRange, loanSchedule, movementCurrency, overdueInstallments, overdueStatement, partialPayments, recurringRuleCurrency, recurrenceMatches, skippedBy, stillAwaited } from "./selectors";
 
 export interface UpcomingFixedItem {
   id: string;
@@ -25,6 +25,8 @@ export interface UpcomingFixedItem {
   /** Sin tipo de cambio: el monto no entró en la suma. */
   unconverted?: true;
   categoryId?: string;
+  /** Tiene día en el ciclo, pero el monto está por definir. */
+  open?: true;
 }
 
 export interface UpcomingCycleRow {
@@ -255,6 +257,8 @@ export const upcomingCycles = (doc: ProfileDocument, input: UpcomingCyclesInput)
       // Lo vencido se paga en el ciclo en curso.
       const lateMinor = isWithinRange(today, range) ? overdueInstallments(doc, loan.id, today)?.amountMinor ?? 0 : 0;
       const dueMinor = loanDuesInRange(doc, loan.id, range, today) + lateMinor;
+      const open = loan.schedule && loanSchedule(doc, loan, today).some((due) => due.open && compareISO(due.date, today) >= 0 && isWithinRange(due.date, range));
+      if (open) fixedItems.push({ id: `loan:${loan.id}:por-definir`, label: loanDueLabel(loan), amountMinor: 0, open: true });
       if (dueMinor > 0) fixedItems.push({ id: `loan:${loan.id}`, label: loanDueLabel(loan), ...stated(dueMinor, loan.currency, 1) });
     }
     const current = isWithinRange(today, range);

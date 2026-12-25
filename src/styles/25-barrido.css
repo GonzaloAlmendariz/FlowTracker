@@ -44,7 +44,7 @@
   }
   /* La deuda en negociación ocupa su lugar sin tapar el recorrido (ADR-0016). */
   .home-summary.is-single > .home-summary-body:has(.personal-projection) .personal-available:has(.money-path):has(> .deuda-aparte) {
-    contain-intrinsic-block-size: 580px;
+    contain-intrinsic-block-size: 490px;
   }
   .home-summary.is-single > .home-summary-body:has(.personal-projection) .personal-available:has(.money-path) > .money-path {
     flex: 1 1 auto;

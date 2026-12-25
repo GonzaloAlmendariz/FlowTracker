@@ -47,7 +47,7 @@ const gruposDeTarjeta = new Map<string, string>([
 ]);
 const gruposDePrestamo = new Map<string, string>([["openingOverdue", "openingBalanceMinor"], ["pastInstallments", "installmentMinor"],
   // La forma de pago va junta: una cuota mensual o días de pago, nunca una mezcla.
-  ["dueDay", "installmentMinor"], ["firstDueOn", "installmentMinor"], ["schedule", "installmentMinor"]]);
+  ["dueDay", "installmentMinor"], ["firstDueOn", "installmentMinor"], ["variable", "installmentMinor"], ["installmentsOn", "installmentMinor"], ["schedule", "installmentMinor"], ["scheduleBaseMinor", "installmentMinor"]]);
 /** Los puntos de partida de una cuenta, y también los estados de una tarjeta o un
  *  préstamo, son hechos con id propio: cada uno lleva su marca (`checkpoints/<id>`). Así se conservan los
  *  dos si cada aparato agregó uno, y quitar uno lo quita en los dos. */

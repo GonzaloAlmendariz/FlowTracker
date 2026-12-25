@@ -73,7 +73,7 @@ export function digestRows({ doc, spendDoc, monthKey, today, currency, transacti
   rows.push({
     id: "pagos", name: "Próximos pagos", glyph: "📅", tone: "var(--cat-leisure)",
     note: next ? `${next.kind === "casa" ? "Casa" : next.label}, ${next.overdue ? "vencido" : dayMonthLabel(next.date)}${payments.length > 1 ? ` y ${payments.length - 1} más` : ""}` : `Ninguno hasta el ${dayMonthLabel(addDays(today, PAYMENT_DAYS))}`,
-    amounts: next ? [next, ...(next.otrasMonedas ?? [])].map((amount) => formatMoney(amount.amountMinor, amount.currency)) : []
+    amounts: next?.open ? ["Por definir"] : next ? [next, ...(next.otrasMonedas ?? [])].map((amount) => formatMoney(amount.amountMinor, amount.currency)) : []
   });
 
   if (savings) rows.push({ id: "ahorro", name: "Capacidad de ahorro", note: savings.goals.length ? count(savings.goals.length, "ahorro", "ahorros") : "Sin ahorros", glyph: "🎯", tone: "var(--cat-income)", amounts: [formatMoney(savings.roomMinor, savings.currency)] });

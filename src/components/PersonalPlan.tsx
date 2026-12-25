@@ -503,7 +503,7 @@ export function PlanUpcoming({ rows, currency, startDay, doc, onNotify }: {
                 {!paymentsOnly && selected.otherIncomeMinor != null && <li><span><Glifo emoji="💵" antes />Otros ingresos recibidos</span><strong className="is-in">+{m(selected.otherIncomeMinor)}</strong></li>}
                 {hasHouse && <li><span><Glifo emoji="🏠" antes />Tu parte de la casa</span><strong>−{m(selected.houseMinor - selected.cuotasMinor)}</strong></li>}
                 {selected.cuotasMinor > 0 && <li><span><Glifo emoji="🏠" antes />Tus cuotas de la casa</span><strong>−{m(selected.cuotasMinor)}</strong></li>}
-                {(selected.fixedItems ?? []).map((item) => <li key={item.id}><span><Glifo emoji="🧾" antes />{item.label}{item.note ? ` (${item.note})` : ""}</span><strong>{item.unconverted ? "Sin sumar" : `−${m(item.amountMinor)}`}</strong></li>)}
+                {(selected.fixedItems ?? []).map((item) => <li key={item.id}><span><Glifo emoji="🧾" antes />{item.label}{item.note ? ` (${item.note})` : ""}</span><strong>{item.open ? "Por definir" : item.unconverted ? "Sin sumar" : `−${m(item.amountMinor)}`}</strong></li>)}
                 {(selected.cardItems ?? []).map((item) => <li key={item.id}><span><Glifo emoji="💳" antes />{item.label}{item.note ? ` (${item.note})` : ""}</span><strong>{item.unconverted ? "Sin sumar" : `−${m(item.amountMinor)}`}</strong></li>)}
                 <li className="is-total"><span>{paymentsOnly ? "Pagos previstos" : "Saldo para tus categorías"}</span><strong className={paymentsOnly || q < 0 ? "is-neg" : undefined}>{!paymentsOnly && q < 0 ? `−${m(-q)}` : m(figure(selected))}</strong></li>
               </ul>

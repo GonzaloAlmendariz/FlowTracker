@@ -8,9 +8,9 @@ import { compareISO, dayInMonthOf, isWithinRange, monthKeyOf } from "./dates";
 import type { Minor } from "./money";
 import type { ProfileDocument } from "./model";
 import { recurringOccurrenceDates } from "./recurrenceSchedule";
-import { agreementReading, matchesInRange, dueAmountOf, isLive, isUndatedRule, loanDueLabel, loanDuesInRange, loanSchedule, recurringRuleCurrency } from "./selectors";
+import { agreementReading, matchesInRange, dueAmountOf, isEstimatedInstallment, isLive, isUndatedRule, loanDueLabel, loanDuesInRange, loanSchedule, recurringRuleCurrency } from "./selectors";
 
-export interface PlannedDate { date: string; label: string; kind: "fijo" | "cobro"; amountMinor: Minor; currency: string }
+export interface PlannedDate { date: string; label: string; kind: "fijo" | "cobro"; amountMinor: Minor; currency: string; /** El monto está por definir. */ open?: true }
 
 export const plannedInRange = (doc: ProfileDocument, range: { startDate: string; endDate: string }, today: string): PlannedDate[] => {
   const out: PlannedDate[] = [];
@@ -33,7 +33,7 @@ export const plannedInRange = (doc: ProfileDocument, range: { startDate: string;
     }
     if (loan.schedule) {
       for (const due of loanSchedule(doc, loan, today)) {
-        if (due.pendingMinor > 0 && isWithinRange(due.date, range) && compareISO(due.date, today) >= 0) out.push({ date: due.date, label: loanDueLabel(loan), kind: "fijo", amountMinor: due.pendingMinor, currency: loan.currency });
+        if ((due.pendingMinor > 0 || due.open) && isWithinRange(due.date, range) && compareISO(due.date, today) >= 0) out.push({ date: due.date, label: loanDueLabel(loan), kind: "fijo", amountMinor: due.pendingMinor, currency: loan.currency, ...(due.open ? { open: true as const } : {}) });
       }
       continue;
     }
@@ -41,7 +41,7 @@ export const plannedInRange = (doc: ProfileDocument, range: { startDate: string;
       const date = dayInMonthOf(`${month}-01`, loan.dueDay);
       if (!isWithinRange(date, range) || compareISO(date, today) < 0) continue;
       const amountMinor = loanDuesInRange(doc, loan.id, { startDate: date, endDate: date }, today);
-      if (amountMinor > 0) out.push({ date, label: `Cuota ${loan.name}`, kind: "fijo", amountMinor, currency: loan.currency });
+      if (amountMinor > 0) out.push({ date, label: `Cuota ${loan.name}${isEstimatedInstallment(loan, date) ? " (estimada)" : ""}`, kind: "fijo", amountMinor, currency: loan.currency });
     }
   }
   return out.sort((a, b) => compareISO(a.date, b.date) || a.label.localeCompare(b.label, "es"));
