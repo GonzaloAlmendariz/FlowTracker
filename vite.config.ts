@@ -1,5 +1,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+// @ts-expect-error guion sin tipos
+import { huella, separarHoja } from "./scripts/lib/separar-selectores.mjs";
 import tailwindcss from "@tailwindcss/vite";
 import identityManifest from "./identity.json";
 import securityHeaders from "./worker/security-headers.json";
@@ -99,6 +101,14 @@ export default defineConfig({
       }
     },
     {
+      name: "flowtracker-separar-selectores",
+      apply: "build",
+      enforce: "post",
+      generateBundle(_, archivos) {
+        for (const archivo of Object.values(archivos)) if (archivo.type === "asset" && archivo.fileName.endsWith(".css")) archivo.source = separarHoja(String(archivo.source));
+      }
+    },
+    {
       name: "flowtracker-cloudflare-headers",
       apply: "build",
       generateBundle() {
@@ -129,5 +139,11 @@ export default defineConfig({
       targets: { chrome: 111 << 16, edge: 111 << 16, firefox: 115 << 16, safari: 16 << 16, ios_saf: 16 << 16 }
     }
   },
-  build: { cssMinify: "lightningcss" }
+  build: {
+    cssMinify: "lightningcss",
+    /* El nombre de cada hoja sale de su contenido antes de separar los selectores, y
+       los navegadores la guardan un año. Con la huella del separador, cambiarlo
+       también cambia el nombre. */
+    rolldownOptions: { output: { assetFileNames: (hoja) => `assets/[name]-[hash]${hoja.names.some((nombre) => nombre.endsWith(".css")) ? `-${huella}` : ""}[extname]` } }
+  }
 });

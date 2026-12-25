@@ -13,7 +13,7 @@ import { RollingMoney } from "./RollingMoney";
 import { useId, useState, type ReactNode } from "react";
 import { FIGURES } from "../data/figures";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
-import { dayMonthLabel } from "../data/format";
+import { enFrase, dayMonthLabel } from "../data/format";
 import type { IncomeToConfirm } from "../data/outlook";
 import type { CuotaPart, PathRow, PersonalCycleView } from "../data/personalCycle";
 import { store } from "../state/useStore";
@@ -42,6 +42,8 @@ const pct = (part: number, whole: number) => (whole > 0 ? Math.max(0, Math.min(1
  *  la cuenta común lo que la casa te devuelve. */
 export interface HomeHouseActions {
   name: string;
+  /** Lo que falta depositar sin un día acordado. */
+  undatedMinor?: number;
   declaration: HouseholdDeclaration;
   accounts: { id: string; name: string }[];
   /** La cuenta con la que sueles pagar esa tarjeta, si se sabe. */
@@ -174,6 +176,11 @@ export function PersonalCycleTop({ view, groups = [], simulation, doc, house, on
             <div><dt>Compras con tarjeta para tu próximo sueldo</dt><dd>{m(view.uncoveredCardsMinor)}</dd></div>
           </dl>
         )}
+        {house?.undatedMinor ? (
+          <dl className="available-lines is-uncovered is-undated">
+            <div><dt><span>Depósito a {enFrase(house.name)}<small>Sin fecha, no se resta</small></span></dt><dd>{m(house.undatedMinor)}</dd></div>
+          </dl>
+        ) : null}
         {doc && <DebtsAside doc={doc} today={view.today} from={faltan > 0 ? "esta cifra" : FIGURES.disponible.label} />}
         <div className="house-actions">
           <button type="button" className="button-secondary" onClick={() => setSimulating(true)} aria-haspopup="dialog">Simular un gasto</button>

@@ -17,12 +17,12 @@ import { DetailSheet } from "./TaskPrimitives";
 import { useId, useState } from "react";
 import { store } from "../state/useStore";
 import { formatMoney, parseMoneyToMinor, parsePercent, simboloDeMoneda } from "../data/money";
-import { dayMonthLabel, financialMonthLabel, monthName } from "../data/format";
+import { dayMonthLabel, dayMonthMaybeYear, monthName } from "../data/format";
 import { IconOpen } from "../visual-kit/icons";
-import { accountBalance, householdAgreementsOf, householdCommonAccountId, householdFunding, shareChangeCycle } from "../data/selectors";
+import { accountBalance, householdAgreementsOf, householdCommonAccountId, householdFunding, houseJoinsOf, shareChangeCycle } from "../data/selectors";
 import { addDays, financialMonthKeyOf, financialMonthRange } from "../data/dates";
 import { todayISO } from "../data/dates";
-import { Select } from "./Select";
+import { HouseCycleStart } from "./HouseCycleStart";
 import { DateField } from "./DateField";
 import { RecurrencesView } from "./Recurrences";
 import { DomainPanel, PanelHeading, SwitchRow } from "./ProductPrimitives";
@@ -46,7 +46,6 @@ export interface HouseholdAgreementsProps {
  * Acuerdos, y desde fuera la casa no parecía tener presupuesto. Ahora es
  * Hogar › Plan. */
 export function HouseholdAgreements({ doc, members, currency }: HouseholdAgreementsProps) {
-  const startDay = doc.preferences.startDayOfMonth ?? 1;
   return (
     <>
       {/* El día en que abre el ciclo es lo primero que hay que acordar: de él
@@ -54,18 +53,7 @@ export function HouseholdAgreements({ doc, members, currency }: HouseholdAgreeme
           «este ciclo». Para una casa es un pacto, no una cuestión de formato. */}
       <DomainPanel className="household-cycle">
         <PanelHeading title="Ciclo mensual de la casa" />
-        <div className="panel-body household-cycle-row">
-          <label className="field">
-            <span>Día de inicio</span>
-            <Select
-              value={String(startDay)}
-              onChange={(value) => store.setPreference("startDayOfMonth", Number(value))}
-              ariaLabel="Día de inicio del ciclo mensual de la casa"
-              options={Array.from({ length: 31 }, (_, index) => ({ value: String(index + 1), label: `Día ${String(index + 1).padStart(2, "0")}` }))}
-            />
-          </label>
-          <p className="household-rule">{`El ciclo en curso va del ${financialMonthLabel(financialMonthKeyOf(todayISO(), startDay), startDay)}.`}</p>
-        </div>
+        <div className="panel-body"><HouseCycleStart doc={doc} members={members} currency={currency} /></div>
       </DomainPanel>
 
       <DomainPanel className="household-agreements">
@@ -117,6 +105,10 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
   const capByCycle = (doc.householdAgreements ?? []).find((row) => row.profileId === member.id && row.deletedAt == null)?.capByCycle;
   const cycleCapMinor = capByCycle?.[cycle];
   const cycleRange = financialMonthRange(cycle, doc.preferences.startDayOfMonth ?? 1);
+  /* En el ciclo en que alguien entra, el porcentaje no se aplica al total. */
+  const joins = houseJoinsOf(doc, memberIds);
+  const joined = joins.get(member.id);
+  const entryCycle = [...joins.values()].some((join) => join.on >= cycleRange.startDate);
   const [capScope, setCapScope] = useState<"siempre" | "ciclo">(cycleCapMinor != null ? "ciclo" : "siempre");
   const [cycleCap, setCycleCap] = useState(cycleCapMinor != null ? String(cycleCapMinor / 100) : "");
   /* Desde qué ciclo vale la parte. Un cambio ya guardado para el siguiente se
@@ -210,7 +202,8 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
     upcomingPct != null ? `${pctLabel(upcomingPct)} desde ${monthName(change.next).toLowerCase()}` : undefined,
     cycleCapMinor != null ? `tope ${formatMoney(cycleCapMinor, currency)} solo este ciclo`
       : mine?.capMinor != null ? `tope ${formatMoney(mine.capMinor, currency)}` : undefined,
-    mine?.contributionDay ? `día\u00a0${mine.contributionDay}` : undefined
+    mine?.contributionDay ? `día\u00a0${mine.contributionDay}` : undefined,
+    joined && entryCycle ? `participa desde el ${dayMonthMaybeYear(joined.on)}` : undefined
   ].filter(Boolean);
   // El monto ya va a la derecha: con un acuerdo dicho, el % real sobra.
   // Con coma y no con «·»: al partirse en el teléfono, el punto quedaba suelto al final.
@@ -249,7 +242,7 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
                   {preview.map((entry) => <i key={entry.id} className="is-person" data-tone={Math.max(0, memberIds.indexOf(entry.id)) % 4} style={{ width: `${entry.percent}%` }} />)}
                 </span>
                 {preview.map((entry) => (
-                  <span key={entry.id} className="house-split-part"><span>{entry.name} · {pctLabel(entry.percent)}</span>{targetMinor > 0 && <b>{formatMoney(Math.round((targetMinor * entry.percent) / 100), currency)}</b>}</span>
+                  <span key={entry.id} className="house-split-part"><span>{entry.name} · {pctLabel(entry.percent)}</span>{targetMinor > 0 && !entryCycle && <b>{formatMoney(Math.round((targetMinor * entry.percent) / 100), currency)}</b>}</span>
                 ))}
               </span>
             )}

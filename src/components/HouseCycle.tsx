@@ -11,7 +11,7 @@
  *
  * La regla del abono vive en `houseCycle`: lo adelantado se descuenta del
  * abono y la casa nunca paga tarjetas. */
-import { useCallback, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useId, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import type { Category, CategoryGroup, ProfileDocument, Split } from "../data/model";
 import { formatMoney, parseMoneyToMinor, parsePercent, simboloDeMoneda, splitMinor } from "../data/money";
 import { monthLabelShort, dayMonthLabel, financialMonthLabel, monthLabelLong, monthName } from "../data/format";
@@ -23,13 +23,14 @@ import { HouseDuplicates } from "./HouseDuplicates";
 import { HOUSE_UPCOMING_DAYS, ciclosDelAbono, houseCycle, houseFund, houseUpcoming, nextDeposits, unrecordedDeposit, type NextDeposit, type HouseUpcoming, type HouseUpcomingRow, type CuotaCycle, type CycleEvent, type HouseCycle, type Partida } from "../data/houseCycle";
 import { accountOptions, displayCategories, displayTransactions, type DisplayTx } from "../state/display";
 import { store } from "../state/useStore";
-import { accountBalance, householdAgreementsOf, householdCommonAccountId, inheritedPlanAmount, quotaInDepositOn } from "../data/selectors";
+import { accountBalance, householdAgreementsOf, householdCommonAccountId, houseJoinsOf, inheritedPlanAmount, quotaInDepositOn } from "../data/selectors";
 import { publishAviso } from "../account/session";
 import { DetailSheet } from "./TaskPrimitives";
 import { SwitchRow, Toggle } from "./ProductPrimitives";
 import { TransactionList } from "./TransactionList";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { RuleForm } from "./Recurrences";
+import { HouseCycleStart } from "./HouseCycleStart";
 import { MemberAgreement } from "./HouseholdAgreements";
 import { MemberAvatar, type HouseMember } from "./HouseholdHome";
 import { Select } from "./Select";
@@ -192,6 +193,7 @@ export function HouseCycleHome({ doc, view, members, onOpenBudget, onOpenAportes
   const [outside, setOutside] = useState<string | null>(null);
   const [person, setPerson] = useState<string | null>(null);
   const [ahead, setAhead] = useState(false);
+  const [settingDays, setSettingDays] = useState(false);
   const [returning, setReturning] = useState(false);
   const you = members.find((member) => member.you && !member.remote);
   const deposits = depositsOf(doc, view);
@@ -276,7 +278,7 @@ export function HouseCycleHome({ doc, view, members, onOpenBudget, onOpenAportes
       {upcoming && <HouseAvailableCard view={view} available={houseAvailable(upcoming)} hasBudget={partidas.some((partida) => partida.kind === "bolsa")} onOpenUpcoming={upcoming.rows.length > 0 ? () => setAhead(true) : undefined}>
         {saldo && <SaldoLine saldo={saldo} currency={view.currency} onOpen={() => setSaldoOpen(true)} />}
       </HouseAvailableCard>}
-      {conAportes && <AbonoCard view={view} members={members} deposits={deposits} onPerson={setPerson} onOpen={onOpenAportes} onSetup={onOpenBudget}>
+      {conAportes && <AbonoCard view={view} members={members} deposits={deposits} onPerson={setPerson} onOpen={onOpenAportes} onSetup={() => setSettingDays(true)}>
         <DepositoSinRegistrar doc={doc} view={view} you={you} onRegister={onRegister} onNotify={onNotify} />
       </AbonoCard>}
       {vacia ? (
@@ -321,6 +323,10 @@ export function HouseCycleHome({ doc, view, members, onOpenBudget, onOpenAportes
       <DetailSheet open={Boolean(personRow)} title={memberOf(members, person ?? undefined)?.name ?? "Integrante"} onClose={() => setPerson(null)}>
         {personRow && <AportePersona doc={doc} view={view} row={personRow} deposit={deposits.find((entry) => entry.row.profileId === person)} members={members}
           onReturn={puedeDevolverse(personRow.profileId, you, deposits) ? () => { setPerson(null); setReturning(true); } : undefined} />}
+      </DetailSheet>
+
+      <DetailSheet open={settingDays} title="Día de depósito" onClose={() => setSettingDays(false)}>
+        {settingDays && <DepositDaysForm doc={doc} members={members} onDone={() => { setSettingDays(false); onNotify?.("Día de depósito guardado."); }} />}
       </DetailSheet>
 
       <DetailSheet open={returning && Boolean(you)} title="Devolución de la casa" onClose={() => setReturning(false)}>
@@ -459,6 +465,38 @@ function DepositoSinRegistrar({ doc, view, you, onRegister, onNotify }: { doc: P
   );
 }
 
+/** El día del mes en que deposita cada persona. */
+function DepositDaysForm({ doc, members, onDone }: { doc: ProfileDocument; members: HouseMember[]; onDone: () => void }) {
+  const agreed = householdAgreementsOf(doc);
+  const [days, setDays] = useState<Record<string, string>>(() => Object.fromEntries(members.map((member) => [member.id, String(agreed.find((row) => row.profileId === member.id)?.contributionDay ?? "")])));
+  const [error, setError] = useState<string>();
+  const formId = useId();
+  const valid = (day: string) => /^\d{1,2}$/.test(day.trim()) && Number(day) >= 1 && Number(day) <= 31;
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const written = Object.entries(days).filter(([, day]) => day.trim());
+    if (written.length === 0 || written.some(([, day]) => !valid(day))) { setError("Usa un día del 1 al 31."); focusFirstInvalid(event.currentTarget); return; }
+    if (store.setDepositDays(Object.fromEntries(written.map(([id, day]) => [id, Number(day)])))) onDone();
+    else setError(store.getSnapshot().notice?.message ?? "No se pudo guardar. Inténtalo de nuevo.");
+  };
+  return (
+    <form className="house-detail take-out-form" onSubmit={submit}>
+      {members.map((member) => {
+        const bad = Boolean(error) && (days[member.id]!.trim() ? !valid(days[member.id]!) : !Object.values(days).some((day) => day.trim()));
+        return (
+          <label key={member.id} className={`field ${bad ? "is-error" : ""}`.trim()}>
+            <span>{member.name}</span>
+            <input inputMode="numeric" autoComplete="off" maxLength={2} placeholder="1 a 31" value={days[member.id]} aria-invalid={bad} aria-describedby={error ? `${formId}-error` : undefined}
+              onChange={(event) => { setDays((current) => ({ ...current, [member.id]: event.target.value })); setError(undefined); }} />
+          </label>
+        );
+      })}
+      <FieldError id={`${formId}-error`}>{error}</FieldError>
+      <HojaPie><button type="submit" className="button-primary">Guardar</button></HojaPie>
+    </form>
+  );
+}
+
 function AbonoCard({ view, members, deposits, children, onPerson, onOpen, onSetup }: { view: HouseCycle; members: HouseMember[]; deposits: NextDeposit[]; children?: ReactNode; onPerson: (id: string) => void; onOpen: () => void; onSetup: () => void }) {
   const m = (minor: number) => money(minor, view.currency);
   const due = view.members.map((row) => row.dueOn).filter(Boolean).sort()[0];
@@ -496,7 +534,7 @@ function AbonoCard({ view, members, deposits, children, onPerson, onOpen, onSetu
         })}
       </div>
       {children}
-      <button type="button" className="button-secondary house-card-action" onClick={due ? onOpen : onSetup}>{due ? "Ver aportes" : "Definir día de depósito"}</button>
+      <button type="button" className="button-secondary house-card-action" onClick={due ? onOpen : onSetup} aria-haspopup={due ? undefined : "dialog"}>{due ? "Ver aportes" : "Definir día de depósito"}</button>
     </section>
   );
 }
@@ -725,7 +763,8 @@ export function HouseBudget({ doc, view, cuotas, members, onOpenCategories }: {
   /* Cómo se reparte, en una ficha: «50 · 50 %» parejo, o los porcentajes del
      ciclo («60 · 40 %») cuando alguien declaró el suyo. */
   const declaredPct = householdAgreementsOf(doc, view.cycle).some((entry) => entry.sharePercent != null && members.some((member) => member.id === entry.profileId));
-  const splitChip = declaredPct && view.targetMinor > 0
+  const joining = [...houseJoinsOf(doc, members.map((member) => member.id)).values()].some((join) => join.on >= view.range.startDate);
+  const splitChip = (declaredPct || joining) && view.targetMinor > 0
     ? `${view.members.map((row) => Math.round((row.shareMinor / view.targetMinor) * 100)).join("% y ")}%`
     : "50% y 50%";
 
@@ -960,17 +999,9 @@ function PartidaEditor({ doc, partida, cycle, currency, members, onDone }: { doc
 }
 
 function HouseSplit({ doc, members, currency, cycle }: { doc: ProfileDocument; members: HouseMember[]; currency: string; cycle?: string }) {
-  const startDay = doc.preferences.startDayOfMonth ?? 1;
-  const current = financialMonthKeyOf(todayISO(), startDay);
-  const range = financialMonthRange(current, startDay);
   return (
     <section className="house-detail">
-      <label className="field">
-        <span>Inicio del ciclo</span>
-        <Select value={String(startDay)} onChange={(value) => store.setPreference("startDayOfMonth", Number(value))} ariaLabel="Día de inicio del ciclo de la casa"
-          options={Array.from({ length: 31 }, (_, index) => ({ value: String(index + 1), label: `Día ${index + 1}` }))} />
-        <small className="field-hint">Ciclo actual: {dayMonthLabel(range.startDate)} – {dayMonthLabel(range.endDate)}</small>
-      </label>
+      <HouseCycleStart doc={doc} members={members} currency={currency} />
       <ul className="task-row-list house-split-list">
         {members.map((member) => <MemberAgreement key={`${member.id}:${cycle}`} doc={doc} member={member} memberIds={members.map((entry) => entry.id)} others={members} currency={currency} cycle={cycle} />)}
       </ul>
@@ -1394,7 +1425,7 @@ function AporteForm({ movementId, profileId, currency, onDone }: { movementId: s
     const minor = parseMoneyToMinor(amount, currency);
     if (!minor || minor <= 0) { setError("Ingresa un monto mayor que cero."); focusFirstInvalid(event.currentTarget); return; }
     if (!from) { setError("Tu perfil personal no tiene una cuenta en esta moneda."); return; }
-    if (store.editHouseholdContribution({ movementId, fromAccountId: from, amountMinor: minor, date, note, houseCycle: cicloActual })) onDone();
+    if (store.editHouseholdContribution({ movementId, fromAccountId: from, amountMinor: minor, date, note, houseCycle: cicloActual })) { publishAviso({ message: "Aporte actualizado en los dos perfiles.", undo: true }); onDone(); }
     else setError(store.getSnapshot().notice?.message ?? "No se pudo guardar el aporte.");
   };
 
@@ -1431,7 +1462,7 @@ function AporteForm({ movementId, profileId, currency, onDone }: { movementId: s
       {confirmDelete ? (
         <InlineDeleteConfirmation ariaLabel="Confirmar eliminación del aporte" title="¿Eliminar este aporte?" detail="Sale de la casa y de tu perfil personal."
           confirmLabel="Eliminar" onCancel={() => setConfirmDelete(false)}
-          onConfirm={() => { if (store.removeMovement(movementId)) onDone(); else setError(store.getSnapshot().notice?.message ?? "No se pudo eliminar el aporte."); }} />
+          onConfirm={() => { if (store.removeMovement(movementId)) { publishAviso({ message: "Aporte eliminado de los dos perfiles.", undo: true }); onDone(); } else setError(store.getSnapshot().notice?.message ?? "No se pudo eliminar el aporte."); }} />
       ) : (
         <>
           <div className="house-actions"><button type="button" className="button-danger" onClick={() => setConfirmDelete(true)}>Eliminar aporte</button></div>

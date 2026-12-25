@@ -56,6 +56,8 @@
 /* En la casa va suelta sobre el ciclo, fuera de su cuadrícula. */
 .inicio-avisos.is-casa { margin-bottom: var(--space-4); }
 @media (min-width: 1180px) { .home-summary.is-single > .home-summary-body .inicio-avisos { grid-column: 1 / -1; grid-row: 2; } }
+/* En los primeros pasos no hay «Disponible hoy» arriba: el aviso abre la página. */
+@media (min-width: 1180px) { .home-summary.is-single > .home-summary-body > .inicio-avisos.inicio-avisos:not(:empty) { grid-row: 1; ~ :is(.cash-now, .first-actions).house-card { grid-row: 2; } } }
 
 /* ---- Por resolver -------------------------------------------------------- */
 .home-summary.is-single { align-content: start; }

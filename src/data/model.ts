@@ -593,6 +593,9 @@ export interface Loan extends Versioned {
   /** Presente si es un acuerdo por deuda vencida; entonces el saldo y las fechas
    *  salen de sus etapas y no de `openingBalanceMinor` ni de `dueDay`. */
   agreement?: DebtAgreement;
+  /** Con `deletedAt`: se eliminó sin pagos, no se retiró pagado. Si otro aparato ya
+   *  le había registrado uno, vuelve al sincronizar. Ver `prestamosConPago`. */
+  deletedUnpaid?: true;
   colorRole: ColorRole;
   iconKey: IconKey;
   emoji?: string;
@@ -925,6 +928,10 @@ export interface HouseholdAgreement extends Versioned {
   /** Lo que baja un depósito suyo por el saldo de un ciclo cerrado, por la clave
    *  de ese ciclo. `cycle` es el ciclo del depósito que baja. */
   saldoCredit?: Record<string, { cycle: string; amountMinor: Minor }>;
+  /** El día y la hora en que se unió a una casa que ya llevaba registros: lo
+   *  anterior no se reparte con esta persona. Ausente, participa desde el inicio. */
+  joinedOn?: string;
+  joinedAt?: number;
   /** El último ciclo cerrado cuyo depósito esta persona dijo que no se hizo. */
   depositSkippedFor?: string;
 }

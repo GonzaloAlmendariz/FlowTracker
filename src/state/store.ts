@@ -8,7 +8,7 @@
 import { seededBefore20261222, withSuggestedCategories } from "../data/categorySeeds";
 import { refreshHouseholdLabels } from "../data/householdLabels";
 import { deviceOwnerId, houseOf } from "../data/ownership";
-import { ciclosDelAbono, cicloSugeridoDelAbono, firstInstallmentCycle, houseCycle, householdBackEvents, houseReturnables, houseWithExpense, memberCuotasMinor, type HouseExpenseDraft, type HouseReturnable } from "../data/houseCycle";
+import { ciclosDelAbono, cicloSugeridoDelAbono, firstInstallmentCycle, houseCycle, householdBackEvents, houseReturnables, houseWithExpense, memberCuotasMinor, nextDeposits, type HouseExpenseDraft, type HouseReturnable } from "../data/houseCycle";
 import {
   SCHEMA_VERSION,
   demoDocument,
@@ -76,7 +76,7 @@ import { houseSaldo, type SaldoDestino } from "../data/houseSaldo";
 import { withSaldoDestino } from "./houseSaldo";
 import { leerArchivoDeEmergencia } from "../data/emergencyRestore";
 import { anchoredDebts, startedOver, type Debts } from "./startOver";
-import { absorberCambios, invertirHacia } from "./undoInverse";
+import { absorberCambios, conservarIngresos, invertirHacia } from "./undoInverse";
 import {
   HOUSEHOLD_ADVANCE_CATEGORY_ID,
   HOUSEHOLD_ADVANCE_GROUP_ID,
@@ -473,6 +473,17 @@ export class FlowStore {
    *
    *  Sólo lectura y sólo categorías: no expone saldos, cuentas ni movimientos
    *  ajenos, así que no abre nada que ADR-0005 cierre. */
+  /** Tu depósito a la casa cuando nadie ha dicho qué día se hace: no tiene fecha en
+   *  la que restarlo de lo disponible, así que se dice aparte. */
+  undatedHouseDeposit(today: string, currency = "PEN"): Minor {
+    const registry = this.snapshot.registry;
+    const active = registry.profiles.find((profile) => profile.id === registry.activeProfileId);
+    const shared = active?.kind === "personal" ? houseOf(registry, active.id) : undefined;
+    const house = shared && this.repo.loadProfile(shared.id);
+    if (!active || !shared || !house || householdAgreementsOf(house).some((row) => row.profileId === active.id && row.contributionDay)) return 0;
+    return nextDeposits(house, shared.linkedProfileIds ?? [], today, currency).find(({ row }) => row.profileId === active.id)?.amountMinor ?? 0;
+  }
+
   /** Tus abonos acordados a la casa como salidas conocidas de TU caja. El acuerdo
    *  vive en el libro compartido; sólo se lee de él el día y el monto. */
   householdCashEvents(fromDate: string, horizonDays: number, currency: string, /** Con este gasto tuyo encima, antes de guardarlo. */ con?: HouseExpenseDraft,
@@ -536,14 +547,15 @@ export class FlowStore {
    *  (AAAA-MM) es el mes del primer ciclo: con una fecha, el 25 de diciembre caía
    *  en el ciclo de la casa que cierra el 29. Lo depositado y lo pendiente se
    *  miran a hoy. */
-  householdShareByCycle(firstCycle: string, count: number, currency = "PEN", today = todayISO()): { cycle: string; shareMinor: Minor; cuotasMinor: Minor; expectedMinor?: Minor; carriedMinor?: Minor }[] {
+  householdShareByCycle(firstCycle: string, count: number, currency = "PEN", today = todayISO(), /** Con este gasto tuyo encima, antes de guardarlo. */ con?: HouseExpenseDraft): { cycle: string; shareMinor: Minor; cuotasMinor: Minor; expectedMinor?: Minor; carriedMinor?: Minor }[] {
     const registry = this.snapshot.registry;
     const active = registry.profiles.find((profile) => profile.id === registry.activeProfileId);
     if (active?.kind !== "personal") return [];
     const shared = houseOf(registry, active.id);
-    const sharedDoc = shared ? this.repo.loadProfile(shared.id) : null;
-    if (!shared || !sharedDoc) return [];
+    const guardada = shared ? this.repo.loadProfile(shared.id) : null;
+    if (!shared || !guardada) return [];
     const members = shared.linkedProfileIds ?? [];
+    const sharedDoc = con ? houseWithExpense(guardada, active.id, members, con, currency) : guardada;
     const startDay = sharedDoc.preferences.startDayOfMonth ?? 1;
     const out: { cycle: string; shareMinor: Minor; cuotasMinor: Minor; expectedMinor?: Minor; carriedMinor?: Minor }[] = [];
     let cycle = firstCycle;
@@ -720,8 +732,8 @@ export class FlowStore {
       return this.commit({ ...doc, householdAgreements: next, ...sinCampoViejo(next) });
     };
     const vacio = agreement.capMinor == null && agreement.capByCycle == null && agreement.contributionDay == null && agreement.sharePercent == null;
-    // Con porcentajes anteriores o un saldo descontado la fila se queda, vacía: de ella los leen los ciclos.
-    const empty = vacio && existing?.shareUntil == null && existing?.saldoCredit == null;
+    // Con porcentajes anteriores, un saldo descontado o la fecha de ingreso la fila se queda, vacía: de ella los leen los ciclos.
+    const empty = vacio && existing?.shareUntil == null && existing?.saldoCredit == null && existing?.joinedOn == null;
     const sinNada = vacio ? { capMinor: undefined, capByCycle: undefined, contributionDay: undefined, sharePercent: undefined } : {};
     if (existing) {
       const next = libre.map((row) => (row.id === existing.id
@@ -731,6 +743,20 @@ export class FlowStore {
     }
     if (empty) return guardar(libre);
     return guardar([...libre, { id: uid("agree"), profileId, ...agreement, updatedAt: t }]);
+  }
+
+  /** El día de depósito de cada persona, en un solo acto: «Deshacer» los devuelve juntos. */
+  setDepositDays(days: Readonly<Record<string, number>>): boolean {
+    if (this.activeProfileKind() !== "shared") return this.reject("Solo se aplica a un perfil de casa.", "blocked");
+    if (Object.values(days).some((day) => !Number.isInteger(day) || day < 1 || day > 31)) return this.reject("Usa un día del 1 al 31.");
+    const doc = this.snapshot.document;
+    const t = now();
+    const rows = this.agreementRows(doc, t);
+    const conFila = new Set(rows.filter((row) => row.deletedAt == null).map((row) => row.profileId));
+    return this.commit({ ...doc, householdAgreements: [
+      ...rows.map((row) => (row.deletedAt == null && days[row.profileId] != null ? { ...row, contributionDay: days[row.profileId], updatedAt: t } : row)),
+      ...Object.entries(days).filter(([profileId]) => !conFila.has(profileId)).map(([profileId, contributionDay]) => ({ id: uid("agree"), profileId, contributionDay, updatedAt: t }))
+    ] });
   }
 
   /** Retirar sin borrar: deja de ofrecerse al registrar y no toca el historial.
@@ -773,7 +799,7 @@ export class FlowStore {
   /** Deshace sólo si la acción de esa marca sigue siendo la última. */
   undoIf(token: number | null): boolean {
     if (token == null || this.undoTokens.at(-1) !== token) {
-      return this.reject("Hay un cambio más reciente. ⌘Z deshace el último.", "blocked");
+      return this.reject("Hay un cambio más reciente. Este ya no se puede deshacer desde el aviso.", "blocked");
     }
     return this.undo();
   }
@@ -973,7 +999,7 @@ export class FlowStore {
          con la marca de ahora. Si no, la nube —más nueva— lo «des-restauraba»
          en la siguiente corrida (E2). */
       const previous = before.get(restored.profileId);
-      const document: ProfileDocument = { ...(previous ? invertirHacia(previous, restored, t) : restored), meta: { updatedAt: t, schemaVersion: SCHEMA_VERSION } };
+      const document: ProfileDocument = { ...(previous ? invertirHacia(previous, conservarIngresos(previous, restored), t) : restored), meta: { updatedAt: t, schemaVersion: SCHEMA_VERSION } };
       escritos.set(document.profileId, document);
       const write = this.repo.saveProfile(document);
       if (!write.ok) {
@@ -2987,7 +3013,7 @@ export class FlowStore {
     let next: CreditCard;
     if (cp) {
       const over = overdue && Object.entries(overdue.minorByCurrency).find(([currency, minor]) => minor > (cp.debtMinorByCurrency[currency] ?? 0));
-      if (over) return this.reject(`El monto vencido supera la deuda registrada el ${sinPuntoFinal(dayMonthLabel(cp.date))}. Corrígela primero en "Ajustar deuda a hoy".`);
+      if (over) return this.reject(`El monto vencido no puede superar ${formatMoney(cp.debtMinorByCurrency[over[0]] ?? 0, over[0])}, la deuda registrada el ${sinPuntoFinal(dayMonthLabel(cp.date))}. Para un monto mayor, usa primero "Ajustar deuda a hoy".`);
       next = { ...card, checkpoints: card.checkpoints!.map((item) => item.id === cp.id ? { ...item, overdue } : item) };
     } else {
       const debts = Object.fromEntries(cardCurrencies(card).map((currency) => [currency, Math.max(cardOpeningDebtForCurrency(card, currency), overdue?.minorByCurrency[currency] ?? 0)]));
@@ -3435,6 +3461,23 @@ export class FlowStore {
     if (receivedOn && !agreementReading(doc, id)?.completed) return this.reject("Registra primero los pagos pendientes.");
     return this.commit({ ...doc, loans: (doc.loans ?? []).map((loan) => loan.id === id && loan.agreement
       ? { ...loan, agreement: { ...loan.agreement, certificateOn: receivedOn }, updatedAt: now() } : loan) });
+  }
+
+  /** Un préstamo registrado por error, sin pagos: deja de contar, y con él el dinero
+   *  que se anotó como recibido. Con pagos no: saldrían de una cuenta hacia nada. */
+  deleteLoan(id: string): boolean {
+    const doc = this.snapshot.document;
+    const loan = (doc.loans ?? []).find((item) => item.id === id && item.deletedAt == null);
+    if (!loan) return this.reject("Ese préstamo ya no existe.");
+    if (loan.agreement) return this.reject("Un acuerdo se anula, no se elimina.", "blocked");
+    if (loanHasPayments(doc, id)) return this.reject("Este préstamo ya tiene pagos registrados y no se puede eliminar.", "blocked");
+    const t = now();
+    const received = loanDisbursement(doc, id)?.id;
+    return this.commit({
+      ...doc,
+      loans: doc.loans!.map((item) => item.id === id ? { ...item, deletedUnpaid: true as const, deletedAt: t, updatedAt: t } : item),
+      movements: doc.movements.map((m) => m.id === received ? { ...m, deletedAt: t, updatedAt: t } : m)
+    });
   }
 
   // Mirrors the card rule: an outstanding balance may not silently vanish from net worth.
@@ -4232,6 +4275,27 @@ export class FlowStore {
     return out;
   }
 
+  /** Deja dicho en la casa desde cuándo participa quien acaba de unirse: lo
+   *  anterior no se le reparte. Si la casa ya lo nombraba al entrar, no cambia
+   *  nada. Lo que se anotó después no cuenta: sin señal, la casa puede tardar en
+   *  bajar y quien invitó ya le puso un porcentaje. */
+  recordHouseJoin(houseId: string, memberId: string, join: { on: string; at: number }): boolean {
+    const doc = this.documentOf(houseId);
+    if (!doc) return false;
+    const t = now();
+    const rows = this.agreementRows(doc, t);
+    const nacio = (row: HouseholdAgreement) => Math.min(row.updatedAt, ...Object.values(row.fieldUpdatedAt ?? {}));
+    const nombrado = rows.some((row) => row.profileId === memberId && (row.joinedOn != null || nacio(row) < join.at))
+      || doc.movements.some((m) => m.createdAt < join.at && (m.kind === "expense" ? m.paidBy === memberId : m.kind === "transfer" && (m.from.profileId === memberId || m.to.profileId === memberId)));
+    if (nombrado) return true;
+    const ingreso = { joinedOn: join.on, joinedAt: join.at, updatedAt: t };
+    const suya = rows.find((row) => row.profileId === memberId && row.deletedAt == null);
+    const next: ProfileDocument = { ...doc, householdAgreements: suya
+      ? rows.map((row) => (row.id === suya.id ? { ...row, ...ingreso } : row))
+      : [...rows, { id: idDerivado("agree", [doc.profileId, memberId], (id) => rows.some((row) => row.id === id)), profileId: memberId, ...ingreso }] };
+    return this.adoptRemoteDocument(houseId, { ...marcarCambios(doc, next), meta: { ...doc.meta, updatedAt: t } });
+  }
+
   /** Quitar de este aparato una casa de la que ya no formas parte. La de la
    *  otra persona no se toca: sólo se va la copia que quedó aquí. */
   forgetHouse(id: string): boolean {
@@ -4392,7 +4456,7 @@ export class FlowStore {
     if (suyo) return this.reject(`Ese respaldo es de "${suyo.name}". Abre ese perfil y restáuralo ahí.`, "blocked");
     const prepared = prepareDocument({ ...document, profileId: activo.profileId }, activo.profileId, this.snapshot.registry);
     if (prepared.error) return this.reject(prepared.error, "blocked");
-    return this.commit(invertirHacia(activo, prepared.document, now()));
+    return this.commit(invertirHacia(activo, conservarIngresos(activo, prepared.document), now()));
   }
 
   replaceActive(document: ProfileDocument): boolean {

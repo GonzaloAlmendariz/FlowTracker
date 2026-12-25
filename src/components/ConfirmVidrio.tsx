@@ -10,6 +10,7 @@
 import { useRef } from "react";
 import { createPortal } from "react-dom";
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from "../vendor/liquid-glass/glass-dialog";
+import { useAtras } from "../lib/atras";
 import "../vendor/liquid-glass/kit.css";
 import { useEsperaAlConfirmar } from "../lib/salida";
 import "./glassTuning";
@@ -30,6 +31,7 @@ export default function ConfirmVidrio({ ariaLabel, title, detail, confirmLabel, 
   // Un segundo toque inmediato no confirma, y tampoco cierra el aviso.
   const espera = useEsperaAlConfirmar();
   const apurado = useRef(false);
+  useAtras(true, onCancel);
   // Va al <body>: el motor toma el tono del vidrio del primer fondo visible
   // detrás del aviso, y el panel translúcido de la fila lo daría por blanco.
   return createPortal(
@@ -39,7 +41,7 @@ export default function ConfirmVidrio({ ariaLabel, title, detail, confirmLabel, 
         <GlassDialogDescription>{detail}</GlassDialogDescription>
         <GlassDialogFooter>
           <GlassDialogClose>Conservar</GlassDialogClose>
-          <GlassDialogClose variant="destructive" className="confirm-vidrio-danger" onClick={(event) => { if (!espera.lista()) { event.preventDefault(); apurado.current = true; setTimeout(() => { apurado.current = false; }); return; } confirmed.current = true; onConfirm(); }}>{confirmLabel}</GlassDialogClose>
+          <GlassDialogClose variant="destructive" className="confirm-vidrio-danger" aria-disabled={espera.esperando || undefined} onClick={(event) => { if (!espera.lista()) { event.preventDefault(); apurado.current = true; setTimeout(() => { apurado.current = false; }); return; } confirmed.current = true; onConfirm(); }}>{confirmLabel}</GlassDialogClose>
         </GlassDialogFooter>
       </GlassDialogContent>
     </GlassDialog>,

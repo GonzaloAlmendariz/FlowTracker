@@ -1351,6 +1351,8 @@ export interface OverdueStatement {
   statements: number;
   amountMinor: Minor;
   partlyPaid?: true;
+  /** En negociación: de `amountMinor`, lo que facturó el último estado vencido. */
+  lastMinor?: Minor;
   /** En negociación con el banco: se muestra aparte y no se resta de lo disponible (ADR-0016). */
   aside?: true;
 }
@@ -1413,15 +1415,22 @@ export const overdueStatement = (doc: ProfileDocument, cardId: string, today = t
   const start = arrearsStart(doc, card, lane, close, amountMinor, lateParts);
   // La fecha declarada al registrar manda sobre la que saldría de los días de la tarjeta.
   const declared = lateParts.find((part) => part.overdueSince && part.billedOn === start.close)?.overdueSince;
-  return { dueOn: declared ?? cardDueForClose(card, start.close), lastDueOn: compareISO(declared ?? dueOn, dueOn) > 0 ? declared! : dueOn, statements: start.statements, amountMinor, ...(paidSinceClose(doc, card, lane, close, today) > 0 ? { partlyPaid: true as const } : {}), ...(inNegotiation(card, lateParts, paidMinor, today) ? { aside: true as const } : {}) };
+  // Los pagos van a lo más viejo: lo último facturado es lo último en pagarse.
+  const lastMinor = Math.min(amountMinor, lateParts.reduce((sum, part) => part.billedOn === close ? sum + part.amountMinor : sum, 0));
+  return { dueOn: declared ?? cardDueForClose(card, start.close), lastDueOn: compareISO(declared ?? dueOn, dueOn) > 0 ? declared! : dueOn, statements: start.statements, amountMinor, ...(paidSinceClose(doc, card, lane, close, today) > 0 ? { partlyPaid: true as const } : {}), ...(inNegotiation(card, lateParts, paidMinor, today) ? { aside: true as const, lastMinor } : {}) };
 };
 
-export interface DebtAside { cardId: string; name: string; currency: string; amountMinor: Minor; dueOn: string }
+export interface DebtAside { cardId: string; name: string; currency: string; amountMinor: Minor; dueOn: string; /** Un pago que venció ya en negociación: desde ese día dejó de restarse. */ recent?: { amountMinor: Minor; dueOn: string } }
+/** Por cuántos días se explica que un pago pasó a la negociación. */
+const RECENT_ASIDE_DAYS = 30;
 /** Las deudas vencidas en negociación, que no se restan de lo disponible. */
 export const debtsAside = (doc: ProfileDocument, today = todayISO()): DebtAside[] =>
   doc.creditCards.filter(isLive).flatMap((card) => cardCurrencies(card).flatMap((currency) => {
     const late = overdueStatement(doc, card.id, today, currency);
-    return late?.aside ? [{ cardId: card.id, name: card.name, currency, amountMinor: late.amountMinor, dueOn: late.dueOn }] : [];
+    if (!late?.aside) return [];
+    const lastMinor = late.lastMinor ?? 0;
+    const recent = lastMinor > 0 && lastMinor < late.amountMinor && compareISO(late.lastDueOn, card.negotiatingSince!) >= 0 && daysBetween(late.lastDueOn, today) <= RECENT_ASIDE_DAYS;
+    return [{ cardId: card.id, name: card.name, currency, amountMinor: late.amountMinor, dueOn: late.dueOn, ...(recent ? { recent: { amountMinor: lastMinor, dueOn: late.lastDueOn } } : {}) }];
   }));
 
 /** Lo vencido que un pago devuelve a lo disponible: cubrió lo que se negociaba y queda un
@@ -2520,6 +2529,61 @@ export const householdAgreementsOf = (doc: ProfileDocument, cycle?: string): { p
   return doc.preferences.householdSplitRule ?? [];
 };
 
+/** Cuándo se unió cada integrante que llegó a una casa ya en marcha. */
+export type HouseJoins = Map<string, { on: string; at: number }>;
+
+export const houseJoinsOf = (doc: Pick<ProfileDocument, "householdAgreements">, members: string[]): HouseJoins =>
+  new Map((doc.householdAgreements ?? []).filter((row) => isLive(row) && row.joinedOn && members.includes(row.profileId))
+    .map((row) => [row.profileId, { on: row.joinedOn!, at: row.joinedAt ?? 0 }]));
+
+/** Quiénes participan de lo que lleva esa fecha. El mismo día del ingreso decide
+ *  la hora del registro. */
+const presentOn = (joins: HouseJoins, members: string[], date: string, at = Number.POSITIVE_INFINITY): string[] => {
+  if (joins.size === 0) return members;
+  const present = members.filter((id) => {
+    const join = joins.get(id);
+    return !join || compareISO(date, join.on) > 0 || (date === join.on && at >= join.at);
+  });
+  return present.length > 0 ? present : members;
+};
+
+/** Quiénes participan de un gasto. Quien lo pagó siempre, y un reembolso sigue a
+ *  su gasto. */
+const presentIn = (doc: ProfileDocument, joins: HouseJoins, members: string[], m: ExpenseMovement): string[] => {
+  if (joins.size === 0) return members;
+  const original = m.refundOf ? doc.movements.find((other): other is ExpenseMovement => other.id === m.refundOf && other.kind === "expense") : undefined;
+  const { date, createdAt, paidBy } = original ?? m;
+  const present = presentOn(joins, members, date, createdAt);
+  return paidBy && members.includes(paidBy) && !present.includes(paidBy) ? members.filter((id) => id === paidBy || present.includes(id)) : present;
+};
+
+/** Quiénes pagan la cuota de un ciclo: los que estaban al comprar, o todos los de
+ *  ese ciclo si la compra tiene su propio reparto. */
+export const cuotaPeople = (doc: ProfileDocument, members: string[], m: ExpenseMovement, cycle: string): string[] => {
+  const joins = houseJoinsOf(doc, members);
+  if (joins.size === 0) return members;
+  return m.split ? presentOn(joins, members, financialMonthRange(cycle, doc.preferences.startDayOfMonth ?? 1).endDate) : presentIn(doc, joins, members, m);
+};
+
+/** Un monto por cada grupo de personas entre las que se reparte. */
+type PresenceGroups = Map<string, { people: string[]; minor: Minor }>;
+
+const addToGroup = (groups: PresenceGroups, people: string[], minor: Minor) => {
+  const key = people.join("|");
+  groups.set(key, { people, minor: (groups.get(key)?.minor ?? 0) + minor });
+};
+
+/** El reparto de cada grupo con el mismo acuerdo. El tope de una persona es uno
+ *  solo: lo que ya puso en un grupo se le descuenta en el siguiente. */
+const sharesByPresence = (groups: PresenceGroups, members: string[], rule: { profileId: string; capMinor?: Minor; sharePercent?: number }[]): Map<string, Minor> => {
+  const due = new Map<string, Minor>(members.map((id) => [id, 0]));
+  for (const { people, minor } of [...groups.values()].sort((a, b) => a.people.length - b.people.length)) {
+    const left = rule.map((row) => (row.capMinor == null ? row : { ...row, capMinor: Math.max(0, row.capMinor - Math.max(0, due.get(row.profileId) ?? 0)) }));
+    for (const [id, part] of householdShares(minor, people, left)) due.set(id, (due.get(id) ?? 0) + part);
+  }
+  return due;
+};
+
 /** Desde qué ciclo conviene que valga un porcentaje nuevo: el actual, o el
  *  siguiente si alguien ya depositó o ya pasó un día acordado. Con el actual, la
  *  casa le pediría al otro una parte calculada con otro acuerdo. */
@@ -2638,7 +2702,8 @@ export const householdMonth = (
   let unattributedMinor = 0;
   let fromCommonMinor = 0;
   const commonId = householdCommonAccountId(doc, members);
-  let ruledMinor = 0;
+  const joins = houseJoinsOf(doc, members);
+  const ruled: PresenceGroups = new Map();
 
   for (const m of movementsForMonth(doc, monthKey)) {
     if (m.kind !== "expense" || movementCurrency(doc, m) !== currency) continue;
@@ -2656,18 +2721,15 @@ export const householdMonth = (
       // No split declared: this one obeys the household rule, and the rule reads the
       // MONTH. Their agreement is "you put 500 and I cover the rest" — a monthly
       // arrangement. Applying it expense by expense is what made the cents drift.
-      ruledMinor += amountMinor;
+      addToGroup(ruled, presentIn(doc, joins, members, m), amountMinor);
       continue;
     }
-    const declared = m.split.mode === "custom"
-      ? members.map((id) => Math.max(0, m.split?.shares?.[id] ?? 0))
-      : members.map(() => 1);
-    const weights = declared.some((weight) => weight > 0) ? declared : members.map(() => 1);
-    const parts = shareOut(amountMinor, weights);
-    members.forEach((id, index) => share.set(id, (share.get(id) ?? 0) + parts[index]));
+    const people = presentIn(doc, joins, members, m);
+    const parts = shareOut(amountMinor, splitWeights(m.split, people));
+    people.forEach((id, index) => share.set(id, (share.get(id) ?? 0) + parts[index]));
   }
 
-  for (const [id, part] of householdShares(ruledMinor, members, householdAgreementsOf(doc, monthKey))) {
+  for (const [id, part] of sharesByPresence(ruled, members, householdAgreementsOf(doc, monthKey))) {
     share.set(id, (share.get(id) ?? 0) + part);
   }
 
@@ -2953,13 +3015,14 @@ export interface HouseholdUnplannedRow {
  *  sería una invención con cara de dato, porque una categoría tiene muchos
  *  gastos y ninguno dice de qué compromiso viene. */
 /** Cuántas veces cae un fijo de la casa en un ciclo, y qué día si es anual. El
- *  mensual cae una vez, desde el ciclo en que empieza hasta su fecha de fin. */
+ *  mensual cae una vez, desde su primer día de pago hasta su fecha de fin: anotado el
+ *  22 con día 5, no pide el 5 que ya pasó. */
 const houseRuleInCycle = (rule: RecurringRule, cycle: string, startDay: number): { times: number; ended: boolean; dueOn?: string } => {
   const range = financialMonthRange(cycle, startDay);
   if (rule.cadence === "monthly") {
     const dueOn = rule.dueDay != null ? householdDueInCycle(cycle, rule.dueDay, startDay) : undefined;
     const ended = rule.endDate != null && compareISO(rule.endDate, dueOn ?? range.startDate) < 0;
-    return { times: ended || compareISO(rule.startDate, range.endDate) > 0 ? 0 : 1, ended, dueOn };
+    return { times: ended || compareISO(rule.startDate, dueOn ?? range.endDate) > 0 ? 0 : 1, ended, dueOn };
   }
   const dates = recurringOccurrenceDates(rule, range.endDate).filter((date) => compareISO(date, range.startDate) >= 0);
   return { times: dates.length, ended: rule.endDate != null && compareISO(rule.endDate, range.startDate) < 0, dueOn: rule.cadence === "yearly" ? dates[0] : undefined };
@@ -3256,6 +3319,8 @@ export interface HouseholdFunding {
   /** Lo que el ciclo se pasó de su plan. No se le vuelve a pedir a nadie: sale
    *  de la reserva de la casa, que existe justamente para esto. */
   beyondPlanMinor: Minor;
+  /** Lo que pesa cada quien en el plan general, si alguien se unió después. */
+  generalWeights?: number[];
 }
 
 /** Cuánto pone cada uno este ciclo, y cuánto falta.
@@ -3296,14 +3361,15 @@ export const householdPartOfLinked = (
   const expense = sharedDoc.movements.find((m) => m.deletedAt == null && m.kind === "expense" && m.linkId === linkId);
   if (!expense || expense.kind !== "expense") return undefined;
   const agreed = householdAgreementsOf(sharedDoc, financialMonthKeyOf(todayISO(), sharedDoc.preferences.startDayOfMonth ?? 1));
+  const people = expense.split ? members : presentIn(sharedDoc, houseJoinsOf(sharedDoc, members), members, expense);
   const weights = expense.split
     ? splitWeights(expense.split, members)
-    : members.map((id) => householdWeights(members, agreed).get(id) ?? 0);
+    : members.map((id) => householdWeights(people, agreed).get(id) ?? 0);
   const total = weights.reduce((sum, weight) => sum + weight, 0);
   /* Con el acuerdo general, la misma vara que la casa: porcentajes Y topes. */
   const mineMinor = expense.split
     ? shareOut(amountMinor, weights)[index] ?? 0
-    : householdShares(amountMinor, members, agreed).get(payerId) ?? 0;
+    : householdShares(amountMinor, people, agreed).get(payerId) ?? 0;
   return { mineMinor, backMinor: amountMinor - mineMinor, mode: expense.split ? "own" : "general", percent: total > 0 ? Math.round((weights[index] / total) * 1000) / 10 : 0, ...(quotaInDepositOn(expense, "9999-12") ? { depositFrom: expense.quotaInDeposit!.filter((change) => change.on).map((change) => change.from).sort().at(-1) } : {}) };
 };
 
@@ -3326,6 +3392,61 @@ export const householdPlanShares = (
   return due;
 };
 
+/** Lo mismo en una casa a la que alguien se unió después: cada parte del ciclo se
+ *  reparte entre quienes ya estaban en su fecha. Un pago va por el día en que se
+ *  hizo y uno pendiente, por su vencimiento. De un presupuesto, lo gastado antes
+ *  del ingreso es de quienes estaban y el resto, de todos. */
+const planSharesByPresence = (
+  doc: ProfileDocument, plan: HouseholdCyclePlan, targetMinor: Minor, members: string[], joins: HouseJoins,
+  rule: { profileId: string; capMinor?: Minor; sharePercent?: number }[], currency: string
+): { due: Map<string, Minor>; generalWeights: number[] } => {
+  const movements = new Map(liveMovements(doc).filter((m): m is ExpenseMovement => m.kind === "expense").map((m) => [m.id, m]));
+  const signedOf = (m: ExpenseMovement) => (m.refundOf ? -m.amountMinor : m.amountMinor);
+  const atClose = presentOn(joins, members, plan.range.endDate);
+  const byDate = (a: ExpenseMovement, b: ExpenseMovement) => compareISO(a.date, b.date) || a.createdAt - b.createdAt;
+
+  const partsOf = (line: HouseholdPlanReading): { people: string[]; minor: Minor }[] => {
+    if (line.kind === "cuota") return [{ people: cuotaPeople(doc, members, movements.get(line.movementId!)!, plan.cycle), minor: line.plannedMinor }];
+    const paid = (line.movementIds ?? []).flatMap((id) => movements.get(id) ?? []).sort(byDate);
+    const spent: PresenceGroups = new Map();
+    for (const m of paid) addToGroup(spent, presentIn(doc, joins, members, m), signedOf(m));
+    let rest = line.plannedMinor;
+    const parts = [...spent.values()].map(({ people, minor }) => {
+      const taken = Math.min(rest, Math.max(0, minor));
+      rest -= taken;
+      return { people, minor: taken };
+    });
+    const last = line.kind === "fecha" ? paid.at(-1) : undefined;
+    return [...parts, { people: last ? presentIn(doc, joins, members, last) : line.kind === "fecha" && line.dueOn ? presentOn(joins, members, line.dueOn) : atClose, minor: rest }];
+  };
+
+  const general: PresenceGroups = new Map();
+  const own = new Map<string, Minor>(members.map((id) => [id, 0]));
+  if (plan.plannedMinor > 0) {
+    for (const line of plan.lines) {
+      if (!line.included || line.plannedMinor === 0) continue;
+      for (const { people, minor } of partsOf(line)) {
+        if (!line.split) { addToGroup(general, people, minor); continue; }
+        const parts = shareOut(minor, splitWeights(line.split, people));
+        people.forEach((id, index) => own.set(id, own.get(id)! + parts[index]));
+      }
+    }
+  } else {
+    let rest = targetMinor;
+    for (const m of movements.values()) {
+      if ((m.householdSpread?.count ?? 0) >= 2 || !isWithinRange(m.date, plan.range) || movementCurrency(doc, m) !== currency) continue;
+      addToGroup(general, presentIn(doc, joins, members, m), signedOf(m));
+      rest -= signedOf(m);
+    }
+    if (rest !== 0) addToGroup(general, atClose, rest);
+  }
+
+  const shares = sharesByPresence(general, members, rule);
+  const widest = householdShares(general.get(atClose.join("|"))?.minor ?? 0, atClose, rule);
+  const weights = [...widest.values()].some((minor) => minor > 0) ? widest : householdWeights(atClose, rule);
+  return { due: new Map(members.map((id) => [id, shares.get(id)! + own.get(id)!])), generalWeights: members.map((id) => weights.get(id) ?? 0) };
+};
+
 export const householdFunding = (
   doc: ProfileDocument,
   cycle: string,
@@ -3344,7 +3465,9 @@ export const householdFunding = (
      Lo que se pasa sale de la reserva, que es para lo que está. Sin plan no
      hay nada que repartir salvo lo que costó, y ahí sí manda el real. */
   const targetMinor = plan.plannedMinor > 0 ? plan.plannedMinor : plan.actualMinor;
-  const due = householdPlanShares(plan, targetMinor, members, householdAgreementsOf(doc, cycle));
+  const joins = houseJoinsOf(doc, members);
+  const byPresence = joins.size > 0 ? planSharesByPresence(doc, plan, targetMinor, members, joins, householdAgreementsOf(doc, cycle), currency) : undefined;
+  const due = byPresence?.due ?? householdPlanShares(plan, targetMinor, members, householdAgreementsOf(doc, cycle));
 
   const depositedBy = new Map<string, Minor>(members.map((id) => [id, 0]));
   for (const contribution of householdContributions(doc, cycle, members, currency)) {
@@ -3368,7 +3491,8 @@ export const householdFunding = (
     depositedMinor,
     missingMinor: rows.reduce((total, row) => total + row.missingMinor, 0),
     surplusMinor: Math.max(0, depositedMinor - plan.actualMinor),
-    beyondPlanMinor: plan.plannedMinor > 0 ? Math.max(0, plan.actualMinor - plan.plannedMinor) : 0
+    beyondPlanMinor: plan.plannedMinor > 0 ? Math.max(0, plan.actualMinor - plan.plannedMinor) : 0,
+    ...(byPresence ? { generalWeights: byPresence.generalWeights } : {})
   };
 };
 
@@ -3558,8 +3682,9 @@ export const householdPositions = (
   const advanced = new Map<string, Minor>(members.map((id) => [id, 0]));
   const contributed = new Map<string, Minor>(members.map((id) => [id, 0]));
   const settled = new Map<string, Minor>(members.map((id) => [id, 0]));
-  let houseSpendMinor = 0;
-  let houseIncomeMinor = 0;
+  const joins = houseJoinsOf(doc, members);
+  // Lo que la casa gastó menos lo que recibió por su cuenta.
+  const cost: PresenceGroups = new Map();
 
   for (const m of liveMovements(doc)) {
     if (!within(m.date)) continue;
@@ -3567,13 +3692,13 @@ export const householdPositions = (
       // Money the house receives that nobody contributed still belongs to its members,
       // so it lowers what they owe. Without this the identity below fails by exactly
       // the income: the house would hold money nobody is credited for.
-      if (movementCurrency(doc, m) === currency) houseIncomeMinor += m.amountMinor;
+      if (movementCurrency(doc, m) === currency) addToGroup(cost, presentOn(joins, members, m.date, m.createdAt), -m.amountMinor);
       continue;
     }
     if (m.kind === "expense") {
       if (movementCurrency(doc, m) !== currency) continue;
       const amountMinor = m.refundOf ? -m.amountMinor : m.amountMinor;
-      houseSpendMinor += amountMinor;
+      addToGroup(cost, presentIn(doc, joins, members, m), amountMinor);
       if (cashBoxId && m.accountId === cashBoxId && m.paidBy && advanced.has(m.paidBy)) {
         advanced.set(m.paidBy, (advanced.get(m.paidBy) ?? 0) + amountMinor);
       }
@@ -3599,7 +3724,7 @@ export const householdPositions = (
   // is about how much somebody can put in, so it applies to the net. A surplus (income
   // above spending) divides evenly, because a ceiling on paying says nothing about
   // sharing a windfall.
-  const shares = householdShares(houseSpendMinor - houseIncomeMinor, members, householdAgreementsOf(doc));
+  const shares = sharesByPresence(cost, members, householdAgreementsOf(doc));
   return members.map((profileId) => {
     const advancedMinor = advanced.get(profileId) ?? 0;
     const contributedMinor = contributed.get(profileId) ?? 0;

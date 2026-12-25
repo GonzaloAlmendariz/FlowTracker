@@ -32,6 +32,15 @@ describe("los fijos de la casa cuentan en el ciclo en que caen", () => {
     expect(pedido(casa(), "2027-03")).toEqual({ alquiler: 100_000, limpieza: 20_000, gimnasio: 9_000, seguro: 120_000 });
   });
 
+  it("uno anotado después de su día se pide desde el siguiente; con su pago registrado o encendido, en éste", () => {
+    const con = (movements: unknown[] = [], plan: unknown[] = []) => { const doc = casa(movements, plan); return { ...doc, recurringRules: [regla("alquiler", 100_000, { dueDay: 5, startDate: "2026-12-22" })] } as unknown as ProfileDocument; };
+    expect(pedido(con(), "2026-12")).toEqual({});
+    expect(pedido(con(), "2027-01")).toEqual({ alquiler: 100_000 });
+    expect(houseUpcoming(con(), ["g", "r"], "2026-12-22").rows.filter((row) => row.kind === "pago").map((row) => row.date)).toEqual(["2027-01-05"]);
+    expect(pedido(con([pago("alquiler", 100_000, "2026-12-05")]), "2026-12")).toEqual({ alquiler: 100_000 });
+    expect(pedido(con([], [{ id: "l1", cycle: "2026-12", ruleId: "alquiler", label: "alquiler", plannedMinor: 100_000, included: true, updatedAt: T }]), "2026-12")).toEqual({ alquiler: 100_000 });
+  });
+
   it("el depósito de cada quien baja con ellos y el anual sale en su fecha", () => {
     expect(houseCycle(casa(), "2027-01", ["g", "r"], "2026-12-26").members.map((row) => row.shareMinor)).toEqual([60_000, 60_000]);
     const rows = houseUpcoming(casa(), ["g", "r"], "2027-02-26").rows;

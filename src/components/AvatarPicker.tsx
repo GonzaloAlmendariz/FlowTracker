@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { IconClose } from "../visual-kit/icons";
+import { useAtras } from "../lib/atras";
 import { AVATAR_ACCEPT } from "../lib/avatar";
 import { primeraLetra } from "../lib/letras";
 
@@ -107,6 +108,7 @@ export function AvatarPicker({ name, current, onSave, onRemove, onClose, leaving
     onSave(canvas.toDataURL("image/jpeg", 0.82));
   }, [base, offset, onSave, origen, zoom]);
 
+  useAtras(!leaving, onClose);
   /* Al final de la página: dentro de Ajustes quedaba detrás de la hoja del perfil en PC. */
   return createPortal(
     <div className={`dialog-backdrop${leaving ? " is-leaving" : ""}`} inert={leaving || undefined} onMouseDown={(event) => event.target === event.currentTarget && !leaving && onClose()}>

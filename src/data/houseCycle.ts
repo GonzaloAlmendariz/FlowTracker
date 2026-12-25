@@ -30,6 +30,7 @@ import {
   householdCyclePlan,
   householdDueInCycle,
   householdFunding,
+  cuotaPeople,
   isLive,
   shareOut,
   splitWeights,
@@ -177,6 +178,9 @@ export interface HouseCycle {
    *  cuadró con el banco. Sin cuenta común, ausente. */
   commonLastActivity?: string;
   currency: string;
+  /** La parte de cada integrante en cada cuota del ciclo, en su orden. Solo si
+   *  alguien se unió a la casa después. */
+  cuotaShares?: Minor[][];
 }
 
 /** Desde cuándo la cuenta común empezó otra vez. Un ajuste de saldo no cuenta. */
@@ -267,9 +271,9 @@ const readHouseCycle = (
   const ownSplitPart = (m: ExpenseMovement, cuota: Minor, profileId: string, ofCycle: string): { mine: Minor; others: Minor } | undefined => {
     /* Su parte va en su depósito: la casa le devuelve la cuota entera. */
     if (quotaInDepositOn(m, ofCycle)) return { mine: 0, others: cuota };
-    const index = members.indexOf(profileId);
-    if (!m.split || index < 0) return undefined;
-    const mine = shareOut(cuota, splitWeights(m.split, members))[index] ?? 0;
+    if (!m.split || !members.includes(profileId)) return undefined;
+    const people = cuotaPeople(doc, members, m, ofCycle);
+    const mine = shareOut(cuota, splitWeights(m.split, people))[people.indexOf(profileId)] ?? 0;
     return { mine, others: cuota - mine };
   };
 
@@ -285,10 +289,20 @@ const readHouseCycle = (
 
   /* Lo que cada quien pone del plan general, ya con porcentajes y topes: así se
      parte una cuota sin reparto propio cuando va en los depósitos. */
-  const generalWeights = members.map((id, index) => Math.max(0,
+  const generalWeights = funding.generalWeights ?? members.map((id, index) => Math.max(0,
     (funding.members.find((row) => row.profileId === id)?.dueMinor ?? 0)
     - plan.lines.filter((line) => line.included && line.split && line.plannedMinor !== 0)
       .reduce((total, line) => total + (shareOut(line.plannedMinor, splitWeights(line.split!, members))[index] ?? 0), 0)));
+
+  /* Lo que pesa cada quien en una cuota. Quien se unió después de la compra no la
+     paga, salvo que tenga su propio reparto. */
+  const cuotaWeights = (line: HouseholdPlanReading): number[] => {
+    const bought = movements.get(line.movementId ?? "");
+    const people = bought?.kind === "expense" ? cuotaPeople(doc, members, bought, cycle) : members;
+    const own = line.split ? splitWeights(line.split, people) : undefined;
+    const weights = members.map((id, index) => (!people.includes(id) ? 0 : own ? own[people.indexOf(id)]! : generalWeights[index]!));
+    return own || people.length === members.length || weights.some((weight) => weight > 0) ? weights : members.map((id) => (people.includes(id) ? 1 : 0));
+  };
 
   /* «Empezar de cero» sin descontar las compras anteriores: desde el ciclo del
      corte, lo que alguien pagó antes de ese día ya no baja su depósito. */
@@ -417,7 +431,7 @@ const readHouseCycle = (
       const bought = movements.get(partida.line.movementId ?? "");
       const inDeposit = bought?.kind === "expense" && quotaInDepositOn(bought, cycle);
       const direct = partida.line.payerProfileId === profileId && !inDeposit;
-      const weights = partida.line.split ? splitWeights(partida.line.split, members) : inDeposit ? generalWeights : undefined;
+      const weights = partida.line.split || inDeposit ? cuotaWeights(partida.line) : undefined;
       const amountMinor = weights
         ? shareOut(partida.plannedMinor, weights)[members.indexOf(profileId)] ?? 0
         : direct ? partida.plannedMinor : 0;
@@ -487,7 +501,10 @@ const readHouseCycle = (
     members: memberRows,
     commonBalanceMinor: commonId ? accountBalance(doc, commonId, asOf) : 0,
     commonLastActivity: commonId ? lastActivityOf(doc, commonId, asOf) : undefined,
-    currency
+    currency,
+    ...(funding.generalWeights ? {
+      cuotaShares: partidas.filter((partida) => partida.kind === "cuota" && partida.included).map((partida) => shareOut(partida.plannedMinor, cuotaWeights(partida.line)))
+    } : {})
   };
 };
 
@@ -989,8 +1006,9 @@ export const houseCuotas = (doc: ProfileDocument, fromCycle: string, cycles = 6,
  *  «Casa» bajaba y la de cuotas subía por la mitad que paga el otro.
  *  Una cuota con reparto propio va por el suyo; el resto, en la proporción en
  *  que pones el plan general (porcentaje y topes ya aplicados). */
-export const memberCuotasMinor = (view: Pick<HouseCycle, "partidas" | "targetMinor" | "members">, profileId: string, members: string[]): Minor => {
+export const memberCuotasMinor = (view: Pick<HouseCycle, "partidas" | "targetMinor" | "members" | "cuotaShares">, profileId: string, members: string[]): Minor => {
   const index = members.indexOf(profileId);
+  if (view.cuotaShares) return view.cuotaShares.reduce((total, parts) => total + (parts[index] ?? 0), 0);
   const me = view.members.find((member) => member.profileId === profileId);
   if (index < 0 || !me) return 0;
   const included = view.partidas.filter((partida) => partida.included);
