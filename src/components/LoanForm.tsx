@@ -85,23 +85,27 @@ const blankShares = (rows: readonly DueRow[], totalMinor: Minor, currency: strin
   return new Map(blanks.map((row, index) => [row.key, index === blanks.length - 1 ? left - each * (blanks.length - 1) : each]));
 };
 
-export const readDueRows = (rows: readonly DueRow[], totalMinor: Minor, currency: string): { schedule?: LoanDue[]; error?: string } => {
+/** Qué significa dejar un monto en blanco: una parte igual de lo que falta, o
+ *  que todavía no se sabe (Gonzalo, 2026-12-25). */
+export type BlankAmounts = "share" | "open";
+export const readDueRows = (rows: readonly DueRow[], totalMinor: Minor, currency: string, blanks: BlankAmounts = "share"): { schedule?: LoanDue[]; error?: string } => {
   const shares = blankShares(rows, totalMinor, currency);
   const schedule: LoanDue[] = [];
   for (const row of rows) {
     if (!row.date) return { error: "Elige la fecha de cada pago." };
     if (schedule.some((due) => due.date === row.date)) return { error: `Hay dos pagos el ${withDate(dateLabel, row.date)}` };
+    if (blanks === "open" && !row.amount.trim()) { schedule.push({ date: row.date, open: true }); continue; }
     const amountMinor = row.amount.trim() ? parseMoneyToMinor(row.amount, currency) : shares.get(row.key);
     if (!amountMinor || amountMinor <= 0) return { error: row.amount.trim() ? "Ingresa montos mayores que cero." : "Los otros pagos ya suman el total. Quita este día o ingresa su monto." };
     schedule.push({ date: row.date, amountMinor });
   }
-  if (schedule.reduce((sum, due) => sum + due.amountMinor!, 0) > totalMinor) return { error: `Los pagos suman más que el total: ${formatMoney(totalMinor, currency)}.` };
+  if (schedule.reduce((sum, due) => sum + (due.amountMinor ?? 0), 0) > totalMinor) return { error: `Los pagos suman más que el total: ${formatMoney(totalMinor, currency)}.` };
   return { schedule: schedule.sort((a, b) => compareISO(a.date, b.date)) };
 };
 
-export function DueRows({ rows, onChange, totalMinor, currency, error, titled = true }: { /** Sin título si ya lo lleva la hoja. */ titled?: boolean; rows: DueRow[]; onChange: (rows: DueRow[]) => void; totalMinor: Minor; currency: string; error?: string }) {
+export function DueRows({ rows, onChange, blanks, onBlanks, totalMinor, currency, error, titled = true, canEmpty = false }: { /** Quitar todos los días los deja por definir. */ canEmpty?: boolean; blanks: BlankAmounts; onBlanks: (value: BlankAmounts) => void; /** Sin título si ya lo lleva la hoja. */ titled?: boolean; rows: DueRow[]; onChange: (rows: DueRow[]) => void; totalMinor: Minor; currency: string; error?: string }) {
   const id = useId();
-  const shares = blankShares(rows, totalMinor, currency);
+  const shares = blanks === "open" ? new Map<number, Minor>() : blankShares(rows, totalMinor, currency);
   const set = (key: number, change: Partial<DueRow>) => onChange(rows.map((row) => row.key === key ? { ...row, ...change } : row));
   /* El siguiente día sigue el ritmo de los dos últimos; con uno solo, un mes después. */
   const add = () => {
@@ -113,14 +117,15 @@ export function DueRows({ rows, onChange, totalMinor, currency, error, titled = 
   return (
     <fieldset className={`dias-de-pago ${error ? "is-error" : ""}`.trim()} aria-describedby={error ? id : undefined}>
       <legend className={titled ? undefined : "sr-only"}>Días de pago</legend>
+      <Segmento label="Montos sin indicar" value={blanks} options={[["share", "Partes iguales"], ["open", "Por definir"]]} onPick={onBlanks} />
       <ul>
         {rows.map((row, index) => (
           <li key={row.key}>
             <div className="field"><DateField value={row.date} onChange={(date) => set(row.key, { date })} ariaLabel={`Fecha del pago ${index + 1}`} invalid={Boolean(error) && !row.date} describedBy={error ? id : undefined} /></div>
             <div className="field"><span className="input-affix"><b>{simboloDeMoneda(currency)}</b>
-              <input inputMode="decimal" autoComplete="off" value={row.amount} onChange={(event) => set(row.key, { amount: event.target.value })} placeholder={((shares.get(row.key) ?? 0) / 100).toFixed(2)} aria-label={`Monto del pago ${index + 1}`} aria-invalid={Boolean(error) && Boolean(row.date)} />
+              <input inputMode="decimal" autoComplete="off" value={row.amount} onChange={(event) => set(row.key, { amount: event.target.value })} placeholder={blanks === "open" ? "Por definir" : ((shares.get(row.key) ?? 0) / 100).toFixed(2)} aria-label={`Monto del pago ${index + 1}`} aria-invalid={Boolean(error) && Boolean(row.date)} />
             </span></div>
-            <button type="button" className="icon-button" onClick={() => onChange(rows.filter((one) => one.key !== row.key))} disabled={rows.length === 1} aria-label={`Quitar el pago ${index + 1}`}><IconClose size={16} aria-hidden="true" /></button>
+            <button type="button" className="icon-button" onClick={() => onChange(rows.filter((one) => one.key !== row.key))} disabled={!canEmpty && rows.length === 1} aria-label={`Quitar el pago ${index + 1}`}><IconClose size={16} aria-hidden="true" /></button>
           </li>
         ))}
       </ul>
@@ -133,19 +138,52 @@ export function DueRows({ rows, onChange, totalMinor, currency, error, titled = 
 
 /** Solo los días de pago, desde el detalle del préstamo. */
 export function LoanScheduleForm({ doc, loan, onDone }: { doc: ProfileDocument; loan: LoanOf; onDone: () => void }) {
-  const [rows, setRows] = useState(() => dueRows(loan.schedule));
+  /* Se programa lo que falta: los días ya pagados están en los pagos, y lo que se
+     pagó antes de programar no cubre ninguno de estos. */
+  const totalMinor = loanReading(doc, loan.id)?.balanceMinor ?? 0;
+  const [rows, setRows] = useState(() => dueRows(loanSchedule(doc, loan).filter((due) => due.open || due.pendingMinor > 0)
+    .map((due) => due.open ? { date: due.date, open: true } : { date: due.date, amountMinor: due.pendingMinor })));
+  const [blanks, setBlanks] = useState<BlankAmounts>(loan.schedule?.some((due) => due.open) ? "open" : "share");
   const [error, setError] = useState<string>();
-  const totalMinor = Math.max(loan.openingBalanceMinor, loanReading(doc, loan.id)?.balanceMinor ?? 0);
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const read = readDueRows(rows, totalMinor, loan.currency);
+    const read = readDueRows(rows, totalMinor, loan.currency, blanks);
     if (!read.schedule) { setError(read.error); focusFirstInvalid(event.currentTarget); return; }
-    if (store.upsertLoan({ id: loan.id, name: loan.name, currency: loan.currency, schedule: read.schedule })) onDone();
+    if (store.upsertLoan({ id: loan.id, name: loan.name, currency: loan.currency, schedule: read.schedule, scheduleBaseMinor: totalMinor })) onDone();
     else setError(store.getSnapshot().notice?.message ?? "No se pudieron guardar los días de pago.");
   };
   return (
     <form className="inline-category-form hoja-tarjeta" onSubmit={submit}>
-      <DueRows titled={false} rows={rows} onChange={(next) => { setRows(next); setError(undefined); }} totalMinor={totalMinor} currency={loan.currency} error={error} />
+      <DueRows titled={false} canEmpty blanks={blanks} onBlanks={(value) => { setBlanks(value); setError(undefined); }} rows={rows} onChange={(next) => { setRows(next); setError(undefined); }} totalMinor={totalMinor} currency={loan.currency} error={error} />
+      <HojaPie><button className="button-primary" type="submit">Guardar</button></HojaPie>
+    </form>
+  );
+}
+
+/** Las cuotas de los próximos meses, cuando el banco ya las informó. En blanco,
+ *  la cuota sigue siendo la estimada. */
+export function LoanInstallmentsForm({ loan, dates, onDone }: { loan: LoanOf; dates: string[]; onDone: () => void }) {
+  const known = (date: string) => loan.installmentsOn?.find((one) => one.month === date.slice(0, 7));
+  const [amounts, setAmounts] = useState(() => dates.map((date) => { const one = known(date); return one ? (one.amountMinor / 100).toFixed(2) : ""; }));
+  const [error, setError] = useState<{ index: number; text: string }>();
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const read = amounts.map((amount) => amount.trim() ? parseMoneyToMinor(amount, loan.currency) ?? 0 : undefined);
+    const bad = read.findIndex((minor) => minor != null && minor <= 0);
+    if (bad >= 0) { setError({ index: bad, text: "Ingresa un monto mayor que cero." }); focusFirstInvalid(event.currentTarget); return; }
+    const shown = new Set(dates.map((date) => date.slice(0, 7)));
+    const installmentsOn = [...(loan.installmentsOn ?? []).filter((one) => !shown.has(one.month)),
+      ...dates.flatMap((date, index) => read[index] ? [{ month: date.slice(0, 7), amountMinor: read[index]! }] : [])].sort((a, b) => a.month.localeCompare(b.month));
+    if (store.upsertLoan({ id: loan.id, name: loan.name, currency: loan.currency, installmentsOn })) onDone();
+    else setError({ index: 0, text: store.getSnapshot().notice?.message ?? "No se pudieron guardar los montos." });
+  };
+  return (
+    <form className="inline-category-form hoja-tarjeta" onSubmit={submit}>
+      <p className="detail-note">Un mes en blanco usa la cuota estimada.</p>
+      {dates.map((date, index) => (
+        <Monto key={date} label={`Cuota del ${withDate(dateLabel, date).replace(/\.$/, "")}`} ariaLabel={`Cuota del ${withDate(dateLabel, date)}`} currency={loan.currency} value={amounts[index]!} placeholder={(loan.installmentMinor / 100).toFixed(2)}
+          onChange={(value) => { setAmounts((current) => current.map((one, at) => at === index ? value : one)); setError(undefined); }} error={error?.index === index ? error.text : undefined} />
+      ))}
       <HojaPie><button className="button-primary" type="submit">Guardar</button></HojaPie>
     </form>
   );
@@ -204,13 +242,19 @@ export function LoanForm({ doc, loan, onDone }: { doc: ProfileDocument; loan?: L
   const datesApart = Boolean(disbursement && loan && disbursement.date !== loan.openingAsOf);
   const anchor = !loan ? (origin === "now" ? receivedOn : today) : origin === "now" && disbursement && !datesApart ? receivedOn : openingAsOf;
 
-  const [payBy, setPayBy] = useState<"single" | "monthly" | "several" | "">(!loan ? "" : loan.schedule ? (loan.schedule.some((due) => due.amountMinor != null) ? "several" : "single") : loan.installmentMinor > 0 ? "monthly" : "single");
-  const forma = byPerson && payBy === "monthly" ? "several" : !byPerson && payBy === "several" ? "monthly" : payBy;
+  const [payBy, setPayBy] = useState<"single" | "monthly" | "several" | "open" | "">(!loan ? "" : loan.schedule ? (loan.lenderKind === "person" ? (loan.schedule.length ? "several" : "open") : loan.schedule.some((due) => due.amountMinor != null) ? "several" : "single") : loan.installmentMinor > 0 ? "monthly" : "single");
+  /* Con una persona se paga como se ahorra: poco a poco y cuando se puede
+     (Gonzalo, 2026-12-25). Los días programados son una ayuda opcional. */
+  const forma = byPerson ? (payBy === "several" ? "several" : "open") : payBy === "several" || payBy === "open" ? "" : payBy;
+  /* Los días de un préstamo ya guardado se cambian en su detalle. */
+  const keepsDays = byPerson && loan?.lenderKind === "person";
+  const [varies, setVaries] = useState<"fixed" | "variable">(loan?.variable ? "variable" : "fixed");
   const [installment, setInstallment] = useState(loan?.installmentMinor ? montoEscrito(loan.installmentMinor) : "");
   const [dueDay, setDueDay] = useState(loan && !loan.schedule && loan.installmentMinor > 0 ? String(loan.dueDay) : "");
   const [firstDuePicked, setFirstDuePicked] = useState(loan?.firstDueOn ?? "");
   const [payOn, setPayOn] = useState(loan?.schedule?.length === 1 ? loan.schedule[0]!.date : "");
   const [rows, setRows] = useState(() => dueRows(loan?.schedule));
+  const [blanks, setBlanks] = useState<BlankAmounts>(loan?.schedule?.some((due) => due.open) ? "open" : "share");
   const [overdue, setOverdue] = useState(() => overdueDraft(loan?.openingOverdue));
   const [overdueError, setOverdueError] = useState<string>();
   const [errors, setErrors] = useState<Errores>({});
@@ -247,7 +291,7 @@ export function LoanForm({ doc, loan, onDone }: { doc: ProfileDocument; loan?: L
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const read = forma === "several" ? readDueRows(rows, Math.max(balanceMinor ?? 0, 0), currency) : {};
+    const read = forma === "several" && !keepsDays ? readDueRows(rows, Math.max(balanceMinor ?? 0, 0), currency, blanks) : {};
     const next: Errores = {
       name: byPerson || name.trim() ? undefined : "Escribe un nombre para el préstamo.",
       person: !byPerson || lender.trim() ? undefined : "Escribe el nombre de la persona.",
@@ -263,9 +307,9 @@ export function LoanForm({ doc, loan, onDone }: { doc: ProfileDocument; loan?: L
       rate: ratePercent == null || (Number.isFinite(ratePercent) && ratePercent >= 0) ? undefined : "Ingresa una tasa anual válida.",
       installment: forma !== "monthly" || (installmentMinor != null && installmentMinor > 0) ? undefined : "Ingresa el monto de la cuota.",
       dueDay: forma !== "monthly" || validDay ? undefined : "Usa un día del 1 al 31.",
-      /* Con una persona la fecha puede quedar abierta. Un préstamo guardado sin
-         cuota tampoco la tenía, y pedirla trababa corregirle el nombre. */
-      payOn: forma !== "single" || payOn || byPerson || (loan && !loan.schedule?.length) ? undefined : "Elige la fecha de pago.",
+      /* Un préstamo guardado sin cuota no tenía fecha, y pedirla trababa
+         corregirle el nombre. */
+      payOn: forma !== "single" || payOn || (loan && !loan.schedule?.length) ? undefined : "Elige la fecha de pago.",
       rows: read.error,
       ...(forma ? {} : { firstDue: "Elige la forma de pago." })
     };
@@ -274,7 +318,7 @@ export function LoanForm({ doc, loan, onDone }: { doc: ProfileDocument; loan?: L
     const lateError = late.error ?? (late.value && compareISO(late.value.dueOn, anchor) > 0 ? "El vencimiento debe ser anterior a la fecha del saldo." : undefined);
     if (lateError) { setOverdueError(lateError); return; }
     const person = lender.trim();
-    const schedule = forma === "single" ? (payOn ? [{ date: payOn }] : []) : read.schedule;
+    const schedule = forma === "single" ? (payOn ? [{ date: payOn }] : []) : keepsDays ? loan!.schedule ?? [] : forma === "open" ? [] : read.schedule;
     const saved = store.upsertLoan({
       id: loan?.id,
       name: name.trim() || personLoanName(person),
@@ -288,7 +332,11 @@ export function LoanForm({ doc, loan, onDone }: { doc: ProfileDocument; loan?: L
       installmentMinor: forma === "monthly" ? installmentMinor ?? 0 : 0,
       dueDay: forma === "monthly" ? day : schedule?.[0] ? dayOfMonth(schedule[0].date) : loan?.dueDay ?? 1,
       firstDueOn: forma === "monthly" ? firstDue || undefined : undefined,
-      schedule: forma === "monthly" ? undefined : schedule
+      schedule: forma === "monthly" ? undefined : schedule,
+      scheduleBaseMinor: keepsDays && loan?.scheduleBaseMinor != null ? Math.max(0, loan.scheduleBaseMinor + (balanceMinor ?? 0) - loan.openingBalanceMinor) : undefined,
+      variable: forma === "monthly" && varies === "variable" ? true : undefined,
+      // Las cuotas ya conocidas de meses pasados siguen siendo las que se pagaron.
+      installmentsOn: forma !== "monthly" ? undefined : varies === "variable" ? loan?.installmentsOn : loan?.installmentsOn?.filter((one) => one.month < today.slice(0, 7))
     }, intoAccount ? { accountId: receivedIn, amountMinor: typedReceived ?? 0, date: receivedOn } : null);
     if (!saved) {
       const message = store.getSnapshot().notice?.message ?? "No se pudo guardar el préstamo.";
@@ -298,7 +346,6 @@ export function LoanForm({ doc, loan, onDone }: { doc: ProfileDocument; loan?: L
     onDone();
   };
 
-  const covered = loan?.schedule ? loanSchedule(doc, loan).some((due) => due.pendingMinor < due.amountMinor) : false;
   return (
     <form className="inline-category-form panel-form loan-create-form" onSubmit={submit}>
       <Segmento label="Prestamista" value={kind} options={[["bank", "Banco"], ["person", "Persona"]]} onPick={(value) => { setKind(value); setErrors({}); }} />
@@ -369,20 +416,26 @@ export function LoanForm({ doc, loan, onDone }: { doc: ProfileDocument; loan?: L
         <div className="field"><span>Fecha del saldo inicial</span><DateField value={openingAsOf} onChange={setOpeningAsOf} ariaLabel="Fecha del saldo inicial" /></div>
       )}
 
-      <Segmento label="Forma de pago" value={forma} options={byPerson ? [["single", "Un solo pago"], ["several", "Varios pagos"]] : [["single", "Un solo pago"], ["monthly", "Cuotas mensuales"]]} onPick={(value) => { setPayBy(value); clear("firstDue", "installment", "dueDay", "payOn", "rows"); }} error={errors.firstDue} />
+      {keepsDays ? null : byPerson ? (
+        <Segmento<"open" | "several"> label="Días de pago" value={forma === "several" ? "several" : "open"} options={[["open", "Por definir"], ["several", "Programados"]]} onPick={(value) => { setPayBy(value); clear("rows"); }}>
+          {forma === "open" && <small className="field-hint">Registra pagos de cualquier monto. El saldo baja con cada uno.</small>}
+        </Segmento>
+      ) : <Segmento<"single" | "monthly"> label="Forma de pago" value={forma === "single" || forma === "monthly" ? forma : ""} options={[["single", "Un solo pago"], ["monthly", "Cuotas mensuales"]]} onPick={(value) => { setPayBy(value); clear("firstDue", "installment", "dueDay", "payOn"); }} error={errors.firstDue} />}
       {forma === "single" && (
         <div className={`field ${errors.payOn ? "is-error" : ""}`}>
-          <span>Fecha de pago {byPerson && <small>opcional</small>}</span>
+          <span>Fecha de pago</span>
           <DateField value={payOn} onChange={(value) => { setPayOn(value); clear("payOn"); }} ariaLabel="Fecha de pago del préstamo" invalid={Boolean(errors.payOn)} describedBy={errors.payOn ? `${formId}-pay-on-error` : undefined} />
           <FieldError id={`${formId}-pay-on-error`}>{errors.payOn}</FieldError>
         </div>
       )}
-      {forma === "several" && <DueRows rows={rows} onChange={(value) => { setRows(value); clear("rows"); }} totalMinor={balanceMinor ?? 0} currency={currency} error={errors.rows} />}
-      {forma === "several" && covered && <p className="detail-note">Los pagos registrados cubren primero la fecha más antigua.</p>}
+      {forma === "several" && !keepsDays && <DueRows titled={false} blanks={blanks} onBlanks={(value) => { setBlanks(value); clear("rows"); }} rows={rows} onChange={(value) => { setRows(value); clear("rows"); }} totalMinor={balanceMinor ?? 0} currency={currency} error={errors.rows} />}
       {forma === "monthly" && (
         <>
-          <Monto label="Cuota mensual" currency={currency} value={installment} onChange={(value) => { setInstallment(value); clear("installment"); }} error={errors.installment} ariaLabel="Cuota mensual del préstamo">
-            {plan && <small className="field-hint">{plan.months === 1 ? "1 cuota" : `${plan.months} cuotas`}, la última en {lastInstallmentMonth(firstDue, plan.months)}.</small>}
+          <Segmento label="Monto de la cuota" value={varies} options={[["fixed", "Fijo"], ["variable", "Variable"]]} onPick={setVaries}>
+            {varies === "variable" && <small className="field-hint">La cuota de cada mes se corrige al registrar su pago.</small>}
+          </Segmento>
+          <Monto label={varies === "variable" ? "Cuota estimada" : "Cuota mensual"} currency={currency} value={installment} onChange={(value) => { setInstallment(value); clear("installment"); }} error={errors.installment} ariaLabel="Cuota mensual del préstamo">
+            {plan && <small className="field-hint">{plan.months === 1 ? "1 cuota" : `${plan.months} cuotas`}, la última en {lastInstallmentMonth(firstDue, plan.months)}{varies === "variable" ? ", según la estimación" : ""}.</small>}
           </Monto>
           <div className="hoja-par">
             <label className={`field ${errors.dueDay ? "is-error" : ""}`}>

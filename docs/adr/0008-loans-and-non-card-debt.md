@@ -148,3 +148,20 @@ their meaning and `SCHEMA_VERSION` stays at 3.
   saved balance point, because `accountBalance` would count them twice.
 - A dollar debt is still received and paid in a dollar account. The forms offer to create it, and the
   soles-to-dollars transfer shows the exchange rate that results from both amounts.
+
+## Amendment (2026-12-25, second) — a person's debt reads like a saving, and amounts may be unknown
+
+Gonzalo's rule: a debt with a person works like a saving in reverse. You pay any amount whenever you can and
+the app shows how much is paid and how much is pending. Scheduled days are an optional aid.
+
+- With a person the form asks only for *Días de pago*: *Por definir* (`schedule: []`, the default) or
+  *Programados*. The detail leads with the pending amount and the paid share of the total.
+- `LoanDue.open`: a day whose amount is not known yet. It is shown everywhere a due date is shown, as
+  *Por definir*, and it adds nothing to any sum or forecast. The reminder names the day, not a figure.
+- `scheduleBaseMinor`: the balance when the days were scheduled. What was paid before covers none of them, and
+  the days are always scheduled over what is still pending.
+- `variable` and `installmentsOn` (by month, `YYYY-MM`): a bank installment that changes. `installmentMinor`
+  is then the estimate, labelled as such, and the known months win.
+- Paying an open day or a variable installment defines its amount (`definedPayment`), so the difference
+  from the estimate is neither overdue nor paid ahead. *Otro monto* stays a partial payment.
+- All fields are optional and `SCHEMA_VERSION` stays at 3. They sync in one group with the installment.

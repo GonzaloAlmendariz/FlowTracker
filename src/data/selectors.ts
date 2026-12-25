@@ -1866,15 +1866,16 @@ export const loanBalance = (doc: ProfileDocument, loanId: string, asOf = todayIS
   return Math.max(0, balance);
 };
 
-export interface LoanDueState { date: string; amountMinor: Minor; pendingMinor: Minor }
+export interface LoanDueState { date: string; amountMinor: Minor; pendingMinor: Minor; /** Por definir: hay un día, pero todavía no un monto. No suma en ninguna cuenta. */ open?: true }
 /** Los días de pago de un préstamo sin cuota mensual, con lo pendiente de cada
  *  uno. Lo ya pagado se lee del saldo, no de los pagos: así también cuenta lo que
  *  bajó con «Ajustar saldo». Cubre primero la fecha más antigua. */
 export const loanSchedule = (doc: ProfileDocument, loan: Loan, today = todayISO()): LoanDueState[] => {
   if (!loan.schedule || loan.agreement) return [];
   let left = loanBalance(doc, loan.id, today);
-  let covered = Math.max(0, loan.openingBalanceMinor - left);
-  return [...loan.schedule].sort((a, b) => compareISO(a.date, b.date)).map((due) => {
+  let covered = Math.max(0, (loan.scheduleBaseMinor ?? loan.openingBalanceMinor) - left);
+  return [...loan.schedule].sort((a, b) => compareISO(a.date, b.date)).map((due): LoanDueState => {
+    if (due.open) return { date: due.date, amountMinor: 0, pendingMinor: 0, ...(left > 0 ? { open: true as const } : {}) };
     if (due.amountMinor == null) {
       const paid = covered;
       // Con tasa, el saldo sigue creciendo hasta el día del pago.
@@ -1914,6 +1915,33 @@ export const nextLoanDueDate = (doc: ProfileDocument, loanId: string, today = to
   return compareISO(thisMonth, from) >= 0 ? thisMonth : dayInMonthOf(addMonths(from, 1), loan.dueDay);
 };
 
+/** ¿La cuota de esa fecha es solo una estimación? */
+export const isEstimatedInstallment = (loan: Loan, dueOn: string): boolean => Boolean(loan.variable) && !loan.installmentsOn?.some((one) => one.month === monthKeyOf(dueOn));
+
+/** Ese pago, ya con su monto. Lo demás del cronograma no cambia. */
+export const definedPayment = (loan: Loan, paid: { date: string; amountMinor: Minor }): Pick<Loan, "schedule" | "installmentsOn"> => loan.schedule
+  ? { schedule: loan.schedule.map((due) => due.date === paid.date ? { date: due.date, amountMinor: paid.amountMinor } : due) }
+  : { installmentsOn: [...(loan.installmentsOn ?? []).filter((one) => one.month !== monthKeyOf(paid.date)), { month: monthKeyOf(paid.date), amountMinor: paid.amountMinor }].sort((a, b) => a.month.localeCompare(b.month)) };
+
+/** El pago que un abono completa cuando su monto no estaba cerrado: el primer día
+ *  por definir, o la cuota variable más antigua sin pagar. Con lo pagado queda
+ *  definido, y así ni sobra ni falta frente a una estimación. */
+export const loanOpenPayment = (doc: ProfileDocument, loan: Loan, today = todayISO()): { date: string; /** Lo ya cubierto de esa fecha. */ coveredMinor: Minor } | undefined => {
+  if (loan.agreement || loanBalance(doc, loan.id, today) <= 0) return undefined;
+  if (loan.schedule) {
+    const first = loanSchedule(doc, loan, today).find((due) => due.open || due.pendingMinor > 0);
+    return first?.open ? { date: first.date, coveredMinor: 0 } : undefined;
+  }
+  if (!loan.variable || loan.installmentMinor <= 0) return undefined;
+  let paid = coveredByPayments(doc, loan, today);
+  for (const due of loanDuesBefore(loan, today)) {
+    if (paid < due.amountMinor) return { date: due.date, coveredMinor: paid };
+    paid -= due.amountMinor;
+  }
+  const next = nextPendingLoanDue(doc, loan, today);
+  return next && { date: next.date, coveredMinor: loanInstallmentOn(loan, next.date) - next.pendingMinor };
+};
+
 export interface OverdueInstallments {
   /** La primera cuota que quedó sin pagar completa. */
   dueOn: string;
@@ -1927,7 +1955,7 @@ export interface OverdueInstallments {
 /** La cuota que regía en esa fecha: un pago anticipado puede bajar la de las
  *  siguientes, y las anteriores se pagaron con la de entonces. */
 export const loanInstallmentOn = (loan: Loan, dueOn: string): Minor =>
-  [...(loan.pastInstallments ?? [])].sort((a, b) => compareISO(a.until, b.until)).find((past) => compareISO(dueOn, past.until) <= 0)?.installmentMinor ?? loan.installmentMinor;
+  loan.installmentsOn?.find((one) => one.month === monthKeyOf(dueOn))?.amountMinor ?? [...(loan.pastInstallments ?? [])].sort((a, b) => compareISO(a.until, b.until)).find((past) => compareISO(dueOn, past.until) <= 0)?.installmentMinor ?? loan.installmentMinor;
 
 const loanDuesBefore = (base: Loan, today: string): { date: string; amountMinor: Minor }[] => {
   const loan = loanFrom(base, today);
@@ -5710,9 +5738,11 @@ export const convertDocumentTo = (doc: ProfileDocument, target: string): Profile
       currency: target,
       openingBalanceMinor: need(loan.openingBalanceMinor, loan.currency),
       installmentMinor: need(loan.installmentMinor, loan.currency),
+      ...(loan.installmentsOn ? { installmentsOn: loan.installmentsOn.map((one) => ({ ...one, amountMinor: need(one.amountMinor, loan.currency) })) } : {}),
       checkpoints: loan.checkpoints?.map((cp) => ({ ...cp, balanceMinor: need(cp.balanceMinor, loan.currency), overdue: convertOverdue(cp.overdue), aheadMinor: cp.aheadMinor == null ? undefined : need(cp.aheadMinor, loan.currency) })),
       pastInstallments: loan.pastInstallments?.map((past) => ({ ...past, installmentMinor: need(past.installmentMinor, loan.currency) })),
       openingOverdue: convertOverdue(loan.openingOverdue),
+      ...(loan.scheduleBaseMinor != null ? { scheduleBaseMinor: need(loan.scheduleBaseMinor, loan.currency) } : {}),
       ...(loan.schedule ? { schedule: loan.schedule.map((due) => ({ ...due, amountMinor: due.amountMinor == null ? undefined : need(due.amountMinor, loan.currency) })) } : {}),
       ...(loan.agreement ? { agreement: { ...loan.agreement, stages: loan.agreement.stages.map((stage) => ({
         ...stage, owedMinor: need(stage.owedMinor, loan.currency),
@@ -6345,7 +6375,7 @@ export const knownCashForecast = (
       ahead -= covered;
       const amountMinor = Math.min(installment - covered, remaining);
       if (amountMinor > 0) {
-        events.push({ id: `loan:${loan.id}:${due}`, date: due, label: `Cuota ${loan.name}`, amountMinor, kind: "expense" });
+        events.push({ id: `loan:${loan.id}:${due}`, date: due, label: `Cuota ${loan.name}${isEstimatedInstallment(loan, due) ? " (estimada)" : ""}`, amountMinor, kind: "expense" });
         remaining -= amountMinor;
       }
     }

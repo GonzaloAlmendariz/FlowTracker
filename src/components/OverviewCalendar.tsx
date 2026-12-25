@@ -59,7 +59,7 @@ export const spendingByDay = (doc: ProfileDocument, range: { startDate: string; 
 
 /** Una fecha de otro libro o una expectativa: el aporte a la casa, un gasto fijo
  *  o un cobro que todavía no llega. */
-export interface CalendarEvent { date: string; label: string; kind: "casa" | "fijo" | "cobro"; amountMinor?: number; currency?: string }
+export interface CalendarEvent { date: string; label: string; kind: "casa" | "fijo" | "cobro"; amountMinor?: number; currency?: string; open?: true }
 const EVENT_WORD: Record<CalendarEvent["kind"], string> = { casa: "Casa", fijo: "Fijo", cobro: "Cobro" };
 
 export function FinancialCalendar({ doc, monthKey, expanded = false, events = [], money = "PEN" }: { doc: ProfileDocument; monthKey: string; expanded?: boolean; events?: CalendarEvent[]; money?: string }) {
@@ -153,7 +153,7 @@ export function FinancialCalendar({ doc, monthKey, expanded = false, events = []
   /* Lo que sigue al día elegido: el sitio que sobraba bajo el detalle dice qué viene. */
   const upcoming = [
     ...[...due].flatMap(([date, names]) => names.map((name) => ({ date, label: `Pago de ${name}`, amount: dueAmounts.get(`${date}|${name}`) }))),
-    ...[...planned].flatMap(([date, entries]) => entries.map((event) => ({ date, label: event.kind === "casa" ? "Aporte a la casa" : event.label, amount: event.amountMinor ? formatMoney(event.amountMinor, event.currency ?? "PEN") : undefined }))),
+    ...[...planned].flatMap(([date, entries]) => entries.map((event) => ({ date, label: event.kind === "casa" ? "Aporte a la casa" : event.label, amount: event.amountMinor ? formatMoney(event.amountMinor, event.currency ?? "PEN") : event.open ? "Por definir" : undefined }))),
     ...[...closing].flatMap(([date, names]) => names.map((name) => ({ date, label: `Cierre de ${name}`, amount: undefined })))
   ].filter((entry) => compareISO(entry.date, inspectedDay) > 0 && compareISO(entry.date, today) >= 0).sort((a, b) => compareISO(a.date, b.date)).slice(0, 5);
 
@@ -302,7 +302,7 @@ export function FinancialCalendar({ doc, monthKey, expanded = false, events = []
             <li key={`plan-${event.kind}-${event.label}`}>
               <span className={`ov-cal-ledger-icon is-${event.kind}`}><IconCalendarGlyph kind={event.kind} /></span>
               <span className="ov-cal-ledger-copy"><strong>{event.kind === "casa" ? "Aporte a la casa" : event.label}</strong><small>{event.kind === "casa" ? "Tu parte del ciclo" : event.kind === "cobro" ? "Cobro previsto" : "Gasto fijo"}</small></span>
-              <span className="ov-cal-ledger-status">{event.amountMinor ? formatMoney(event.amountMinor, event.currency ?? "PEN") : "Programado"}</span>
+              <span className="ov-cal-ledger-status">{event.amountMinor ? formatMoney(event.amountMinor, event.currency ?? "PEN") : event.open ? "Por definir" : "Programado"}</span>
             </li>
           ))}
           {inspectedClosing.map((cardName) => (

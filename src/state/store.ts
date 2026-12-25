@@ -56,7 +56,7 @@ import { retakenDocument, type RetakeInput } from "./retake";
 import { planWithLine, withShareHistory } from "./houseVigencia";
 import { validateAccountHolders, validateDocumentIntegrity, validateMovement, type MovementInput } from "../data/validate";
 import { openingAlreadyHas } from "./savedBalance";
-import { absorbedBy, accountBalance, nextLoanDueDate, suggestedPaymentAccount, availableReal, cardCloseOf, cardCurrencies, cardDaysIn, cardDebt, cardStatementOf, dueDateForClose, statementGap, statementTotalAt, goalReserved, unrecordedGaps, householdAgreementsOf, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, loanHasPayments, agreementReading, agreementSources, isDebtMove, cardOpeningDebtForCurrency, checkpointAt, movementCurrency, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
+import { absorbedBy, accountBalance, definedPayment, nextLoanDueDate, suggestedPaymentAccount, availableReal, cardCloseOf, cardCurrencies, cardDaysIn, cardDebt, cardStatementOf, dueDateForClose, statementGap, statementTotalAt, goalReserved, unrecordedGaps, householdAgreementsOf, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, loanHasPayments, agreementReading, agreementSources, isDebtMove, cardOpeningDebtForCurrency, checkpointAt, movementCurrency, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
 import { addDays, addMonths, compareISO, financialMonthKeyOf, financialMonthRange, isValidISODate, monthKeyOf, peruDateOf, porMomento, todayISO } from "../data/dates";
 import { HOUSE_GROUP_ID } from "../data/groupPlan";
 import { currentCycleKey, scheduledLimit, withGroupLimit, type LimitOptions } from "../data/limits";
@@ -3183,6 +3183,9 @@ export class FlowStore {
       ...(loan.lenderKind ? { lenderKind: loan.lenderKind } : {}),
       ...(loan.firstDueOn ? { firstDueOn: loan.firstDueOn } : {}),
       ...(loan.schedule ? { schedule: loan.schedule } : {}),
+      ...(loan.scheduleBaseMinor != null ? { scheduleBaseMinor: loan.scheduleBaseMinor } : {}),
+      ...(loan.variable ? { variable: true as const } : {}),
+      ...(loan.installmentsOn?.length ? { installmentsOn: loan.installmentsOn } : {}),
       termMonths: loan.termMonths,
       colorRole: loan.colorRole ?? "debt",
       iconKey: loan.iconKey ?? "other",
@@ -3255,7 +3258,7 @@ export class FlowStore {
    *  como gasto de intereses o comisiones, desde la misma cuenta. Con
    *  `installmentMinor`, el pago anticipado cambió la cuota: rige después de la
    *  del periodo y las anteriores conservan la suya. */
-  payLoan(payment: Extract<MovementInput, { kind: "transfer" }>, extra: { over?: { amountMinor: Minor; categoryId: string }; installmentMinor?: Minor } = {}): boolean {
+  payLoan(payment: Extract<MovementInput, { kind: "transfer" }>, extra: { over?: { amountMinor: Minor; categoryId: string }; installmentMinor?: Minor; /** Lo pagado es el monto completo de esa fecha, que estaba por definir. */ settles?: { date: string; amountMinor: Minor } } = {}): boolean {
     const doc = this.snapshot.document;
     const loan = (doc.loans ?? []).find((item) => item.id === payment.to.id && item.deletedAt == null);
     if (!loan) return this.reject("Ese préstamo ya no existe.");
@@ -3274,6 +3277,10 @@ export class FlowStore {
       const changed = this.withInstallment(next, loan, payment.date, extra.installmentMinor, t);
       if (!changed) return this.reject("La nueva cuota debe ser mayor que cero y menor que la actual.");
       next = changed;
+    }
+    if (extra.settles) {
+      const settles = extra.settles;
+      next = { ...next, loans: next.loans!.map((item) => item.id === loan.id ? { ...item, ...definedPayment(item, settles), updatedAt: t } : item) };
     }
     return this.commit(next);
   }

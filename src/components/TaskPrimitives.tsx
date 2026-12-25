@@ -185,7 +185,7 @@ export function PaymentRow({ payment, onOpen, badge }: { payment: UpcomingPaymen
           <small className={late ? "tone-bad" : undefined}>{late && <IconWarning size={12} aria-hidden="true" />}{late ? "vencido" : whenLabel(payment.daysAway, payment.overdue)}</small>
         </span>
         {badge && <IssuerBadge {...badge} />}
-        <span className="task-row-name">{payment.label}<small>{KIND_LABEL[payment.kind]}{late ? ` · ${whenLabel(payment.daysAway, payment.overdue)}` : ""}</small></span>
+        <span className="task-row-name">{payment.label}<small>{payment.estimated ? "Cuota estimada" : KIND_LABEL[payment.kind]}{late ? ` · ${whenLabel(payment.daysAway, payment.overdue)}` : ""}</small></span>
         <strong className="task-row-amount">{montosDelPago(payment)}</strong>
       </button>
     </li>

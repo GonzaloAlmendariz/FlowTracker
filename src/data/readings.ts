@@ -28,6 +28,7 @@ import {
   isHouseBudget,
   isLive,
   isOwnSpend,
+  isEstimatedInstallment,
   loanReading,
   movementCurrency,
   dueAmountOf,
@@ -321,6 +322,10 @@ export interface UpcomingPayment {
   /** Negativo cuando la fecha ya pasó y no se registró nada. */
   daysAway: number;
   overdue: boolean;
+  /** Tiene día, pero el monto está por definir: `amountMinor` va en cero. */
+  open?: true;
+  /** La cuota cambia cada mes y esta todavía es una estimación. */
+  estimated?: true;
   /** Estados o cuotas vencidos que junta esta fila. */
   count?: number;
   /** Un acuerdo con el banco: no todos sus pagos son cuotas. */
@@ -360,7 +365,7 @@ export const juntarMonedasDeTarjeta = (payments: readonly UpcomingPayment[]): Up
 
 /** «S/ 218.45 · USD 106.30»: todos los montos de un pago, uno al lado del otro. */
 export const montosDelPago = (payment: UpcomingPayment): string =>
-  [{ amountMinor: payment.amountMinor, currency: payment.currency }, ...(payment.otrasMonedas ?? [])]
+  payment.open ? "Por definir" : [{ amountMinor: payment.amountMinor, currency: payment.currency }, ...(payment.otrasMonedas ?? [])]
     .map((monto) => formatMoney(monto.amountMinor, monto.currency)).join(" · ");
 
 /* Todo lo que sale en los próximos `days` días con fecha y monto conocidos:
@@ -408,12 +413,15 @@ const computeUpcomingPayments = (doc: ProfileDocument, today = todayISO(), days 
         currency: loan.currency, daysAway: daysBetween(today, reading.overdue.dueOn), overdue: true, ...(loan.agreement ? { agreement: true } : {})
       });
     }
+    for (const due of reading?.schedule ?? []) {
+      if (due.open && inHorizon(due.date)) out.push({ id: `prestamo:${loan.id}:${due.date}`, kind: "prestamo", sourceId: loan.id, label: loan.name, date: due.date, amountMinor: 0, currency: loan.currency, daysAway: daysBetween(today, due.date), overdue: false, open: true });
+    }
     const pendingMinor = reading ? reading.nextDueMinor ?? Math.min(reading.installmentMinor, reading.balanceMinor - (reading.overdue?.amountMinor ?? 0)) : 0;
     if (!reading?.nextDueDate || pendingMinor <= 0 || !inHorizon(reading.nextDueDate)) continue;
     out.push({
       id: `prestamo:${loan.id}:${reading.nextDueDate}`, kind: "prestamo", sourceId: loan.id,
       label: loan.name, date: reading.nextDueDate, amountMinor: pendingMinor,
-      currency: loan.currency, daysAway: daysBetween(today, reading.nextDueDate), overdue: false
+      currency: loan.currency, daysAway: daysBetween(today, reading.nextDueDate), overdue: false, ...(isEstimatedInstallment(loan, reading.nextDueDate) ? { estimated: true as const } : {})
     });
   }
 
