@@ -67,12 +67,12 @@ function HouseAdvanceForm({ movementId, currency, onDone }: { movementId: string
       <AttachmentField profileId={sitio.profileId} movementId={sitio.movementId} pending={[]} onPendingChange={() => {}} />
       <FieldError id={`${formId}-error`}>{error}</FieldError>
       {confirmDelete ? (
-        <InlineDeleteConfirmation ariaLabel="Confirmar borrado del gasto de la casa" title="¿Borrar este gasto de la casa?" detail="Se elimina de la casa y de tu perfil personal."
-          confirmLabel="Borrar gasto" onCancel={() => setConfirmDelete(false)}
-          onConfirm={() => { if (store.removeMovement(movementId)) onDone("Gasto de la casa borrado de los dos perfiles."); else setError(store.getSnapshot().notice?.message ?? "No se pudo borrar el gasto."); }} />
+        <InlineDeleteConfirmation ariaLabel="Confirmar eliminación del gasto de la casa" title="¿Eliminar este gasto de la casa?" detail="Se elimina de la casa y de tu perfil personal."
+          confirmLabel="Eliminar" onCancel={() => setConfirmDelete(false)}
+          onConfirm={() => { if (store.removeMovement(movementId)) onDone("Gasto de la casa eliminado de los dos perfiles."); else setError(store.getSnapshot().notice?.message ?? "No se pudo eliminar el gasto."); }} />
       ) : (
         <>
-          <div className="house-actions"><button type="button" className="button-danger" onClick={() => setConfirmDelete(true)}>Borrar gasto</button></div>
+          <div className="house-actions"><button type="button" className="button-danger" onClick={() => setConfirmDelete(true)}>Eliminar gasto</button></div>
           <HojaPie><button className="button-primary" type="submit">Guardar</button></HojaPie>
         </>
       )}

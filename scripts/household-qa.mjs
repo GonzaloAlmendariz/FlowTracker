@@ -563,7 +563,7 @@ const retirarDeLaCasa = await (async () => {
   });
   await paginaPersonal.waitForTimeout(400);
   const aviso = await paginaPersonal.evaluate(() => document.querySelector(".inline-delete-confirm")?.innerText.replace(/\n/g, " · ") ?? null);
-  await paginaPersonal.getByRole("button", { name: "Confirmar eliminación" }).click();
+  await paginaPersonal.getByRole("button", { name: "Eliminar", exact: true }).click();
   await paginaPersonal.waitForTimeout(700);
   const despues = await contar();
   // Y deshacer lo devuelve entero, no a medias.

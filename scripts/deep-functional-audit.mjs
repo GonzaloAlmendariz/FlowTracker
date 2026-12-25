@@ -49,7 +49,7 @@ try {
 
   await page.goto(`${baseUrl}/#ingresos/movimientos`, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: "Eliminar Ingreso USD QA" }).click();
-  await page.getByRole("button", { name: "Confirmar eliminación" }).click();
+  await page.getByRole("button", { name: "Eliminar", exact: true }).click();
   const usdDeleted = await readActive();
   record("localized-usd-income-delete", typeof usdDeleted.document.movements.find((movement) => movement.note === "Ingreso USD QA")?.deletedAt === "number", "El alta temporal queda tombstoneada y desaparece de la vista.");
   mutations.push({ action: "removed", entity: "income", label: "Ingreso USD QA", revelation: "La retirada recalcula superficies sin perder el rastro sincronizable." });

@@ -40,6 +40,35 @@ const lineaBase: Record<string, number> = JSON.parse(readFileSync(rutaLineaBase,
 const RETIRADAS = /(?<!\p{L})(?:[Aa]bono (?:a|de) la casa|(?:[Tt]u|[Ee]l) libro(?!\p{L})|sólo(?!\p{L}))|["`>]Listo:|(?<==\{?["`]|>)[^"`<>{}]*[«»“”]|eyebrow="[A-ZÁÉÍÓÚ ]{4,}"/u;
 const SIN_USO = ["AnalysisPrimitives.tsx", "OverviewPrimitives.tsx", "HouseholdHome.tsx", "HouseholdPlan.tsx", "PlanBudget.tsx", "Planner.tsx", "VidrioLab.tsx", "LabDataTools.tsx"];
 
+/* Una palabra para cada acción (.claude/rules/textos.md): Eliminar, Retirar,
+ * Quitar y Descartar. «Borrar» es solo de la cuenta y sus copias, en src/account. */
+const archivosDeAviso = ["App.tsx", "state/store.ts", "state/storeRules.ts", "data/validate.ts", "sync/household/avisos.ts", "sync/personal/controller.ts"].map((ruta) => join(raiz, ruta));
+const REGISTRO = "(?:gasto|ingreso|movimiento|devolución|reembolso|aporte|comentario|transferencia)(?!s? fijo)";
+const CONSERVADO = "(?:cuenta|tarjeta|préstamo|categoría|subcategoría|partida|fuente|regla|acuerdo|(?:gasto|ingreso) fijo)";
+const ACCIONES = new RegExp([
+  "¿Borrar|[\"`>]Borrar(?!\\p{L})|[Ss]e borr(?:a|ó|an)(?!\\p{L})|pud(?:o|ieron) borrar|(?<!\\p{L})[Bb]órral[oa]s?|borraron [\"$]",
+  `(?:Retirar|Quitar|retirar|quitar) (?:(?:este|esta|el|un) )?${REGISTRO}(?!\\p{L})`,
+  `(?:Eliminar|eliminar|eliminación de) (?:(?:este|esta|el|la) )?${CONSERVADO}(?!\\p{L})`
+].join("|"), "u");
+/* La pregunta y su botón llevan el mismo verbo. */
+export const verbosDistintos = (codigo: string) => [...sinComentar(codigo).matchAll(/<InlineDeleteConfirmation[\s\S]*?confirmLabel=\{?["`](\p{L}+)/gu)]
+  .flatMap(([bloque, boton]) => [...bloque.matchAll(/¿(\p{L}+)/gu)].map(([, pregunta]) => pregunta).filter((pregunta) => pregunta !== boton).map((pregunta) => `¿${pregunta}…? / ${boton}`));
+
+describe("una palabra para cada acción", () => {
+  it("ve las cruzadas y deja pasar las correctas", () => {
+    for (const mala of ['"Borrar gasto"', "<b>Borrar</b>", '"¿Retirar este gasto de la casa?"', '"No se pudo quitar el gasto."', '"Eliminar tarjeta"', "`Bórralo y regístralo`"]) expect(ACCIONES.test(mala), mala).toBe(true);
+    for (const buena of ['"Eliminar gasto"', '"¿Retirar este gasto fijo?"', '"Retirar tarjeta"', '"Quitar límite"', '"Descartar"', "if (borrado) borrar();"]) expect(ACCIONES.test(buena), buena).toBe(false);
+    expect(verbosDistintos('<InlineDeleteConfirmation title="¿Retirar esto?" confirmLabel="Eliminar" />')).toEqual(["¿Retirar…? / Eliminar"]);
+  });
+  it("ninguna pantalla ni aviso las cruza", () => {
+    const rutas = [...pantallas.filter((ruta) => !ruta.startsWith(join(raiz, "account"))), ...archivosDeAviso];
+    expect(rutas.flatMap((ruta) => sinComentar(readFileSync(ruta, "utf8")).split("\n").filter((linea) => ACCIONES.test(linea)).map((linea) => `${basename(ruta)}: ${linea.trim().slice(0, 160)}`)), "Tabla de acciones en .claude/rules/textos.md").toEqual([]);
+  });
+  it("la pregunta y su botón dicen lo mismo", () => {
+    expect([...pantallas, join(raiz, "App.tsx")].filter((ruta) => !SIN_USO.includes(basename(ruta))).flatMap((ruta) => verbosDistintos(readFileSync(ruta, "utf8")).map((par) => `${basename(ruta)}: ${par}`))).toEqual([]);
+  });
+});
+
 describe("tono de banco en los montos", () => {
   it("cuenta las coloquiales y deja pasar las que hablan de otra cosa", () => {
     expect(coloquiales("`Quedan ${m(1)} por gastar`")).toBe(1);

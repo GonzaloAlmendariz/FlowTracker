@@ -316,7 +316,7 @@ export function PersonalSyncSettings({ profile, document }: { profile?: Profile;
             <InlineDeleteConfirmation
               ariaLabel="Confirmar desconexión del teléfono"
               title="¿Desconectar el teléfono?"
-              detail="Se borra la copia de sincronización. Los movimientos de esta computadora se conservan."
+              detail="Se elimina la copia de sincronización. Los movimientos de esta computadora se conservan."
               confirmLabel="Desconectar"
               onCancel={() => {
                 setConfirmingRemoval(false);
