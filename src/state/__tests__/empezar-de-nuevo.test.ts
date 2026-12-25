@@ -163,4 +163,49 @@ describe("empezar de nuevo", () => {
     expect(s.startOver()).toBe(false);
     expect(JSON.stringify(doc(s))).toBe(antes);
   });
+
+  it("ya sincronizado, deshacer devuelve también saldos, puntos de partida y estados", () => {
+    const s = abrir({ ciclos: 3 }, (libro) => {
+      const visa = libro.creditCards.find((card) => card.id === "visa")!;
+      visa.statements = [{ id: "st-1", at: 1, closeOn: "2026-11-15", totalMinorByCurrency: { PEN: 1_000 } }];
+    });
+    const nube = structuredClone(doc(s));
+    const foto = (libro: ProfileDocument) => ({
+      cuentas: libro.accounts.map((a) => [a.id, a.openingBalanceMinor, a.openingAsOf, a.checkpoints ?? [], accountBalance(libro, a.id)]),
+      tarjetas: libro.creditCards.map((c) => [c.id, c.openingDebtMinor, c.checkpoints ?? [], c.statements ?? [], c.openingInstallments ?? [], cardDebt(libro, c.id)]),
+      vivos: vivos(libro.movements).length
+    });
+    const antes = foto(doc(s));
+    const sincronizar = (arriba: ProfileDocument) => {
+      const junto = mergeDocuments(arriba, doc(s));
+      expect(s.adoptRemoteDocument(junto.profileId, junto)).toBe(true);
+      return structuredClone(junto);
+    };
+    vi.advanceTimersByTime(1_000);
+    s.startOver();
+    vi.advanceTimersByTime(1_000);
+    let arriba = sincronizar(nube);
+    vi.advanceTimersByTime(1_000);
+    s.completeFirstSteps({ balances: [{ id: "sueldo", balanceMinor: 240_000 }], rules: [] });
+    vi.advanceTimersByTime(1_000);
+    arriba = sincronizar(arriba);
+    vi.advanceTimersByTime(1_000);
+    expect(s.undo()).toBe(true);
+    expect(s.undo()).toBe(true);
+    expect(foto(doc(s))).toEqual(antes);
+    expect(foto(mergeDocuments(arriba, doc(s)))).toEqual(antes);
+  });
+
+  it("deshacer «Quitar» del único punto de partida lo devuelve, ya sincronizado", () => {
+    const s = abrir({ ciclos: 1 });
+    vi.advanceTimersByTime(1_000);
+    s.retakeFrom({ accounts: [{ id: "sueldo", balanceMinor: 50_000 }] });
+    const nube = structuredClone(doc(s));
+    vi.advanceTimersByTime(1_000);
+    expect(s.removeCheckpoint(doc(s).accounts.find((a) => a.id === "sueldo")!.checkpoints![0]!.id)).toBe(true);
+    s.adoptRemoteDocument(nube.profileId, mergeDocuments(nube, doc(s)));
+    vi.advanceTimersByTime(1_000);
+    s.undo();
+    expect(accountBalance(doc(s), "sueldo")).toBe(50_000);
+  });
 });
