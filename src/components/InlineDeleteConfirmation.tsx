@@ -44,7 +44,7 @@ function InlineDeleteConfirmationPlain({
     <div className="inline-delete-confirm" role="group" aria-label={ariaLabel}>
       <p><strong>{title}</strong><span>{detail}</span></p>
       <button className="button-secondary" type="button" autoFocus={autoFocusSafe} onClick={onCancel}>Conservar</button>
-      <button className="button-danger confirm" type="button" onClick={() => { if (espera.lista()) onConfirm(); }}>{confirmLabel}</button>
+      <button className="button-danger confirm" type="button" aria-disabled={espera.esperando || undefined} onClick={() => { if (espera.lista()) onConfirm(); }}>{confirmLabel}</button>
     </div>
   );
 }

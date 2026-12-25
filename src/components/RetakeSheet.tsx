@@ -20,6 +20,7 @@ import { dateLong, dayMonthLabel } from "../data/format";
 import { retakenDocument, type RetakeCard, type RetakeInput } from "../state/retake";
 import { missedTotals, nextDebtPayments, retakeRows, type CardRow, type LoanRow, type RetakeTarget } from "../state/retakeView";
 import { buzon } from "../account/buzon";
+import { publishAviso } from "../account/session";
 import { horaDe } from "../lib/cuando";
 import { store } from "../state/useStore";
 import { DetailSheet } from "./TaskPrimitives";
@@ -32,6 +33,9 @@ import { HojaPie } from "./HojaPie";
 export type { RetakeTarget };
 
 type Valores = Record<string, string>;
+/** Lo escrito cuando se sale a buscar un movimiento que falta: al volver a la hoja, sigue ahí. */
+const pendientes = new Map<string, Valores>();
+const claveDe = (doc: ProfileDocument, only: NonNullable<RetakeTarget>) => `${doc.profileId}:${only.kind}:${only.id}:${todayISO()}`;
 interface Compra { amountMinor: number; count: number }
 /** Lo guardado, para el resultado. */
 interface Guardado { at: number; diferencias: { key: string; name: string; minor: number; currency: string }[]; fijos: { key: string; title: string; names: string[]; amounts: string[] }[] }
@@ -221,6 +225,11 @@ export function RetakeSheet({ doc, open, only, onClose, onDone, onPay }: {
   }, [open]);
 
   const unSolo = Boolean(only);
+  useEffect(() => {
+    const escritos = open && only ? pendientes.get(claveDe(doc, only)) : undefined;
+    if (!escritos) return;
+    setValues(escritos); setSettled(escritos);
+  }, [open, only?.kind, only?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   /* Con un solo saldo no hay otro campo donde ir: la diferencia sale al dejar de escribir. */
   useEffect(() => {
     if (!open || !unSolo) return;
@@ -237,6 +246,7 @@ export function RetakeSheet({ doc, open, only, onClose, onDone, onPay }: {
     const raw = source[key]?.trim();
     return raw ? parseMoneyToMinor(raw, currency) : undefined; // vacío: sin cambio
   };
+  const enEfectivo = (id: string) => doc.accounts.find((one) => one.id === id)?.kind === "cash";
   const mes = (row: CardRow) => `${row.key}:mes`;
   const set = (key: string, value: string) => { setValues((prev) => ({ ...prev, [key]: value })); setError(undefined); };
   const nombre = (row: CardRow) => `${row.name}${cards.filter((one) => one.id === row.id).length > 1 ? `, en ${enMoneda(row.currency)}` : ""}`;
@@ -304,9 +314,9 @@ export function RetakeSheet({ doc, open, only, onClose, onDone, onPay }: {
   }, [doc, settled, paid, plans, today]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pagar = onPay && (() => { close(); onPay(); });
-  const reset = () => { setValues({}); setSettled({}); setPaid({}); setPlans({}); setEditingPlan({}); setError(undefined); setSkipMissed(true); setSaved(null); };
+  const reset = () => { if (only) pendientes.delete(claveDe(doc, only)); setValues({}); setSettled({}); setPaid({}); setPlans({}); setEditingPlan({}); setError(undefined); setSkipMissed(true); setSaved(null); };
   const close = () => { reset(); onClose(); };
-  const revisar = () => { close(); window.location.hash = "movimientos/todos"; };
+  const revisar = () => { const escritos = values; close(); if (only) pendientes.set(claveDe(doc, only), escritos); window.location.hash = "movimientos/todos"; };
   const anotar = () => { close(); window.location.hash = "movimientos/por-anotar"; };
 
   const submit = (event: FormEvent) => {
@@ -314,6 +324,8 @@ export function RetakeSheet({ doc, open, only, onClose, onDone, onPay }: {
     setSettled(values);
     const campos = [...accounts.map((r) => [r.key, r.currency] as const), ...loans.map((r) => [r.key, r.currency] as const), ...cards.flatMap((r) => [[r.key, r.currency] as const, [mes(r), r.currency] as const])];
     const malo = campos.find(([key, currency]) => parse(values, key, currency) === null);
+    const bajoCero = accounts.find((row) => enEfectivo(row.id) && (parse(values, row.key, row.currency) ?? 0) < 0);
+    if (bajoCero) { setError("El efectivo no puede ser negativo."); document.getElementById(`${formId}-${bajoCero.key}`)?.focus(); return; }
     if (malo) { setError("Hay un monto no válido."); document.getElementById(`${formId}-${malo[0]}`)?.focus(); return; }
     const { input, diferencias, count } = leer(values);
     if (count === 0 && !skipping) { setError("No hay cambios por guardar."); return; }
@@ -387,12 +399,14 @@ export function RetakeSheet({ doc, open, only, onClose, onDone, onPay }: {
   const mayor = only && !registrationPause(doc, today) ? quieto.diferencias.find((one) => isLargeAdjustment(one.minor, one.currency)) : undefined;
   const cuenta = only?.kind === "account" ? accounts[0] : undefined;
   const escrito = cuenta && parse(settled, cuenta.key, cuenta.currency);
-  const efectivo = cuenta && doc.accounts.find((one) => one.id === cuenta.id)?.kind === "cash";
+  const efectivo = cuenta && enEfectivo(cuenta.id);
+  const bajoCero = efectivo && escrito != null && escrito < 0;
 
   const principal = accounts.some((row) => row.currency === "PEN") ? "PEN" : accounts[0]?.currency;
   const enCuentas = accounts.filter((row) => row.currency === principal);
   const antes = enCuentas.reduce((sum, row) => sum + row.appMinor, 0);
-  const ahora = enCuentas.reduce((sum, row) => sum + (parse(settled, row.key, row.currency) ?? row.appMinor), 0);
+  // El total acompaña lo que se escribe; los avisos de cada fila esperan a salir del campo.
+  const ahora = enCuentas.reduce((sum, row) => sum + (parse(values, row.key, row.currency) ?? row.appMinor), 0);
 
   return (
     <DetailSheet open={open} title={title} onClose={close} wide={!only} focusField={only?.kind === "account"}>
@@ -409,8 +423,8 @@ export function RetakeSheet({ doc, open, only, onClose, onDone, onPay }: {
                     <div className="saldos-tarjeta">
                       {cuenta ? <>
                         <SaldoFila id={`${formId}-${cuenta.key}`} name="Saldo de hoy" currency={cuenta.currency} value={values[cuenta.key] ?? ""} placeholder="0.00" onChange={(value) => set(cuenta.key, value)} onSettle={settle}
-                          {...(escrito === null ? { note: "Monto no válido", tone: "bad" as const } : { note: `En la app: ${formatMoney(cuenta.appMinor, cuenta.currency)}` })} />
-                        <div aria-live="polite"><Dato name="Diferencia" figure={escrito == null ? "" : escrito === cuenta.appMinor ? "Sin diferencia" : signed(escrito - cuenta.appMinor, cuenta.currency)} /></div>
+                          {...(escrito === null ? { note: "Monto no válido", tone: "bad" as const } : bajoCero ? { note: "No puede ser negativo", tone: "bad" as const } : { note: `En la app: ${formatMoney(cuenta.appMinor, cuenta.currency)}` })} />
+                        <div aria-live="polite"><Dato name="Diferencia" figure={escrito == null || bajoCero ? "" : escrito === cuenta.appMinor ? "Sin diferencia" : signed(escrito - cuenta.appMinor, cuenta.currency)} /></div>
                       </> : accounts.map((row) => <SaldoFila key={row.key} id={`${formId}-${row.key}`} name={row.name} emoji={row.emoji} currency={row.currency} value={values[row.key] ?? ""} onChange={(value) => set(row.key, value)} onSettle={settle}
                         {...lectura(parse(settled, row.key, row.currency), row.appMinor, row.currency)} />)}
                     </div>
@@ -428,7 +442,7 @@ export function RetakeSheet({ doc, open, only, onClose, onDone, onPay }: {
             )}
             {cards.length > 0 && <div className="saldos-columna"><Grupo title={only ? undefined : "Tarjetas"}>{cards.map(tarjeta)}</Grupo></div>}
           </div>
-          {mayor && (
+          {mayor && !bajoCero && (
             <div className="saldos-tarjeta saldos-anotar" role="status">
               <span>Diferencia mayor<small>Puede faltar un movimiento</small></span>
               <button type="button" className="button-secondary" onClick={revisar}>Ver movimientos</button>
@@ -444,7 +458,7 @@ export function RetakeSheet({ doc, open, only, onClose, onDone, onPay }: {
                     <div className="task-row checkpoint-row">
                       <span className="task-row-name">{cp.label} al {dayMonthLabel(cp.date)}{cp.note && <small>{cp.note}</small>}</span>
                       <strong className="task-row-amount">{cp.amount}</strong>
-                      <button type="button" className="button-secondary" onClick={() => store.removeCheckpoint(cp.id)} aria-label={`Quitar el ajuste del ${dateLong(cp.date)}`}>Quitar</button>
+                      <button type="button" className="button-secondary" onClick={() => { if (store.removeCheckpoint(cp.id)) publishAviso({ message: "Ajuste retirado.", undo: true }); else setError(store.getSnapshot().notice?.message ?? "No se pudo quitar el ajuste."); }} aria-label={`Quitar el ajuste del ${dateLong(cp.date)}`}>Quitar</button>
                     </div>
                   </li>
                 ))}

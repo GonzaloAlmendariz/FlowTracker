@@ -41,6 +41,14 @@
   :root:root:root[data-keyboard="open"] .registro.registro { max-height: var(--hoja-alto); }
 }
 
+/* En iPad la ventana centrada quedaba detrás del teclado con su botón: mientras se escribe, se
+   apoya en él y mide lo que queda a la vista, igual que en el teléfono. */
+@media (min-width: 761px) {
+  :root[data-keyboard="open"] .detail-layer { place-items: end center; padding-block: 0 calc(var(--visual-bottom, 0px) + var(--space-2)); }
+  :root[data-keyboard="open"] .dialog-backdrop:has(> .registro) { align-items: end; padding-block: 0 calc(var(--visual-bottom, 0px) + var(--space-2)); }
+  :root:root:root[data-keyboard="open"] .registro.registro { max-height: var(--hoja-alto); }
+}
+
 /* ---- La cabecera: título a la izquierda, «Cerrar» a la derecha ------------ */
 :root:root:root .detail-sheet .detail-head {
   position: static; min-height: 0; grid-template-columns: minmax(0, 1fr) auto var(--kit-touch-target); gap: var(--space-2);

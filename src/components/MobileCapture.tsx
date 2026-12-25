@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import type { TransferMovement } from "../data/model";
+import { useAtras } from "../lib/atras";
 import { todayISO } from "../data/dates";
 import { dayMonthMaybeYear } from "../data/format";
 import { formatMoney, parseMoneyToMinor } from "../data/money";
@@ -238,6 +239,7 @@ function TransferDialog({ open, accounts, initial, onClose, onSaved }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initial, open]);
 
+  useAtras(open, onClose);
   if (!open && !leaving) return null;
   const selectedFrom = from || accounts[0]?.id || "";
   const selectedTo = to || accounts.find((account) => account.id !== selectedFrom)?.id || "";

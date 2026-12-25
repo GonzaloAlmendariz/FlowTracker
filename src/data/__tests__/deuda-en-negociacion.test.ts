@@ -50,6 +50,15 @@ describe("deuda vencida en negociación", () => {
     expect(netWorthByCurrency(doc, HOY)).toEqual(netWorthByCurrency(antes, HOY));
   });
 
+  it("lo que vence ya en negociación se explica un mes", () => {
+    const doc = libro(enNegociacion);
+    const reciente = (dia: string) => debtsAside(doc, dia)[0]?.recent;
+    expect(reciente("2027-02-04")).toBeUndefined();
+    expect(reciente("2027-02-05")).toEqual({ amountMinor: 60_000, dueOn: "2027-02-04" });
+    expect(reciente("2027-03-08")).toBeUndefined();
+    expect(debtsAside(doc, "2027-02-05")[0]!.amountMinor).toBe(500_000);
+  });
+
   it("Deudas, Próximos y los avisos dicen lo mismo", () => {
     const doc = libro(enNegociacion);
     const dues = cardDuesInCycle(cardViews(doc, HOY), { startDate: "2026-12-01", endDate: "2026-12-31" }, HOY);

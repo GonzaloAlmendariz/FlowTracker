@@ -115,6 +115,19 @@ export function reconcileHouses(registry: Registry, houses: HouseInfo[] = [], no
   return changed ? { ...registry, profiles } : registry;
 }
 
+/** Quiénes entraron a tus casas y ya no tienen acceso. Solo con lo que dijo el
+ *  servidor: sin haber sincronizado, nadie figura como fuera. */
+export function peopleWithoutAccess(registry: Registry, houses: HouseInfo[] | undefined): { house: Profile; person: Profile }[] {
+  if (!houses) return [];
+  return registry.profiles.filter((house) => house.kind === "shared" && !house.sharedFrom && house.detachedAt == null).flatMap((house) => {
+    const dentro = new Set(houses.find((entry) => entry.owned && entry.profileId === house.id)?.members.map((member) => member.id));
+    return (house.linkedProfileIds ?? []).flatMap((id) => {
+      const person = registry.profiles.find((profile) => profile.id === id);
+      return person?.remote && !dentro.has(id) ? [{ house, person }] : [];
+    });
+  });
+}
+
 /** El libro compartido, de los identificadores de la casa a los de este
  *  aparato (`hacia: "local"`) o al revés (`"casa"`). Sin `personMap` no toca
  *  nada: el dueño y quien entró sin lugar previo usan los mismos. */

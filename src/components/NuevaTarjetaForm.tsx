@@ -76,7 +76,7 @@ export function NuevaTarjetaForm({ onDone }: { onDone: () => void }) {
     const late = withDebt.length ? readOverdue(overdue, debts) : {};
     if (late.error) { setOverdueError(late.error); return; }
     const short = withDebt.find((currency) => payableOn && (late.value?.minorByCurrency[currency] ?? 0) > statement[currency]!);
-    if (short) { setErrors({ [`mes${short}`]: "Incluye también la deuda vencida." }); return; }
+    if (short) { setErrors({ [`mes${short}`]: `Ingresa ${formatMoney(late.value!.minorByCurrency[short]!, short)} o más: incluye la deuda vencida.` }); return; }
     const saved = store.upsertCard({
       openingOverdue: late.value,
       negotiatingSince: late.value && overdue.negotiating ? today : undefined,
