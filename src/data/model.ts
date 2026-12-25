@@ -593,6 +593,9 @@ export interface Loan extends Versioned {
   /** Presente si es un acuerdo por deuda vencida; entonces el saldo y las fechas
    *  salen de sus etapas y no de `openingBalanceMinor` ni de `dueDay`. */
   agreement?: DebtAgreement;
+  /** Con `deletedAt`: se eliminó sin pagos, no se retiró pagado. Si otro aparato ya
+   *  le había registrado uno, vuelve al sincronizar. Ver `prestamosConPago`. */
+  deletedUnpaid?: true;
   colorRole: ColorRole;
   iconKey: IconKey;
   emoji?: string;

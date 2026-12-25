@@ -39,16 +39,21 @@ const ENOUGH_MOVEMENTS = 5;
 
 /** Los pasos del arranque que ya están dados, o `null` si no toca mostrarlos:
  *  quien ya usaba la app no tiene la marca y conserva su Inicio, y con una
- *  tarjeta, una meta o cinco movimientos el tablero ya tiene qué mostrar. */
+ *  tarjeta, un ahorro o cinco movimientos ya empezó. */
 export interface StartingSteps { expense: boolean; salary: boolean; fixed: boolean }
 
-export const startingSteps = (doc: ProfileDocument): StartingSteps | null => {
+export const pendingSteps = (doc: ProfileDocument): StartingSteps | null => {
   if (doc.preferences.firstSteps == null) return null;
-  if ([doc.creditCards, doc.loans, doc.savingsGoals, doc.assets, doc.juntas].some((rows: Rows) => countLive(rows) > 0)) return null;
+  if ([doc.creditCards, doc.savingsGoals].some((rows: Rows) => countLive(rows) > 0)) return null;
   if (countLive(doc.movements) >= ENOUGH_MOVEMENTS) return null;
   const has = (type: "income" | "expense") => doc.recurringRules.some((rule) => rule.deletedAt == null && rule.type === type);
-  return { expense: countLive(doc.movements) > 0, salary: has("income"), fixed: has("expense") };
+  return { expense: doc.movements.some((movement) => movement.deletedAt == null && movement.kind === "expense"), salary: has("income"), fixed: has("expense") };
 };
+
+/** Los mismos pasos mientras el tablero no tiene qué mostrar. Un préstamo, una
+ *  junta o un bien ya lo llenan, aunque falten pasos. */
+export const startingSteps = (doc: ProfileDocument): StartingSteps | null =>
+  [doc.loans, doc.assets, doc.juntas].some((rows: Rows) => countLive(rows) > 0) ? null : pendingSteps(doc);
 
 /** ¿Toca la guía? Con la pregunta pendiente y sin ningún movimiento. Quien empieza
  *  de nuevo conserva sus tarjetas y sus fijos, y la guía los muestra escritos. */

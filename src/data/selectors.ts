@@ -1351,6 +1351,8 @@ export interface OverdueStatement {
   statements: number;
   amountMinor: Minor;
   partlyPaid?: true;
+  /** En negociación: de `amountMinor`, lo que facturó el último estado vencido. */
+  lastMinor?: Minor;
   /** En negociación con el banco: se muestra aparte y no se resta de lo disponible (ADR-0016). */
   aside?: true;
 }
@@ -1413,15 +1415,22 @@ export const overdueStatement = (doc: ProfileDocument, cardId: string, today = t
   const start = arrearsStart(doc, card, lane, close, amountMinor, lateParts);
   // La fecha declarada al registrar manda sobre la que saldría de los días de la tarjeta.
   const declared = lateParts.find((part) => part.overdueSince && part.billedOn === start.close)?.overdueSince;
-  return { dueOn: declared ?? cardDueForClose(card, start.close), lastDueOn: compareISO(declared ?? dueOn, dueOn) > 0 ? declared! : dueOn, statements: start.statements, amountMinor, ...(paidSinceClose(doc, card, lane, close, today) > 0 ? { partlyPaid: true as const } : {}), ...(inNegotiation(card, lateParts, paidMinor, today) ? { aside: true as const } : {}) };
+  // Los pagos van a lo más viejo: lo último facturado es lo último en pagarse.
+  const lastMinor = Math.min(amountMinor, lateParts.reduce((sum, part) => part.billedOn === close ? sum + part.amountMinor : sum, 0));
+  return { dueOn: declared ?? cardDueForClose(card, start.close), lastDueOn: compareISO(declared ?? dueOn, dueOn) > 0 ? declared! : dueOn, statements: start.statements, amountMinor, ...(paidSinceClose(doc, card, lane, close, today) > 0 ? { partlyPaid: true as const } : {}), ...(inNegotiation(card, lateParts, paidMinor, today) ? { aside: true as const, lastMinor } : {}) };
 };
 
-export interface DebtAside { cardId: string; name: string; currency: string; amountMinor: Minor; dueOn: string }
+export interface DebtAside { cardId: string; name: string; currency: string; amountMinor: Minor; dueOn: string; /** Un pago que venció ya en negociación: desde ese día dejó de restarse. */ recent?: { amountMinor: Minor; dueOn: string } }
+/** Por cuántos días se explica que un pago pasó a la negociación. */
+const RECENT_ASIDE_DAYS = 30;
 /** Las deudas vencidas en negociación, que no se restan de lo disponible. */
 export const debtsAside = (doc: ProfileDocument, today = todayISO()): DebtAside[] =>
   doc.creditCards.filter(isLive).flatMap((card) => cardCurrencies(card).flatMap((currency) => {
     const late = overdueStatement(doc, card.id, today, currency);
-    return late?.aside ? [{ cardId: card.id, name: card.name, currency, amountMinor: late.amountMinor, dueOn: late.dueOn }] : [];
+    if (!late?.aside) return [];
+    const lastMinor = late.lastMinor ?? 0;
+    const recent = lastMinor > 0 && lastMinor < late.amountMinor && compareISO(late.lastDueOn, card.negotiatingSince!) >= 0 && daysBetween(late.lastDueOn, today) <= RECENT_ASIDE_DAYS;
+    return [{ cardId: card.id, name: card.name, currency, amountMinor: late.amountMinor, dueOn: late.dueOn, ...(recent ? { recent: { amountMinor: lastMinor, dueOn: late.lastDueOn } } : {}) }];
   }));
 
 /** Lo vencido que un pago devuelve a lo disponible: cubrió lo que se negociaba y queda un
@@ -3006,13 +3015,14 @@ export interface HouseholdUnplannedRow {
  *  sería una invención con cara de dato, porque una categoría tiene muchos
  *  gastos y ninguno dice de qué compromiso viene. */
 /** Cuántas veces cae un fijo de la casa en un ciclo, y qué día si es anual. El
- *  mensual cae una vez, desde el ciclo en que empieza hasta su fecha de fin. */
+ *  mensual cae una vez, desde su primer día de pago hasta su fecha de fin: anotado el
+ *  22 con día 5, no pide el 5 que ya pasó. */
 const houseRuleInCycle = (rule: RecurringRule, cycle: string, startDay: number): { times: number; ended: boolean; dueOn?: string } => {
   const range = financialMonthRange(cycle, startDay);
   if (rule.cadence === "monthly") {
     const dueOn = rule.dueDay != null ? householdDueInCycle(cycle, rule.dueDay, startDay) : undefined;
     const ended = rule.endDate != null && compareISO(rule.endDate, dueOn ?? range.startDate) < 0;
-    return { times: ended || compareISO(rule.startDate, range.endDate) > 0 ? 0 : 1, ended, dueOn };
+    return { times: ended || compareISO(rule.startDate, dueOn ?? range.endDate) > 0 ? 0 : 1, ended, dueOn };
   }
   const dates = recurringOccurrenceDates(rule, range.endDate).filter((date) => compareISO(date, range.startDate) >= 0);
   return { times: dates.length, ended: rule.endDate != null && compareISO(rule.endDate, range.startDate) < 0, dueOn: rule.cadence === "yearly" ? dates[0] : undefined };

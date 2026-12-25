@@ -45,13 +45,19 @@ export const ESPERA_AL_CONFIRMAR_MS = 700;
 
 /** Dice si ya se puede confirmar. Cuenta desde que se pidió: al montar el aviso
  *  o, si el botón cambia en su sitio, desde `pedir`. */
-export function useEsperaAlConfirmar(): { pedir: () => void; lista: () => boolean } {
+export function useEsperaAlConfirmar(): { pedir: () => void; lista: () => boolean; /** Todavía no confirma: el botón se ve inactivo. */ esperando: boolean } {
+  const [turno, setTurno] = useState(0);
+  const [listo, setListo] = useState(-1);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setListo(turno), ESPERA_AL_CONFIRMAR_MS);
+    return () => window.clearTimeout(timer);
+  }, [turno]);
   const [espera] = useState(() => {
     /* El tiempo transcurrido, no la hora: si el aparato corrige su reloj, la espera no cambia. */
     let desde = performance.now();
-    return { pedir: () => { desde = performance.now(); }, lista: () => performance.now() - desde >= ESPERA_AL_CONFIRMAR_MS };
+    return { pedir: () => { desde = performance.now(); setTurno((actual) => actual + 1); }, lista: () => performance.now() - desde >= ESPERA_AL_CONFIRMAR_MS };
   });
-  return espera;
+  return { ...espera, esperando: listo !== turno };
 }
 
 /** Cuándo apareció una hoja o su pie, y dónde estaba el toque que lo trajo. */

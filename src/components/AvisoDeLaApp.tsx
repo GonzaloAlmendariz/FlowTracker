@@ -9,7 +9,7 @@ import { createPortal } from "react-dom";
 import { avisoALaVista, turnoDeHojas, useHojaDeArriba } from "../lib/hojaAbierta";
 import { ToastNotice } from "./FeedbackPrimitives";
 
-export interface Aviso { message: string; tone?: "success" | "error" | "info"; action?: { label: string; run: () => void }; ms?: number }
+export interface Aviso { message: string; tone?: "success" | "error" | "info"; action?: { label: string; run: () => void; /** La marca de lo que deshace (`undoToken`). */ token?: number | null }; ms?: number }
 
 /** Lo que dura un aviso sin acción. */
 const DURACION_MS = 5200;

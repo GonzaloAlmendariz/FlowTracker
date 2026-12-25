@@ -17,12 +17,12 @@ import { DetailSheet } from "./TaskPrimitives";
 import { useId, useState } from "react";
 import { store } from "../state/useStore";
 import { formatMoney, parseMoneyToMinor, parsePercent, simboloDeMoneda } from "../data/money";
-import { dayMonthLabel, dayMonthMaybeYear, financialMonthLabel, monthName } from "../data/format";
+import { dayMonthLabel, dayMonthMaybeYear, monthName } from "../data/format";
 import { IconOpen } from "../visual-kit/icons";
 import { accountBalance, householdAgreementsOf, householdCommonAccountId, householdFunding, houseJoinsOf, shareChangeCycle } from "../data/selectors";
 import { addDays, financialMonthKeyOf, financialMonthRange } from "../data/dates";
 import { todayISO } from "../data/dates";
-import { Select } from "./Select";
+import { HouseCycleStart } from "./HouseCycleStart";
 import { DateField } from "./DateField";
 import { RecurrencesView } from "./Recurrences";
 import { DomainPanel, PanelHeading, SwitchRow } from "./ProductPrimitives";
@@ -46,7 +46,6 @@ export interface HouseholdAgreementsProps {
  * Acuerdos, y desde fuera la casa no parecía tener presupuesto. Ahora es
  * Hogar › Plan. */
 export function HouseholdAgreements({ doc, members, currency }: HouseholdAgreementsProps) {
-  const startDay = doc.preferences.startDayOfMonth ?? 1;
   return (
     <>
       {/* El día en que abre el ciclo es lo primero que hay que acordar: de él
@@ -54,18 +53,7 @@ export function HouseholdAgreements({ doc, members, currency }: HouseholdAgreeme
           «este ciclo». Para una casa es un pacto, no una cuestión de formato. */}
       <DomainPanel className="household-cycle">
         <PanelHeading title="Ciclo mensual de la casa" />
-        <div className="panel-body household-cycle-row">
-          <label className="field">
-            <span>Día de inicio</span>
-            <Select
-              value={String(startDay)}
-              onChange={(value) => store.setPreference("startDayOfMonth", Number(value))}
-              ariaLabel="Día de inicio del ciclo mensual de la casa"
-              options={Array.from({ length: 31 }, (_, index) => ({ value: String(index + 1), label: `Día ${String(index + 1).padStart(2, "0")}` }))}
-            />
-          </label>
-          <p className="household-rule">{`El ciclo en curso va del ${financialMonthLabel(financialMonthKeyOf(todayISO(), startDay), startDay)}.`}</p>
-        </div>
+        <div className="panel-body"><HouseCycleStart doc={doc} members={members} currency={currency} /></div>
       </DomainPanel>
 
       <DomainPanel className="household-agreements">

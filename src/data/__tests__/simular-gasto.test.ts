@@ -1,8 +1,9 @@
 /* PLA-04, 22 y 29: un gasto simulado cae en el mismo mes y por el mismo monto
    que si se registrara, y no cambia el libro. */
+import { bookWithExpense } from "../afterExpense";
 import { describe, expect, it } from "vitest";
 import { emptyDoc, account, card } from "./helpers";
-import { cardCreditOf, cardPaymentsOf, cardRouteOf, coveredByCredit, cyclesWithMonthly, cyclesWithPayments, firstDayIn, routeSpan, sharedPayments } from "../simulateSpend";
+import { cardCreditOf, cardPaymentsOf, cardRouteOf, coveredByCredit, cyclesBetween, cyclesWithMonthly, cyclesWithPayments, firstDayIn, routeSpan, sharedPayments } from "../simulateSpend";
 import { upcomingCycles, type UpcomingCycleRow } from "../upcomingCycles";
 import type { ExpenseMovement } from "../model";
 
@@ -84,5 +85,18 @@ describe("Simular un gasto, mes a mes", () => {
     const parts = coveredByCredit(sharedPayments(cardPaymentsOf(book, "norte", compra({ count: 3 })), "personal"), 90_000);
     expect(cyclesWithPayments(upcomingCycles(book, input), parts, 1).map((entry) => entry.chargeMinor)).toEqual(real);
     expect(real.filter(Boolean)).toEqual([30_000]);
+  });
+
+  it("un gasto de la casa se lee en el libro como quedaría al registrarlo", () => {
+    const input = { salaryRules: [], from: TODAY, today: TODAY };
+    const { book, house } = bookWithExpense(doc, { amountMinor: 120_000, currency: "PEN", date: TODAY, forHousehold: true, source: { kind: "card", id: "norte" }, installments: 3 });
+    expect(house).toMatchObject({ amountMinor: 120_000, installmentCount: 3, returned: false });
+    expect(book.movements[0]).toMatchObject({ advanceFor: "casa", cardId: "norte" });
+    const real = upcomingCycles(book, input);
+    const simulated = cyclesBetween(upcomingCycles(doc, input), real);
+    expect(simulated.map((cycle) => cycle.chargeMinor)).toEqual(real.map((entry) => entry.cardMinor ?? 0));
+    // La casa devuelve la primera cuota en el depósito: ese mes no pierde nada.
+    const covered = real.map((entry) => ({ ...entry, houseMinor: entry.houseMinor - (entry.cardMinor ?? 0) }));
+    expect(cyclesBetween(upcomingCycles(doc, input), covered).every((cycle) => cycle.chargeMinor === 0)).toBe(true);
   });
 });
