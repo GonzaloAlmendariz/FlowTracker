@@ -74,7 +74,7 @@ import { houseSaldo, type SaldoDestino } from "../data/houseSaldo";
 import { withSaldoDestino } from "./houseSaldo";
 import { leerArchivoDeEmergencia } from "../data/emergencyRestore";
 import { anchoredDebts, startedOver, type Debts } from "./startOver";
-import { absorberCambios, invertirHacia } from "./undoInverse";
+import { absorberCambios, conservarIngresos, invertirHacia } from "./undoInverse";
 import {
   HOUSEHOLD_ADVANCE_CATEGORY_ID,
   HOUSEHOLD_ADVANCE_GROUP_ID,
@@ -967,7 +967,7 @@ export class FlowStore {
          con la marca de ahora. Si no, la nube —más nueva— lo «des-restauraba»
          en la siguiente corrida (E2). */
       const previous = before.get(restored.profileId);
-      const document: ProfileDocument = { ...(previous ? invertirHacia(previous, restored, t) : restored), meta: { updatedAt: t, schemaVersion: SCHEMA_VERSION } };
+      const document: ProfileDocument = { ...(previous ? invertirHacia(previous, conservarIngresos(previous, restored), t) : restored), meta: { updatedAt: t, schemaVersion: SCHEMA_VERSION } };
       escritos.set(document.profileId, document);
       const write = this.repo.saveProfile(document);
       if (!write.ok) {
@@ -4193,18 +4193,23 @@ export class FlowStore {
   }
 
   /** Deja dicho en la casa desde cuándo participa quien acaba de unirse: lo
-   *  anterior no se le reparte. Si la casa ya lo nombraba, no cambia nada. */
+   *  anterior no se le reparte. Si la casa ya lo nombraba al entrar, no cambia
+   *  nada. Lo que se anotó después no cuenta: sin señal, la casa puede tardar en
+   *  bajar y quien invitó ya le puso un porcentaje. */
   recordHouseJoin(houseId: string, memberId: string, join: { on: string; at: number }): boolean {
     const doc = this.documentOf(houseId);
     if (!doc) return false;
-    const nombrado = (doc.householdAgreements ?? []).some((row) => row.profileId === memberId)
-      || doc.movements.some((m) => m.kind === "expense" ? m.paidBy === memberId : m.kind === "transfer" && (m.from.profileId === memberId || m.to.profileId === memberId));
-    if (nombrado) return true;
     const t = now();
     const rows = this.agreementRows(doc, t);
-    const next: ProfileDocument = { ...doc, householdAgreements: [...rows, {
-      id: idDerivado("agree", [doc.profileId, memberId], (id) => rows.some((row) => row.id === id)), profileId: memberId, joinedOn: join.on, joinedAt: join.at, updatedAt: t
-    }] };
+    const nacio = (row: HouseholdAgreement) => Math.min(row.updatedAt, ...Object.values(row.fieldUpdatedAt ?? {}));
+    const nombrado = rows.some((row) => row.profileId === memberId && (row.joinedOn != null || nacio(row) < join.at))
+      || doc.movements.some((m) => m.createdAt < join.at && (m.kind === "expense" ? m.paidBy === memberId : m.kind === "transfer" && (m.from.profileId === memberId || m.to.profileId === memberId)));
+    if (nombrado) return true;
+    const ingreso = { joinedOn: join.on, joinedAt: join.at, updatedAt: t };
+    const suya = rows.find((row) => row.profileId === memberId && row.deletedAt == null);
+    const next: ProfileDocument = { ...doc, householdAgreements: suya
+      ? rows.map((row) => (row.id === suya.id ? { ...row, ...ingreso } : row))
+      : [...rows, { id: idDerivado("agree", [doc.profileId, memberId], (id) => rows.some((row) => row.id === id)), profileId: memberId, ...ingreso }] };
     return this.adoptRemoteDocument(houseId, { ...marcarCambios(doc, next), meta: { ...doc.meta, updatedAt: t } });
   }
 
@@ -4368,16 +4373,7 @@ export class FlowStore {
     if (suyo) return this.reject(`Ese respaldo es de "${suyo.name}". Abre ese perfil y restáuralo ahí.`, "blocked");
     const prepared = prepareDocument({ ...document, profileId: activo.profileId }, activo.profileId, this.snapshot.registry);
     if (prepared.error) return this.reject(prepared.error, "blocked");
-    /* Volver a un día anterior al ingreso de alguien no cambia desde cuándo
-       participa: sin su fecha, se le repartiría todo lo de antes. */
-    const joins = (activo.householdAgreements ?? []).filter((row) => row.deletedAt == null && row.joinedOn);
-    const rows = prepared.document.householdAgreements ?? [];
-    const conIngresos = joins.length === 0 ? prepared.document : { ...prepared.document, householdAgreements: [
-      ...rows.map((row) => { const join = joins.find((entry) => entry.profileId === row.profileId); return join && row.deletedAt == null ? { ...row, joinedOn: join.joinedOn, joinedAt: join.joinedAt } : row; }),
-      ...joins.filter((join) => !rows.some((row) => row.deletedAt == null && row.profileId === join.profileId))
-        .map(({ id, profileId, joinedOn, joinedAt, updatedAt }) => ({ id, profileId, joinedOn, joinedAt, updatedAt }))
-    ] };
-    return this.commit(invertirHacia(activo, conIngresos, now()));
+    return this.commit(invertirHacia(activo, conservarIngresos(activo, prepared.document), now()));
   }
 
   replaceActive(document: ProfileDocument): boolean {

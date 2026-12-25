@@ -756,6 +756,63 @@ describe("quien se une participa desde que entra", () => {
     expect(ingreso()).toBe("2026-12-05");
   });
 
+  const invitar = async () => {
+    const banco = await montarBanco();
+    const g = await banco.aparato("Gonzalo", "g@ejemplo.pe");
+    const a = await banco.aparato("Ale", "a@ejemplo.pe");
+    banco.reloj.avanzar(60_000);
+    let casa = "", codigo = "";
+    await banco.en(g, async () => {
+      casa = g.store.createProfile("Casita", "shared", [g.yo])!.id;
+      g.store.switchProfile(g.yo);
+      expect(adelanta(g, casa, 30_000, "olla")).toBeTruthy();
+      codigo = (await g.account.invite({ profileId: casa, label: "Casita" })).token;
+    });
+    const antes = banco.leer(g, () => structuredClone(g.store.exportEverything()));
+    banco.reloj.avanzar();
+    const lee = (x: Aparato) => banco.leer(x, () => ({
+      partes: houseCycle(x.store.documentOf(casa)!, "2026-12", [g.yo, a.yo], "2026-12-05").members.map((row) => row.shareMinor),
+      suyas: vivos(x.store.documentOf(casa)!.householdAgreements).filter((row) => row.profileId === a.yo)
+    }));
+    return { banco, g, a, casa, codigo, antes, lee };
+  };
+
+  it("restaurar un respaldo completo de antes del ingreso conserva la fecha", async () => {
+    const { banco, g, a, codigo, antes, lee } = await invitar();
+    await banco.en(a, () => a.account.acceptInvitation(codigo));
+    await banco.sincronizar(g, a, g);
+    await banco.en(g, () => { expect(g.store.restoreEverything(antes)).toBe(true); });
+    await banco.sincronizar(g, a, g);
+    for (const x of [g, a]) expect(lee(x)).toMatchObject({ partes: [30_000, 0], suyas: [{ joinedOn: "2026-12-05" }] });
+  });
+
+  it("si la señal se corta al aceptar y mientras tanto le ponen un porcentaje, la fecha se guarda igual", async () => {
+    const { banco, g, a, casa, codigo, lee } = await invitar();
+    await banco.en(a, async () => {
+      const real = globalThis.fetch;
+      let aceptada = false;
+      vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+        if (aceptada) throw new TypeError("Failed to fetch");
+        const respuesta = await real(url, init);
+        if (String(url).includes("accept")) aceptada = true;
+        return respuesta;
+      });
+      await a.account.acceptInvitation(codigo).catch(() => undefined);
+      vi.stubGlobal("fetch", real);
+      expect(aceptada).toBe(true);
+    });
+    expect(banco.leer(a, () => a.store.documentOf(casa))).toBeFalsy();
+    banco.reloj.avanzar();
+    await banco.sincronizar(g);
+    await banco.en(g, () => { g.store.switchProfile(casa); expect(g.store.setHouseholdAgreement(a.yo, { sharePercent: 40 })).toBe(true); });
+    await banco.sincronizar(g, a, g);
+    for (const x of [g, a]) {
+      expect(lee(x).partes).toEqual([30_000, 0]);
+      expect(lee(x).suyas).toHaveLength(1);
+      expect(lee(x).suyas[0]).toMatchObject({ joinedOn: "2026-12-05", sharePercent: 40 });
+    }
+  });
+
   it("quien ocupa el lugar que la casa ya le daba participa desde el inicio", async () => {
     const { g, documento } = await montar({ lugar: true });
     expect((documento(g).householdAgreements ?? []).some((row) => row.joinedOn)).toBe(false);
