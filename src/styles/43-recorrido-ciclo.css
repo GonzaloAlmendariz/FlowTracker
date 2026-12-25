@@ -1,0 +1,46 @@
+/* 43 · El recorrido de lo disponible, en «Pagos por venir» y en «Simular un
+ * gasto» con débito (2026-12-25). La escena, su cabeza y su leyenda son las de la
+ * hoja 42. Aquí solo se mueve `transform`: las piezas bajan dentro de una caja
+ * que las recorta. */
+.ruta-ciclo { gap: var(--space-3); }
+.ruta-ciclo > .ruta-cabeza { min-height: 72px; }
+.ruta-ciclo > .ruta-cabeza strong { height: calc(var(--text-display) * 1.15); }
+.ruta-ciclo > .ruta-cabeza > div:last-child:not(:first-child) strong { font-size: var(--text-section); line-height: calc(var(--text-display) * 1.15); }
+.ciclo-barra { display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.ciclo-pastilla { padding: 5px 0; border-radius: 9px; background: var(--data-in); color: var(--color-surface-paper); font: 620 var(--text-note)/18px var(--font-body); font-variant-numeric: tabular-nums; text-align: center; white-space: nowrap; transition: transform 450ms var(--ease-sheet); }
+.ciclo-pastilla.is-over { background: var(--data-alert); }
+.ciclo-caja { position: relative; flex: 1 0 auto; height: 120px; border-radius: var(--radius-card); overflow: hidden; background: var(--color-surface-sunken); user-select: none; -webkit-user-select: none; touch-action: pan-y; cursor: pointer; }
+.ciclo-caja:focus-visible { outline: 2px solid var(--color-ink-primary); outline-offset: 3px; }
+.ciclo-caja > * { position: absolute; top: 0; bottom: 0; }
+.ciclo-saldo { left: 0; background: var(--data-in); }
+/* Lo que todavía no llega se ve distinto de lo que ya está. */
+.ciclo-llega { left: 0; background: repeating-linear-gradient(135deg, var(--data-in) 0 3px, color-mix(in srgb, var(--data-in) 35%, var(--color-surface-paper)) 3px 8px); }
+.ciclo-pago { display: grid; align-content: center; justify-items: center; gap: var(--space-1); overflow: hidden; box-shadow: inset -2px 0 0 var(--color-surface-paper); background: var(--ruta-tinta); color: color-mix(in srgb, var(--data-alert) 55%, var(--color-ink-primary)); transition: transform 450ms var(--ease-sheet); }
+.ciclo-pago > em { font: 620 var(--text-note)/1.2 var(--font-body); font-variant-numeric: tabular-nums; }
+.ciclo-pago.is-spend { box-shadow: none; background: var(--color-ink-primary); color: var(--color-surface-paper); }
+.ciclo-pago.is-read:not(.is-spend) { background: var(--data-alert); color: var(--color-surface-paper); }
+.ciclo-exceso { right: 0; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--data-alert) 80%, transparent) 0 3px, transparent 3px 9px); pointer-events: none; }
+/* El exceso raya lo que está debajo: es parte de ese pago o de ese gasto. */
+.ciclo-tope { width: 4px; margin-left: -2px; background: var(--color-ink-primary); box-shadow: 0 0 0 2px var(--color-surface-paper); pointer-events: none; }
+.ciclo-limite { color: var(--color-ink-muted); font: var(--text-foot)/1.3 var(--font-body); font-variant-numeric: tabular-nums; text-align: center; white-space: nowrap; }
+.ruta-ciclo .ruta-leyenda b { color: var(--color-ink-primary); font-weight: 600; }
+.ruta-ciclo .ruta-leyenda { flex-wrap: wrap; margin: 0; }
+.ruta-ciclo .is-pago { background: var(--ruta-tinta); box-shadow: inset 0 0 0 1px var(--data-alert); }
+.ruta-ciclo .is-gasto { background: var(--color-ink-primary); }
+.ruta-ciclo .is-exceso { background: repeating-linear-gradient(135deg, var(--data-alert) 0 2px, var(--ruta-tinta) 2px 5px); }
+.ruta-ciclo .is-llega { background: repeating-linear-gradient(135deg, var(--data-in) 0 2px, color-mix(in srgb, var(--data-in) 35%, var(--color-surface-paper)) 2px 4px); }
+.ciclo-repetir { display: inline-flex; align-items: center; align-self: center; gap: var(--space-2); }
+
+/* La lista señala el pago que se está leyendo. */
+.money-path-row { transition: background-color 200ms; }
+.money-path-row.is-read { border-radius: var(--radius-control); background: color-mix(in srgb, var(--data-alert) 12%, transparent); box-shadow: 0 0 0 6px color-mix(in srgb, var(--data-alert) 12%, transparent); }
+
+.pagos-por-venir { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+@media (min-width: 761px) {
+  .pagos-por-venir.is-route { grid-template-columns: minmax(280px, 42%) minmax(0, 1fr); column-gap: var(--space-5); }
+  .pagos-por-venir.is-route > .ruta { grid-area: 1 / 2; }
+  .pagos-por-venir.is-route > .money-path { grid-area: 1 / 1; margin-top: 0; }
+  .ciclo-caja { height: auto; min-height: 200px; }
+  .is-route.is-debit > .simulate-result { grid-area: 2 / 1; }
+}
+@media (prefers-reduced-motion: reduce) { .money-path-row { transition-duration: 0s; } }
