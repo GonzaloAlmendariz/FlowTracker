@@ -63,7 +63,7 @@ export function retakenDocument(doc: ProfileDocument, input: RetakeInput, date: 
     ...doc,
     accounts: doc.accounts.map((account) => {
       const entry = byAccount.get(account.id);
-      return entry ? { ...account, checkpoints: [...(account.checkpoints ?? []), { id: uid("cp"), date, at: t, balanceMinor: entry.balanceMinor }], updatedAt: t } : account;
+      return entry ? { ...account, checkpoints: [...(account.checkpoints ?? []), { id: uid("cp"), date, at: t, balanceMinor: entry.balanceMinor, adjust: true as const }], updatedAt: t } : account;
     }),
     creditCards: doc.creditCards.map((card) => {
       const entry = byCard.get(card.id);
