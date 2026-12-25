@@ -14,12 +14,11 @@ import { usePlayInView } from "./usePlayInView";
 const PASO_MS = 850;
 const TOTAL_MS = 5600;
 
-export function HouseRoute({ route, people, month, m }: {
+export function HouseRoute({ route, people, m }: {
   route: HouseRouteData;
   /** Nombre y color, en el orden de `route.members`. */
   people: { name: string; style?: CSSProperties }[];
-  /** «enero». */
-  month: string; m: (minor: number) => string;
+  m: (minor: number) => string;
 }) {
   const reduced = useMotionReduced();
   const scene = useRef<HTMLElement>(null);
@@ -54,13 +53,18 @@ export function HouseRoute({ route, people, month, m }: {
   const whole = parts.reduce((sum, part) => sum + part, 0);
   const share = (minor: number) => (whole > 0 ? (minor / whole) * 100 : 0);
   const tallest = Math.max(1, ...members.map((member) => member.shareMinor));
+  /** En reposo la pila dice en qué termina; al leer un gasto vuelve a mostrarlos todos. */
+  const summed = settled && reading == null;
+  /** Lo que ya le toca con los gastos repartidos hasta ahora. */
+  const gathered = (column: number) => settled || landed >= last ? members[column]!.shareMinor : steps.slice(0, landed).reduce((sum, entry) => sum + entry.parts[column]!, 0);
   const height = (minor: number) => (minor / tallest) * 100;
+  const columns = `minmax(0, 1.2fr) repeat(${members.length}, minmax(0, 1fr))`;
   const credits = members.some((member) => member.creditMinor > 0);
 
   return (
     <section className="ruta casa-ruta" ref={scene} aria-label="Recorrido del reparto">
       <div className="ruta-cabeza">
-        <div key={step?.id ?? "total"}><span>{step?.label ?? "Gastos previstos de la casa"}</span><strong><Cifra texto={m(step?.amountMinor ?? totalMinor)} /></strong><small>{step ? "Reparto del gasto" : `Ciclo de ${month}`}</small></div>
+        <div key={step?.id ?? "total"}><span>{step?.label ?? "Gastos previstos de la casa"}</span><strong><Cifra texto={m(step?.amountMinor ?? totalMinor)} /></strong></div>
       </div>
       {/* El gasto que se lee, partido entre las personas. */}
       <div className="casa-boleta" style={{ gridTemplateColumns: `repeat(${members.length}, minmax(0, 1fr))` }}>
@@ -75,7 +79,8 @@ export function HouseRoute({ route, people, month, m }: {
           let base = 0;
           return (
             <div key={member.profileId} style={people[column]?.style} role="group" aria-label={`Parte de ${people[column]?.name}`}>
-              <div className="casa-pila">
+              <h4><i aria-hidden="true" />{people[column]?.name}</h4>
+              <div className={`casa-pila ${summed ? "is-summed" : ""}`.trim()}>
                 {steps.map((entry, index) => {
                   const minor = Math.max(0, entry.parts[column]!);
                   const bottom = base;
@@ -89,10 +94,13 @@ export function HouseRoute({ route, people, month, m }: {
                     </button>
                   );
                 })}
-                {member.creditMinor > 0 && <i className="casa-descuento" style={{ bottom: `${height(member.shareMinor - member.creditMinor)}%`, height: `${height(member.creditMinor)}%`, transform: `scaleY(${settled ? 1 : 0})` }} />}
+                <div className="casa-cierre" aria-hidden="true">
+                  {member.creditMinor > 0 && <span className="is-descuento" style={{ bottom: `${height(member.shareMinor - member.creditMinor)}%`, height: `${height(member.creditMinor)}%` }}><small>Descuentos</small></span>}
+                  <span style={{ bottom: 0, height: `${height(member.shareMinor - member.creditMinor)}%` }}><small>Depósito previsto</small><b>{m(member.depositMinor)}</b></span>
+                </div>
               </div>
-              <dl>
-                <div><dt>Su parte</dt><dd>{m(member.shareMinor)}</dd></div>
+              <dl className={settled ? undefined : "is-running"}>
+                <div><dt>Su parte</dt><dd>{m(gathered(column))}</dd></div>
                 {credits && <div><dt>Descuentos</dt><dd>{member.creditMinor > 0 ? "−" : ""}{m(member.creditMinor)}</dd></div>}
                 <div className="is-total"><dt>Depósito previsto{member.dueOn && member.depositMinor > 0 && <small>{dayMonthLabel(member.dueOn)}</small>}</dt><dd>{m(member.depositMinor)}</dd></div>
               </dl>
@@ -100,19 +108,20 @@ export function HouseRoute({ route, people, month, m }: {
           );
         })}
       </div>
+      {credits && <p className="ruta-leyenda"><span><i className="is-descontado" />Descuentos: gastos que ya pagó, excedentes y depósitos</span></p>}
+      {!reduced && <button type="button" className="button-secondary ciclo-repetir" onClick={play}><IconSync size={16} aria-hidden="true" />Repetir recorrido</button>}
       {/* Un gasto chico es una franja delgada en la pila: aquí se lee y se toca. */}
       <ul className="casa-lista" aria-label="Gastos del reparto">
+        <li className="casa-lista-cabeza" aria-hidden="true" style={{ gridTemplateColumns: columns }}><span>Gasto</span>{people.map((person, index) => <span key={index}>{person.name}</span>)}</li>
         {steps.map((entry, index) => (
           <li key={entry.id}>
-            <button type="button" className={reading === index ? "is-read" : undefined} aria-pressed={reading === index} style={{ gridTemplateColumns: `minmax(0, 1.2fr) repeat(${members.length}, minmax(0, 1fr))` }} onClick={() => pick(index)}>
+            <button type="button" className={reading === index ? "is-read" : undefined} aria-pressed={reading === index} style={{ gridTemplateColumns: columns }} onClick={() => pick(index)}>
               <span>{entry.label}</span>
               {entry.parts.map((part, column) => <b key={members[column]!.profileId} style={people[column]?.style}><i aria-hidden="true" /><span className="sr-only">{people[column]?.name} </span>{m(part)}</b>)}
             </button>
           </li>
         ))}
       </ul>
-      {credits && <p className="ruta-leyenda"><span><i className="is-descontado" />Descuentos: gastos que ya pagó, excedentes y depósitos</span></p>}
-      {!reduced && <button type="button" className="button-secondary ciclo-repetir" onClick={play}><IconSync size={16} aria-hidden="true" />Repetir recorrido</button>}
     </section>
   );
 }

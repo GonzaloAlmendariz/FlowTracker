@@ -466,7 +466,7 @@ function ProximoDeposito({ doc, deposits, members, currency }: { doc: ProfileDoc
       {route && <button type="button" className="button-secondary house-card-action" onClick={() => setShowing(true)} aria-haspopup="dialog">Ver reparto</button>}
       {route && (
         <DetailSheet open={showing} title={`Reparto de ${monthName(route.cycle)}`} onClose={() => setShowing(false)}>
-          <HouseRoute route={route} month={monthName(route.cycle)} m={(minor) => money(minor, currency)}
+          <HouseRoute route={route} m={(minor) => money(minor, currency)}
             people={route.members.map((row) => { const member = memberOf(members, row.profileId); return { name: member?.name ?? "Integrante", style: personStyle(member?.tone ?? 0) }; })} />
         </DetailSheet>
       )}

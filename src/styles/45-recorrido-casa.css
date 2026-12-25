@@ -1,5 +1,5 @@
 /* 45 · El recorrido del reparto de la casa, en Aportes (2026-12-25). Cada persona
- * lleva su color (`--person`). Solo se mueven `transform`. */
+ * lleva su color (`--person`). Solo se mueven `transform` y `opacity`. */
 .casa-ruta { gap: var(--space-3); }
 .casa-ruta > .ruta-cabeza { grid-template-columns: minmax(0, 1fr); }
 .casa-ruta > .ruta-cabeza > div { text-align: start; }
@@ -10,17 +10,30 @@
 .casa-boleta > span { position: relative; z-index: 9; display: grid; align-content: center; padding-inline: var(--space-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .casa-boleta > span:last-child:not(:first-child) { text-align: end; }
 .casa-boleta b { display: block; font: 650 var(--text-note)/1.3 var(--font-body); font-variant-numeric: tabular-nums; }
-.casa-pilas { display: grid; gap: var(--space-3); }
-.casa-pilas > div { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: var(--space-2); min-width: 0; }
-.casa-pila { position: relative; height: 240px; border-radius: var(--radius-control); overflow: hidden; background: color-mix(in srgb, var(--color-ink-primary) 6%, transparent); }
+.casa-pilas { display: grid; gap: var(--space-5); }
+.casa-pilas > div { display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: var(--space-2); min-width: 0; }
+.casa-pila { position: relative; height: 190px; border-radius: var(--radius-control); overflow: hidden; background: color-mix(in srgb, var(--color-ink-primary) 6%, transparent); }
 .casa-bloque { position: absolute; inset-inline: 0; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: 0 var(--space-2); border: 0; border-top: 2px solid var(--color-surface-paper); overflow: hidden; background: color-mix(in srgb, var(--person) 30%, var(--color-surface-paper)); color: var(--color-ink-primary); font: var(--text-foot)/1.2 var(--font-body); font-variant-numeric: tabular-nums; text-align: start; cursor: pointer; transition: transform 480ms var(--ease-sheet); container-type: size; }
 .casa-bloque > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .casa-bloque > b { flex: none; font-weight: 600; }
 /* En un bloque bajo el nombre no entra: se lee al tocarlo. */
-@container (max-height: 15px) { .casa-bloque > * { display: none; } }
+@container (max-height: 19px) { .casa-bloque > * { display: none; } }
 .casa-bloque.is-read { background: var(--person); color: var(--color-surface-paper); }
 .casa-bloque:focus-visible { outline: 2px solid var(--color-ink-primary); outline-offset: -2px; }
-.casa-descuento { position: absolute; inset-inline: 0; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--person) 26%, transparent) 0 1.5px, transparent 1.5px 7px), color-mix(in srgb, var(--color-surface-paper) 62%, transparent); border-bottom: 2px solid var(--color-ink-primary); transform-origin: 50% 0; transition: transform 420ms var(--ease-sheet); pointer-events: none; }
+.casa-pilas h4 { display: flex; align-items: center; gap: var(--space-2); margin: 0; color: var(--color-ink-primary); font: 600 var(--text-note)/1.35 var(--font-body); }
+.casa-pilas h4 > i { width: 8px; height: 8px; border-radius: 50%; background: var(--person); }
+/* El cierre: de la parte de cada quien se retira el descuento y resta el depósito. */
+.casa-cierre { position: absolute; inset: 0; background: linear-gradient(color-mix(in srgb, var(--color-ink-primary) 6%, transparent) 0 0) var(--color-surface-paper); opacity: 0; pointer-events: none; transition: opacity 420ms var(--ease-sheet); }
+.casa-pila.is-summed > .casa-cierre { opacity: 1; }
+.casa-cierre > span { position: absolute; inset-inline: 0; display: grid; place-content: center; justify-items: center; overflow: hidden; background: var(--person); color: var(--color-surface-paper); font: var(--text-foot)/1.3 var(--font-body); text-align: center; container-type: size; }
+.casa-cierre small { font: inherit; }
+.casa-cierre b { font: 650 var(--text-body)/1.3 var(--font-body); font-variant-numeric: tabular-nums; }
+.casa-cierre > .is-descuento { border-bottom: 2px solid var(--color-surface-paper); background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--person) 45%, transparent) 0 1.5px, transparent 1.5px 6px) var(--color-surface-paper); color: var(--color-ink-primary); }
+.casa-cierre > .is-descuento > small { padding-inline: var(--space-2); border-radius: var(--radius-control); background: var(--color-surface-paper); }
+@container (max-height: 40px) { .casa-cierre > span:not(.is-descuento) > * { display: none; } }
+@container (max-height: 19px) { .casa-cierre small { display: none; } }
+.casa-pilas dl.is-running > div:not(:first-child) { opacity: 0; }
+.casa-pilas dl > div { transition: opacity 320ms var(--ease-sheet); }
 .casa-pilas dl { display: grid; gap: var(--space-1); margin: 0; font: var(--text-foot)/1.35 var(--font-body); }
 .casa-pilas dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: var(--space-2); }
 .casa-pilas dt { color: var(--color-ink-muted); }
@@ -30,6 +43,8 @@
 .casa-pilas .is-total :is(dt, dd) { color: var(--color-ink-primary); font-weight: 600; }
 .casa-pilas .is-total small { color: var(--color-ink-muted); font-weight: 400; }
 .casa-lista { display: grid; margin: 0; padding: 0; list-style: none; }
+.casa-lista-cabeza { display: grid; gap: var(--space-2); padding: 0 var(--space-2) var(--space-1); color: var(--color-ink-muted); font: var(--text-foot)/1.35 var(--font-body); }
+.casa-lista-cabeza > span:not(:first-child) { text-align: end; }
 .casa-lista li + li { border-top: 1px solid var(--color-line-subtle); }
 .casa-lista button { display: grid; align-items: center; gap: var(--space-2); width: 100%; min-height: 44px; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-ink-primary); font: var(--text-note)/1.3 var(--font-body); text-align: start; cursor: pointer; }
 .casa-lista button.is-read { background: color-mix(in srgb, var(--color-ink-primary) 7%, transparent); }
@@ -39,5 +54,5 @@
 .casa-lista i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--person); }
 .casa-ruta .is-descontado { background: repeating-linear-gradient(135deg, var(--color-ink-muted) 0 1.5px, transparent 1.5px 4px); }
 .house-proximo > .house-card-action { justify-self: start; }
-@media (min-width: 761px) { .casa-pila { height: 300px; } }
+@media (min-width: 761px) { .casa-pila { height: 230px; } }
 @media (prefers-reduced-motion: reduce) { .casa-ruta * { transition-duration: 0s; } }
