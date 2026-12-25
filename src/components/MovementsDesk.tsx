@@ -242,16 +242,16 @@ export function MovementAside({ tx, visible = [], counts, kind = "expense", shar
       {attached && <VoucherDelMovimiento key={tx.id} movementId={tx.id} />}
       {confirming === tx.id ? (
         <InlineDeleteConfirmation ariaLabel={`Confirmar eliminación de ${tx.description}`}
-          title={household ? "¿Retirar este gasto de la casa?" : "¿Retirar este movimiento?"}
-          detail={household ? "Se retira de tu perfil y de la casa." : "Se recalculan los saldos y las categorías."}
-          confirmLabel="Confirmar eliminación" onCancel={() => setConfirming(undefined)}
+          title={household ? "¿Eliminar este gasto de la casa?" : "¿Eliminar este movimiento?"}
+          detail={household ? "Se elimina de tu perfil y de la casa." : "Se recalculan los saldos y las categorías."}
+          confirmLabel="Eliminar" onCancel={() => setConfirming(undefined)}
           onConfirm={() => { setConfirming(undefined); onDelete(tx.id); }} />
       ) : (
         <div className="movement-aside-actions">
           {/* Un adelanto a la casa también se edita (igual que en la lista del teléfono). */}
           {(transfer ? tx.transferEdit : !household || tx.houseAdvance) && <button type="button" className="button-primary" onClick={() => onEdit(tx)}><IconEdit size={15} aria-hidden="true" /> Editar</button>}
           {onRepeat && <button type="button" className="button-secondary" onClick={() => onRepeat(tx)}><IconRecurring size={15} aria-hidden="true" /> Repetir hoy</button>}
-          <button type="button" className="button-secondary" onClick={() => setConfirming(tx.id)}><IconDelete size={15} aria-hidden="true" /> {household ? "Retirar" : "Eliminar"}</button>
+          <button type="button" className="button-secondary" onClick={() => setConfirming(tx.id)}><IconDelete size={15} aria-hidden="true" /> Eliminar</button>
         </div>
       )}
     </aside>

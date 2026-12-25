@@ -479,7 +479,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
           {(seeElsewhere || (filtering && visible.length === 0)) && (
             <div className="movement-elsewhere">
               {seeElsewhere && <button type="button" className="button-secondary" onClick={() => setScope("todo")}>{seeElsewhere}</button>}
-              {visible.length === 0 && <button type="button" className="button-secondary" onClick={clearAll}>{q && !source && !fineFilters ? "Borrar búsqueda" : "Quitar filtros"}</button>}
+              {visible.length === 0 && <button type="button" className="button-secondary" onClick={clearAll}>{q && !source && !fineFilters ? "Quitar búsqueda" : "Quitar filtros"}</button>}
             </div>
           )}
           {shown.length < visible.length && (

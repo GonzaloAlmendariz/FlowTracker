@@ -41,5 +41,5 @@ export default function ToastVidrio({ message, tone = "success", action, onDismi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [message, tone]);
   useEffect(() => () => { toaster.dismiss(); }, []);
-  return <GlassToaster toaster={toaster} side="bottom" align="center" title="Avisos" labels={{ less: "Ver menos", clear: "Borrar" }} aria-label="Avisos" />;
+  return <GlassToaster toaster={toaster} side="bottom" align="center" title="Avisos" labels={{ less: "Ver menos", clear: "Quitar" }} aria-label="Avisos" />;
 }
