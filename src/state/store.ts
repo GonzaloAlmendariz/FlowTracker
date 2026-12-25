@@ -1151,7 +1151,10 @@ export class FlowStore {
     const toAccountId = income.accountId ?? householdCommonAccountId(active, members);
     if (!toAccountId) return this.reject("La casa necesita una cuenta común con todos sus integrantes como titulares.");
 
-    const linkId = income.linkId ?? uid("lnk");
+    /* Los ids salen del ingreso: declararlo en dos aparatos sin conexión es un solo aporte. */
+    const usados = new Set(active.movements.flatMap((movement) => [movement.id, movement.linkId]));
+    const id = idDerivado("aporte", [income.id], (candidato) => usados.has(candidato));
+    const linkId = income.linkId ?? `${id}-lnk`;
     const t = now();
     const paraCiclo = cicloSugeridoDelAbono({ ...active, movements: active.movements.filter((movement) => movement.id !== income.id) }, members, input.fromProfileId, income.date);
     const contribution: MovementInput = {
@@ -1167,7 +1170,7 @@ export class FlowStore {
       ...active,
       movements: [
         // Hereda cuándo se registró: un ajuste de saldo posterior del mismo día ya lo resume.
-        { ...contribution, id: uid("mov"), linkId, createdAt: income.createdAt, updatedAt: t } as unknown as Movement,
+        { ...contribution, id, linkId, createdAt: income.createdAt, updatedAt: t } as unknown as Movement,
         ...active.movements.map((movement) => (movement.id === income.id
           ? { ...movement, linkId, deletedAt: t, updatedAt: t }
           : movement))
@@ -1309,7 +1312,10 @@ export class FlowStore {
     const existing = leg.linkId ? privateBase.movements.find((m) => m.linkId === leg.linkId && m.deletedAt == null) : undefined;
     if (existing && existing.kind !== "transfer") return this.reject("Ese aporte no se puede editar desde aquí.");
 
-    const linkId = leg.linkId ?? uid("lnk");
+    /* Los ids salen del aporte: completarlo en dos aparatos sin conexión es una sola salida. */
+    const usados = new Set(privateBase.movements.map((m) => m.id));
+    const idPropio = idDerivado("salida", [leg.id], (candidato) => usados.has(candidato));
+    const linkId = leg.linkId ?? idDerivado("lnk", [leg.id], () => false);
     const note = input.note?.trim() || undefined;
     const t = now();
     // Sin decirlo se queda como estaba, si con la fecha nueva sigue teniendo sentido.
@@ -1331,7 +1337,7 @@ export class FlowStore {
 
     const privateMovements = existing
       ? privateBase.movements.map((m) => (m.id === existing.id ? { ...m, ...privateInput, updatedAt: t } as Movement : m))
-      : [{ ...privateInput, id: uid("mov"), linkId, createdAt: t, updatedAt: t } as unknown as Movement, ...privateBase.movements];
+      : [{ ...privateInput, id: idPropio, linkId, createdAt: t, updatedAt: t } as unknown as Movement, ...privateBase.movements];
     return this.commitAct(
       { ...active, movements: active.movements.map((m) => (m.id === leg.id ? { ...m, ...sharedInput, linkId, updatedAt: t } as Movement : m)) },
       { next: { ...privateBase, movements: privateMovements }, base: privateBase },
@@ -1757,9 +1763,11 @@ export class FlowStore {
     const houseCategory = prepared.document.categories.find((c) => c.id === input.sharedCategoryId && c.deletedAt == null);
     if (!houseCategory) return this.reject("Elige una subcategoría de la casa.");
 
-    const linkId = uid("lnk");
+    /* Los ids salen de la compra: declararla en dos aparatos sin conexión es un solo gasto. */
+    const enlaces = new Set(prepared.document.movements.map((m) => m.linkId));
+    const linkId = idDerivado("cuotas", [card.id, plan.id], (candidato) => enlaces.has(candidato));
     const t = now();
-    const stamp = <T extends object>(movement: T): Movement => ({ ...movement, id: uid("mov"), linkId, createdAt: t, updatedAt: t } as unknown as Movement);
+    const stamp = <T extends object>(movement: T, pierna: "gasto" | "repone"): Movement => ({ ...movement, id: `${linkId}-${pierna}`, linkId, createdAt: t, updatedAt: t } as unknown as Movement);
     // Lo que falta por pagar, que es lo que la casa asume desde hoy.
     const amountMinor = plan.amountMinor * plan.count;
 
@@ -1783,7 +1791,7 @@ export class FlowStore {
 
     const sharedDocument: ProfileDocument = {
       ...prepared.document,
-      movements: [stamp(sharedExpense), stamp(replenish), ...prepared.document.movements]
+      movements: [stamp(sharedExpense, "gasto"), stamp(replenish, "repone"), ...prepared.document.movements]
     };
     const privateDocument: ProfileDocument = {
       ...privateBase,
@@ -2347,7 +2355,10 @@ export class FlowStore {
         : { kind: "expense", amountMinor: row.amountMinor, date: gap.spendDate, paymentMethod: "credit", cardId: gap.entityId, cardCurrency: gap.currency, categoryId: row.categoryId, behavior: "flexible", note: row.note?.trim() || undefined };
       const check = validateMovement(input, { ...doc, movements }, { enforceCurrentFunds: false });
       if (!check.ok) return this.reject(check.errors[0]);
-      movements = [{ ...input, id: uid("mov"), reviewedAt: t, createdAt: t, updatedAt: t } as Movement, ...movements];
+      /* Repartirlo igual en dos aparatos sin conexión es un solo gasto. */
+      const usados = new Set(movements.map((m) => m.id));
+      const id = idDerivado("reparto", [gap.id, row.categoryId, String(row.amountMinor), row.note?.trim() ?? ""], (candidato) => usados.has(candidato));
+      movements = [{ ...input, id, reviewedAt: t, createdAt: t, updatedAt: t } as Movement, ...movements];
     }
     return this.commit({ ...doc, movements });
   }
