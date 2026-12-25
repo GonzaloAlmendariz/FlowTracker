@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { demoDocument } from "../../data/model";
-import { T0, account, emptyDoc, income } from "../../data/__tests__/helpers";
+import { accountBalance } from "../../data/selectors";
+import { T0, account, emptyDoc, expense, income } from "../../data/__tests__/helpers";
 import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, creditCostViews, goalCurrencySummaries, goalViews, netWorthView, payoffDurationLabel } from "../views";
 
 describe("carousel color metadata", () => {
@@ -74,6 +75,17 @@ describe("account activity views", () => {
     expect(activity.some((item) => item.id === "mov-salary-current" && item.legs[0]?.direction === "in")).toBe(true);
     expect(activity.some((item) => item.kind === "expense" && item.legs[0]?.direction === "out")).toBe(true);
     expect(activity.some((item) => item.id === "mov-groceries-card")).toBe(false);
+  });
+
+  it("un reembolso entra a la cuenta: suma, como en su saldo", () => {
+    const gasto = expense({ id: "gasto", accountId: "acc", amountMinor: 20_000 });
+    const antes = emptyDoc({ accounts: [account("acc")], movements: [gasto] });
+    const doc = { ...antes, movements: [gasto, expense({ id: "reembolso", accountId: "acc", amountMinor: 9_600, refundOf: "gasto" })] };
+
+    const activity = accountActivityViews(doc);
+    expect(activity.find((item) => item.id === "reembolso")).toMatchObject({ refund: true, legs: [{ accountId: "acc", direction: "in", amountMinor: 9_600 }] });
+    expect(activity.find((item) => item.id === "gasto")).toMatchObject({ refund: false, legs: [{ direction: "out" }] });
+    expect(accountBalance(doc, "acc") - accountBalance(antes, "acc")).toBe(9_600);
   });
 });
 

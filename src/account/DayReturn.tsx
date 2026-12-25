@@ -8,6 +8,7 @@ import type { Movement, ProfileDocument } from "../data/model";
 import { formatMoney } from "../data/money";
 import { ledgerCurrency } from "../data/selectors";
 import { dayChanges, sinCambios } from "../state/dayChanges";
+import { store, useStore } from "../state/useStore";
 import { displayCategoriesForReading, displayTransactions } from "../state/display";
 import { IconTransfer } from "../visual-kit/icons";
 import { HojaPie } from "../components/HojaPie";
@@ -59,9 +60,20 @@ function Grupo({ titulo, filas }: { titulo: string; filas: Fila[] }) {
 
 const enLista = (partes: string[]) => partes.length < 2 ? partes.join("") : `${partes.slice(0, -1).join(", ")} y ${partes[partes.length - 1]}`;
 
-export function DayReturn({ ahora, antes, shared = false, accion, onAccion }: {
+/** La misma lectura contra el libro abierto, con lo de la casa como está hoy. */
+export function DayReturnToday({ antes, ...resto }: { antes: ProfileDocument; shared?: boolean; accion?: string; onAccion?: () => void }) {
+  const { document: ahora } = useStore();
+  const vuelta = useMemo(() => ({ ahora, ...store.afterRestoring(antes) }), [ahora, antes]);
+  return <DayReturn {...resto} ahora={vuelta.ahora} antes={vuelta.document} deLaCasa={vuelta.conservados} />;
+}
+
+const NADA: Movement[] = [];
+
+export function DayReturn({ ahora, antes, deLaCasa = NADA, shared = false, accion, onAccion }: {
   ahora: ProfileDocument;
   antes: ProfileDocument;
+  /** Lo que ese día era distinto y no cambia, porque también está en la casa. */
+  deLaCasa?: Movement[];
   shared?: boolean;
   /** El botón que lo hace. Sin él, sólo se lee (el respaldo trae los suyos). */
   accion?: string;
@@ -73,6 +85,7 @@ export function DayReturn({ ahora, antes, shared = false, accion, onAccion }: {
     const deAhora = lector(ahora);
     const fila = (leer: ReturnType<typeof lector>, m: Movement): Fila => ({ id: m.id, detalle: dayMonthMaybeYear(m.date), ...leer(m) });
     return {
+      deLaCasa: deLaCasa.map((m) => fila(m.deletedAt == null ? deAhora : deAntes, m)),
       vuelven: cambios.vuelven.map((m) => fila(deAntes, m)),
       seQuitan: cambios.seQuitan.map((m) => ({ ...fila(deAhora, m), quitada: true })),
       cambian: cambios.cambian.map(({ antes: previo, ahora: actual }) => {
@@ -85,11 +98,17 @@ export function DayReturn({ ahora, antes, shared = false, accion, onAccion }: {
         return { ...f, detalle };
       })
     };
-  }, [cambios, ahora, antes]);
+  }, [cambios, ahora, antes, deLaCasa]);
 
+  const n = deLaCasa.length;
+  const notaDeLaCasa = n > 0 && (
+    <p className="day-return-note">{n === 1 ? "1 registro de la casa sigue como está. Para incluirlo" : `${n.toLocaleString("es-PE")} registros de la casa siguen como están. Para incluirlos`}, haz lo mismo desde la casa.</p>
+  );
   if (sinCambios(cambios)) return (
     <div className="day-return">
       <p className="day-return-same"><strong>Está igual que ahora</strong><span>Sin cambios que recuperar.</span></p>
+      {notaDeLaCasa}
+      <Grupo titulo="De la casa, sin cambios" filas={grupos.deLaCasa} />
     </div>
   );
   /* Tres ceros no dicen nada: si sólo cambia lo demás, se dice con palabras. */
@@ -108,10 +127,12 @@ export function DayReturn({ ahora, antes, shared = false, accion, onAccion }: {
           {shared && "El cambio llega a quienes comparten la casa."}
         </p>
       )}
+      {notaDeLaCasa}
       {accion && <HojaPie><button className="button-primary day-return-action" type="button" onClick={onAccion}>{accion}</button></HojaPie>}
       <Grupo titulo="Vuelven" filas={grupos.vuelven} />
       <Grupo titulo="Se quitan" filas={grupos.seQuitan} />
       <Grupo titulo="Cambian" filas={grupos.cambian} />
+      <Grupo titulo="De la casa, sin cambios" filas={grupos.deLaCasa} />
     </div>
   );
 }

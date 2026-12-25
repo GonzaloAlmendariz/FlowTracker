@@ -9,7 +9,8 @@ import { DetailSheet } from "./TaskPrimitives";
 
 export const GO_KEYS: Record<string, RouteId> = { i: "overview", m: "movimientos", p: "plan", t: "tarjetas", c: "cuentas", a: "settings", k: "categorias" };
 
-const busy = (target: EventTarget | null) => {
+/** Se escribe en un campo o hay una hoja, un diálogo o el buscador encima. */
+export const tecladoOcupado = (target: EventTarget | null) => {
   const el = target as HTMLElement | null;
   if (el?.closest("input, textarea, select, [contenteditable='true']")) return true;
   return Boolean(document.querySelector(".dialog-backdrop:not(.is-leaving), .detail-sheet, .cmdk-overlay:not([data-state='closed']), [role='alertdialog']:not([aria-hidden='true'])"));
@@ -29,7 +30,7 @@ export function useGlobalShortcuts({ onExpense, onIncome, onSearch, onHelp, onGo
     let pendingG = 0;
     const onKey = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
-      if (busy(event.target)) return;
+      if (tecladoOcupado(event.target)) return;
       const h = handlers.current;
       const key = event.key;
       if (pendingG && Date.now() - pendingG < 1200) {
