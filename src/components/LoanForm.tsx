@@ -340,6 +340,7 @@ export function LoanForm({ doc, loan, onDone }: { doc: ProfileDocument; loan?: L
     }, intoAccount ? { accountId: receivedIn, amountMinor: typedReceived ?? 0, date: receivedOn } : null);
     if (!saved) {
       const message = store.getSnapshot().notice?.message ?? "No se pudo guardar el préstamo.";
+      store.clearNotice();
       setErrors(loan && (balanceMinor ?? 0) < loan.openingBalanceMinor && /^El saldo inicial es menor/.test(message) ? { balance: message } : intoAccount ? { receivedIn: message } : byPerson ? { person: message } : { name: message });
       return;
     }
