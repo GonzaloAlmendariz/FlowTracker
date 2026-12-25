@@ -57,7 +57,7 @@ import { retakenDocument, type RetakeInput } from "./retake";
 import { planWithLine, withShareHistory } from "./houseVigencia";
 import { validateAccountHolders, validateDocumentIntegrity, validateMovement, type MovementInput } from "../data/validate";
 import { openingAlreadyHas } from "./savedBalance";
-import { absorbedBy, accountBalance, definedPayment, withPaymentsDefined, nextLoanDueDate, suggestedPaymentAccount, availableReal, cardCloseOf, cardCurrencies, cardDaysIn, cardDebt, cardStatementOf, dueDateForClose, statementGap, statementTotalAt, goalReserved, unrecordedGaps, householdAgreementsOf, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, loanHasPayments, agreementReading, agreementSources, isDebtMove, cardOpeningDebtForCurrency, checkpointAt, movementCurrency, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
+import { absorbedBy, accountBalance, overdueStatement, definedPayment, withPaymentsDefined, nextLoanDueDate, suggestedPaymentAccount, availableReal, cardCloseOf, cardCurrencies, cardDaysIn, cardDebt, cardStatementOf, dueDateForClose, statementGap, statementTotalAt, goalReserved, unrecordedGaps, householdAgreementsOf, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, loanHasPayments, agreementReading, agreementSources, isDebtMove, cardOpeningDebtForCurrency, checkpointAt, movementCurrency, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
 import { addDays, addMonths, compareISO, financialMonthKeyOf, financialMonthRange, isValidISODate, monthKeyOf, peruDateOf, porMomento, todayISO } from "../data/dates";
 import { JUNTA_MAX_CUOTAS, isJuntaLeg, juntaBalance, juntaById, juntaCloseId, juntaCuotaLabel, juntaHasMovements, juntaReading, juntaReceipts } from "../data/juntas";
 import { HOUSE_GROUP_ID } from "../data/groupPlan";
@@ -2916,6 +2916,7 @@ export class FlowStore {
       openingDebtMinorByCurrency: card.openingDebtMinorByCurrency,
       openingAsOf: card.openingAsOf ?? todayISO(),
       openingOverdue: card.openingOverdue,
+      negotiatingSince: card.negotiatingSince,
       /* Se perdían al CREAR. El objeto enumera campo por campo —a propósito,
          para no dejar entrar basura— y éste se quedó fuera, así que una
          tarjeta creada con su plan de cuotas nacía sin él y sólo sobrevivía
@@ -2962,6 +2963,17 @@ export class FlowStore {
       next = { ...card, openingOverdue: overdue, openingDebtMinor: debts[card.currency] ?? 0, openingDebtMinorByCurrency: debts };
     }
     return this.commit({ ...doc, creditCards: doc.creditCards.map((item) => item.id === cardId ? { ...next, updatedAt: now() } : item) });
+  }
+
+  /** «En negociación»: lo vencido de la tarjeta va aparte y no se resta de lo
+   *  disponible. La fecha dice qué atraso se negocia; uno posterior no hereda la marca. */
+  setCardNegotiating(cardId: string, on: boolean): boolean {
+    const doc = this.snapshot.document;
+    const card = doc.creditCards.find((candidate) => candidate.id === cardId && candidate.deletedAt == null);
+    if (!card) return this.reject("Esa tarjeta ya no existe.");
+    const today = todayISO();
+    if (on && !cardCurrencies(card).some((currency) => overdueStatement(doc, cardId, today, currency))) return this.reject("Esta tarjeta no tiene deuda vencida.");
+    return this.commit({ ...doc, creditCards: doc.creditCards.map((item) => item.id === cardId ? { ...item, negotiatingSince: on ? today : undefined, updatedAt: now() } : item) });
   }
 
   /** Corrige los días de cierre y de pago (dic. 2026).
@@ -3302,6 +3314,11 @@ export class FlowStore {
       const createdAt = adjusted?.date === stage.on ? Math.max(t, adjusted.at + 1) : t;
       next = { ...next, movements: [{ ...move, id: `mov-acuerdo-${loan.id}-${cardId}`, createdAt, updatedAt: t } as Movement, ...next.movements] };
     }
+    // Con el acuerdo termina la negociación, salvo en la otra moneda que siga vencida: lo que
+    // vuelva a deberse en la tarjeta se resta como cualquier atraso.
+    const agreed = next;
+    next = { ...next, creditCards: next.creditCards.map((card) => card.negotiatingSince && input.cardIds!.includes(card.id)
+      && !cardCurrencies(card).some((currency) => overdueStatement(agreed, card.id, todayISO(), currency)?.aside) ? { ...card, negotiatingSince: undefined, updatedAt: t } : card) };
     return this.commit(next);
   }
 

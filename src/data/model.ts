@@ -366,6 +366,10 @@ export interface AccountCheckpoint {
    *  partida («dejarlo así»): Por revisar deja de pedirle que lo reparta. No
    *  cambia la diferencia, que sigue derivándose. */
   gapSettledAt?: number;
+  /** Corrige el saldo al del banco y nada más: en la casa no es «empezar de
+   *  cero», así que lo pendiente entre sus personas sigue igual. Los guardados
+   *  antes de este campo no lo llevan y conservan su efecto. */
+  adjust?: true;
 }
 
 /** Deuda que ya estaba vencida al registrarla: desde qué fecha de pago y cuánto.
@@ -471,6 +475,9 @@ export interface CreditCard extends Versioned {
    *  la tarjeta. Opcional y sin migración; sin él, vale `openingAsOf`. */
   openingDebtSince?: Record<string, string>;
   openingOverdue?: OpeningOverdue;
+  /** Desde cuándo se negocia con el banco la deuda vencida (ADR-0016). Lo vencido va aparte y no
+   *  se resta de lo disponible. Opcional y sin migración; ver `OverdueStatement.aside`. */
+  negotiatingSince?: string;
   /** Compras en cuotas que YA venían con la tarjeta cuando se empezó a
    *  registrarla. Son parte de la deuda de apertura, pero no vencen de golpe:
    *  sin declararlas, una lavadora en 3×612.35 se leía como 1 837.05 a pagar

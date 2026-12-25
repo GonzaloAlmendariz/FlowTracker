@@ -62,10 +62,11 @@ export function DebtCalendar({ doc, cards, today = todayISO() }: { doc: ProfileD
         reading: month.totalMinor > 0 ? month.parts.map((part) => `${cardOf.get(part.cardId)?.name ?? "Tarjeta"} ${money(part.amountMinor)}`).join(", ") : "nada",
         parts: month.parts.map((part) => ({ key: part.cardId, minor: part.amountMinor, color: cardOf.get(part.cardId)?.color ?? "var(--deuda-ahora)" }))
       }))} />
-      {(used.length > 1 || calendar.laterMinor > 0 || estimate) && (
+      {(used.length > 1 || calendar.laterMinor > 0 || calendar.asideMinor > 0 || estimate) && (
         <footer>
           {used.length > 1 && used.map((card) => <span key={card.id} className="deuda-llave"><i style={{ background: card.color }} aria-hidden="true" />{card.name}</span>)}
           {calendar.laterMinor > 0 && <span>Después: {money(calendar.laterMinor)}</span>}
+          {calendar.asideMinor > 0 && <span>En negociación: {money(calendar.asideMinor)}</span>}
           {estimate && <span>{estimate}</span>}
         </footer>
       )}

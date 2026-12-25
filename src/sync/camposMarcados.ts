@@ -50,10 +50,15 @@ const gruposDePrestamo = new Map<string, string>([["openingOverdue", "openingBal
   ["dueDay", "installmentMinor"], ["firstDueOn", "installmentMinor"], ["variable", "installmentMinor"], ["installmentsOn", "installmentMinor"], ["schedule", "installmentMinor"], ["scheduleBaseMinor", "installmentMinor"]]);
 /* De una junta, la cuota con sus fechas y lo que ya había pasado describen lo mismo. */
 const gruposDeJunta = new Map<string, string>(["quotaMinor", "dates", "currency", "openingAsOf", "openingPaid", "openingPot"].map((campo) => [campo, "quotaMinor"] as const));
+const FORMA_DE_PAGO = [...gruposDePrestamo].filter(([, grupo]) => grupo === "installmentMinor").map(([campo]) => campo);
 /** Los puntos de partida de una cuenta, y también los estados de una tarjeta o un
  *  préstamo, son hechos con id propio: cada uno lleva su marca (`checkpoints/<id>`). Así se conservan los
  *  dos si cada aparato agregó uno, y quitar uno lo quita en los dos. */
 const HECHOS: ReadonlySet<string> = new Set(["checkpoints", "statements"]);
+/** Los días de pago de un préstamo y las cuotas ya conocidas también son varios: agregar
+ *  un día en un aparato y pagar otro en el otro no se pisan. Su clave es la fecha o el
+ *  mes. Que la lista exista o no es la forma de pago, y eso va con su grupo. */
+const PAGOS: ReadonlyMap<string, "date" | "month"> = new Map([["schedule", "date"], ["installmentsOn", "month"]]);
 const esTarjeta = (registro: object) => "closingDay" in registro;
 const esPrestamo = (registro: object) => "installmentMinor" in registro;
 const esJunta = (registro: object) => "quotaMinor" in registro;
@@ -86,10 +91,18 @@ export function marcasDe(registro: Versioned): Record<string, number> | undefine
   return Math.max(...Object.values(marcas)) === registro.updatedAt ? marcas : undefined;
 }
 
+/** La marca de un grupo. Hasta la 3.50.1 cada dato de la forma de pago tenía la suya: un
+ *  cambio del día hecho allá se perdía al juntarlo, porque aquí se lee la del grupo. */
+const marcaDeGrupo = (marcas: Record<string, number>, grupo: string, registro: object): number | undefined => {
+  if (grupo !== "installmentMinor" || !esPrestamo(registro)) return marcas[grupo];
+  const suyas = [grupo, ...FORMA_DE_PAGO].flatMap((campo) => marcas[campo] ?? []);
+  return suyas.length ? Math.max(...suyas) : undefined;
+};
+
 /** Cuándo se escribió por última vez el grupo de `campo`. */
 export function marcaDeCampo(registro: Versioned, campo: string): number {
   const marcas = marcasDe(registro);
-  return marcas ? marcas[grupoDe(campo, registro)] ?? marcas[TODO] : registro.updatedAt;
+  return marcas ? marcaDeGrupo(marcas, grupoDe(campo, registro), registro) ?? marcas[TODO] : registro.updatedAt;
 }
 
 /** `siguiente` con la marca de lo que cambió respecto de `previo`. */
@@ -107,6 +120,11 @@ export function marcarRegistro<T extends Versioned>(previo: T, siguiente: T): T 
     marcas[grupoDe(campo, siguiente)] = siguiente.updatedAt;
     if (tieneHechos(siguiente) && HECHOS.has(campo)) {
       const [antes, ahora] = [hechosDe(a[campo]), hechosDe(b[campo])];
+      for (const id of new Set([...antes.keys(), ...ahora.keys()])) if (!igual(antes.get(id), ahora.get(id))) marcas[`${campo}/${id}`] = siguiente.updatedAt;
+    }
+    const clave = esPrestamo(siguiente) ? PAGOS.get(campo) : undefined;
+    if (clave) {
+      const [antes, ahora] = [pagosDe(a[campo], clave), pagosDe(b[campo], clave)];
       for (const id of new Set([...antes.keys(), ...ahora.keys()])) if (!igual(antes.get(id), ahora.get(id))) marcas[`${campo}/${id}`] = siguiente.updatedAt;
     }
   }
@@ -241,9 +259,10 @@ function fundirContenido<T extends Versioned>(x: T, y: T, enteros: (x: T, y: T) 
   const salida: Suelto = { ...suelto(base) };
   delete salida.fieldUpdatedAt;
   for (const [grupo, suyos] of porGrupo) {
-    if (mx[grupo] == null && my[grupo] == null) continue; // va con la base
-    const tx = mx[grupo] ?? mx[TODO];
-    const ty = my[grupo] ?? my[TODO];
+    const [gx, gy] = [marcaDeGrupo(mx, grupo, x), marcaDeGrupo(my, grupo, y)];
+    if (gx == null && gy == null) continue; // va con la base
+    const tx = gx ?? mx[TODO];
+    const ty = gy ?? my[TODO];
     const elegido = tx !== ty ? (tx > ty ? a : b) : desempate(grupo, suyos, a, b);
     marcas[grupo] = Math.max(tx, ty);
     for (const campo of suyos) {
@@ -263,6 +282,34 @@ function fundirContenido<T extends Versioned>(x: T, y: T, enteros: (x: T, y: T) 
     const [tx, ty] = [mx[grupo] ?? mx[TODO], my[grupo] ?? my[TODO]];
     const ultima = Math.max(tx, ty);
     if ((tx === ultima && !igual(a[campo], hechos)) || (ty === ultima && !igual(b[campo], hechos))) marcas[grupo] = ultima + 1;
+  }
+  if (esPrestamo(x)) for (const [campo, clave] of PAGOS) {
+    /* Si uno de los dos ya no paga así, vale la forma de pago que ganó. Una cuota variable
+       sin montos conocidos todavía no tiene lista, y sigue siendo la misma forma. */
+    if (campo === "schedule" ? !a[campo] || !b[campo] : !a.variable || !b.variable) continue;
+    const juntos: Suelto = {};
+    if (igual(a[campo], b[campo])) juntos[campo] = a[campo];
+    else {
+      const lista = juntarPagos(campo, clave, a, b, mx, my);
+      juntos[campo] = campo === "installmentsOn" && !lista.length ? undefined : lista;
+    }
+    /* El saldo sobre el que se programaron los días va con quien los programó, no con
+       quien pagó después: con el otro, lo pagado antes cubría los días nuevos. */
+    if (campo === "schedule") {
+      const base = "scheduleBaseMinor";
+      const [tx, ty] = [mx[base] ?? mx[TODO], my[base] ?? my[TODO]];
+      juntos[base] = (tx !== ty ? (tx > ty ? a : b) : salida)[base];
+    }
+    for (const [suyo, valor] of Object.entries(juntos)) {
+      if (valor === undefined) delete salida[suyo];
+      else salida[suyo] = valor;
+    }
+    /* Igual que con los puntos de partida: si la junta no es lo de quien tiene la
+       marca más nueva, la lleva mayor para que un aparato sin actualizar la tome. */
+    const [tx, ty] = [marcaDeGrupo(mx, "installmentMinor", x) ?? mx[TODO], marcaDeGrupo(my, "installmentMinor", y) ?? my[TODO]];
+    const ultima = Math.max(tx, ty);
+    const difiere = (r: Suelto) => Object.keys(juntos).some((suyo) => !igual(r[suyo], juntos[suyo]));
+    if ((tx === ultima && difiere(a)) || (ty === ultima && difiere(b))) marcas.installmentMinor = ultima + 1;
   }
   /* Una marca de un grupo que en ninguno de los dos existe ya (se borró el
      campo) sigue contando: si no, volvería de un aparato que no se enteró. */
@@ -289,6 +336,25 @@ function juntarHechos(campo: string, a: Suelto, b: Suelto, mx: Record<string, nu
     if (elegido) juntos.push(elegido);
   }
   return juntos.length ? juntos.sort((p, q) => p.at - q.at || (p.id < q.id ? -1 : 1)) : undefined;
+}
+
+type Pago = Record<string, unknown>;
+const pagosDe = (lista: unknown, clave: string): Map<string, Pago> => new Map(((lista ?? []) as Pago[]).map((pago) => [String(pago[clave]), pago]));
+
+/** Cada día por su marca. Uno que solo cambió con la lista entera (un aparato sin
+ *  actualizar, que no marca los días) vale con la marca de la forma de pago. */
+function juntarPagos(campo: string, clave: string, a: Suelto, b: Suelto, mx: Record<string, number>, my: Record<string, number>): Pago[] {
+  const [deA, deB] = [pagosDe(a[campo], clave), pagosDe(b[campo], clave)];
+  const porDia = (marcas: Record<string, number>) => Object.keys(marcas).some((marca) => marca.startsWith(`${campo}/`));
+  const marca = (marcas: Record<string, number>, id: string) => marcas[`${campo}/${id}`] ?? (porDia(marcas) ? marcas[TODO] : marcaDeGrupo(marcas, "installmentMinor", a) ?? marcas[TODO]);
+  const juntos: Pago[] = [];
+  for (const id of [...new Set([...deA.keys(), ...deB.keys()])].sort()) {
+    const [uno, otro] = [deA.get(id), deB.get(id)];
+    const [tx, ty] = [marca(mx, id), marca(my, id)];
+    const elegido = tx !== ty ? (tx > ty ? uno : otro) : uno && otro ? (JSON.stringify(uno) >= JSON.stringify(otro) ? uno : otro) : uno ?? otro;
+    if (elegido) juntos.push(elegido);
+  }
+  return juntos;
 }
 
 const textoDe = (registro: Suelto): string => {

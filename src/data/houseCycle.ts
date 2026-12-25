@@ -21,7 +21,7 @@ import { memoByDoc } from "./memo";
 import { addDays, addMonths, compareISO, daysBetween, financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO, type FinancialMonthRange } from "./dates";
 import type { Minor } from "./money";
 import { splitMinor } from "./money";
-import type { ExpenseMovement, Movement, ProfileDocument, Split, TransferMovement } from "./model";
+import type { Account, ExpenseMovement, Movement, ProfileDocument, Split, TransferMovement } from "./model";
 import {
   householdAgreementsOf,
   householdCashBoxId,
@@ -179,6 +179,9 @@ export interface HouseCycle {
   currency: string;
 }
 
+/** Desde cuándo la cuenta común empezó otra vez. Un ajuste de saldo no cuenta. */
+const restartPoint = (account: Account | undefined, asOf: string) => checkpointAt(account?.checkpoints?.filter((cp) => !cp.adjust), asOf);
+
 const signed = (m: ExpenseMovement) => (m.refundOf ? -m.amountMinor : m.amountMinor);
 
 /** Un gasto que alguien pagó de su bolsillo de una vez, sin cuotas repartidas por ciclo. */
@@ -273,9 +276,10 @@ const readHouseCycle = (
   /* Retomar la cuenta común desde el saldo del banco es empezar de cero
      (Gonzalo, 2026-12-12: «la casa también está empezando de 0»): las cuotas de
      ciclos que terminaron antes de ese día se dan por saldadas, y las
-     devoluciones de antes no se cruzan con las de ahora. */
+     devoluciones de antes no se cruzan con las de ahora. Un ajuste de saldo no:
+     corregir S/ 3.00 borraba lo que la casa debía devolver (2026-12-25). */
   const commonId = householdCommonAccountId(doc, members);
-  const restart = checkpointAt(doc.accounts.find((account) => account.id === commonId)?.checkpoints, asOf);
+  const restart = restartPoint(doc.accounts.find((account) => account.id === commonId), asOf);
   const restartCycle = restart ? financialMonthKeyOf(restart.date, startDay) : undefined;
   const restartFrom = restartCycle ? financialMonthRange(restartCycle, startDay).startDate : undefined;
 
@@ -520,7 +524,7 @@ export const unrecordedDeposit = (doc: ProfileDocument, profileId: string, membe
   const mine = houseCycle(doc, cycle, members, asOf, currency).members.find((row) => row.profileId === profileId);
   const common = doc.accounts.find((account) => account.id === householdCommonAccountId(doc, members));
   if (!mine?.dueOn || !common || mine.depositedMinor > 0 || mine.toDepositMinor <= 0) return undefined;
-  const since = [common.openingAsOf, checkpointAt(common.checkpoints, asOf)?.date, doc.preferences.householdFreshStartOn].filter((date): date is string => Boolean(date));
+  const since = [common.openingAsOf, restartPoint(common, asOf)?.date, doc.preferences.householdFreshStartOn].filter((date): date is string => Boolean(date));
   if (since.some((date) => compareISO(date, mine.dueOn!) > 0)) return undefined;
   return { cycle, dueOn: mine.dueOn, amountMinor: mine.toDepositMinor };
 };

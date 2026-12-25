@@ -79,6 +79,7 @@ export function NuevaTarjetaForm({ onDone }: { onDone: () => void }) {
     if (short) { setErrors({ [`mes${short}`]: "Incluye también la deuda vencida." }); return; }
     const saved = store.upsertCard({
       openingOverdue: late.value,
+      negotiatingSince: late.value && overdue.negotiating ? today : undefined,
       name: name.trim(),
       issuerName: issuer.trim() || undefined,
       shortLabel,
@@ -141,7 +142,7 @@ export function NuevaTarjetaForm({ onDone }: { onDone: () => void }) {
           <small className="field-hint">Sin monto se usa toda la deuda, con pago el {withDate(dateLabel, payableOn)}</small>
         </div>
       )}
-      <OverdueFields label="Deuda vencida" debts={debts} draft={overdue} onChange={(draft) => { setOverdue(draft); setOverdueError(undefined); }} error={overdueError} />
+      <OverdueFields card label="Deuda vencida" debts={debts} draft={overdue} onChange={(draft) => { setOverdue(draft); setOverdueError(undefined); }} error={overdueError} />
       <details className="tarjeta-mas">
         <summary>Más opciones <IconDisclosure size={16} aria-hidden="true" /></summary>
         <div className="cuenta-par">

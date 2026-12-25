@@ -63,12 +63,15 @@ export function retakenDocument(doc: ProfileDocument, input: RetakeInput, date: 
     ...doc,
     accounts: doc.accounts.map((account) => {
       const entry = byAccount.get(account.id);
-      return entry ? { ...account, checkpoints: [...(account.checkpoints ?? []), { id: uid("cp"), date, at: t, balanceMinor: entry.balanceMinor }], updatedAt: t } : account;
+      return entry ? { ...account, checkpoints: [...(account.checkpoints ?? []), { id: uid("cp"), date, at: t, balanceMinor: entry.balanceMinor, adjust: true as const }], updatedAt: t } : account;
     }),
     creditCards: doc.creditCards.map((card) => {
       const entry = byCard.get(card.id);
       if (!entry) return card;
       const checkpointId = uid("cp");
+      const overdue = cardOverdueKept(doc, card, date, entry);
+      // La negociación sigue si lo vencido sigue: el atraso puede quedar con otra fecha.
+      const negotiating = overdue && Object.keys(overdue.minorByCurrency).some((currency) => overdueStatement(doc, card.id, date, currency)?.aside);
       const plans: OpeningInstallmentPlan[] = (entry.plans ?? []).map((plan) => ({ id: uid("oi"), label: "Compra en cuotas", ...plan, startMonth: openStatementMonth(card, date), checkpointId }));
       return {
         ...card,
@@ -76,8 +79,9 @@ export function retakenDocument(doc: ProfileDocument, input: RetakeInput, date: 
           id: checkpointId, date, at: t,
           debtMinorByCurrency: { ...entry.debtMinorByCurrency },
           statementMinorByCurrency: entry.statementMinorByCurrency ? { ...entry.statementMinorByCurrency } : undefined,
-          overdue: cardOverdueKept(doc, card, date, entry)
+          overdue
         }],
+        ...(card.negotiatingSince ? { negotiatingSince: negotiating ? date : undefined } : {}),
         ...(plans.length ? { openingInstallments: [...(card.openingInstallments ?? []), ...plans] } : {}),
         updatedAt: t
       };

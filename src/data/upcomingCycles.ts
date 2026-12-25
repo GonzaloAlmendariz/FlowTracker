@@ -141,8 +141,9 @@ const cardLinesInCycle = (doc: ProfileDocument, range: CycleRange, today: string
       const lines: CardLine[] = [];
       const late = overdueStatement(doc, card.id, today, lane);
       // Lo que venció antes de este ciclo se paga en él, como la cuota atrasada de un préstamo.
-      if (late && compareISO(late.lastDueOn ?? late.dueOn, range.startDate) < 0) lines.push({ id: `${card.id}:${lane}:vencido`, label: `${card.name}, pago vencido`, amountMinor: late.amountMinor, currency: lane });
-      const inCycle = (billedOn: string) => isWithinRange(cardDueForClose(card, billedOn), range);
+      if (late && !late.aside && compareISO(late.lastDueOn ?? late.dueOn, range.startDate) < 0) lines.push({ id: `${card.id}:${lane}:vencido`, label: `${card.name}, pago vencido`, amountMinor: late.amountMinor, currency: lane });
+      // Lo vencido en negociación va aparte, también si venció dentro de este ciclo.
+      const inCycle = (billedOn: string) => { const due = cardDueForClose(card, billedOn); return isWithinRange(due, range) && !(late?.aside && compareISO(due, today) < 0); };
       const charges = [...cardAllocation(doc, card.id, lane, today).charges, ...cardCharges(doc, card.id, lane).filter((charge) => charge.absorbed && !charge.carried)].filter((charge) => inCycle(charge.billedOn));
       let purchasesMinor = 0;
       /* La deuda indicada al retomar trae adentro los consumos de antes: de ella

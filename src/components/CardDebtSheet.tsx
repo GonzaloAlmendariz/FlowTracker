@@ -143,8 +143,8 @@ export function CardDebtSheet({ doc, card, open, onClose, onOpenDebts, onNoteSta
         <BankStatementSection doc={doc} card={card} today={today} onNote={onNoteStatement && (() => { onClose(); onNoteStatement(); })} />
 
         <section className="statement-section" aria-label="Línea de crédito">
-          <header className="statement-section-head"><h3>Línea de crédito</h3><span>{formatMoney(card.limitMinor, card.lineCurrency)}</span></header>
-          {usedPercent == null
+          <header className="statement-section-head"><h3>Línea de crédito</h3><span>{card.limitMinor > 0 ? formatMoney(card.limitMinor, card.lineCurrency) : "Sin registrar"}</span></header>
+          {card.limitMinor <= 0 ? null : usedPercent == null
             ? <p className="card-ledger-empty">Línea en otra moneda. Registra el tipo de cambio para sumar tus deudas.</p>
             : <>
                 <div className="statement-line-track" role="img" aria-label={`${usedPercent}% de la línea usada`}>

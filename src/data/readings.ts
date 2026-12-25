@@ -323,6 +323,8 @@ export interface UpcomingPayment {
   /** Negativo cuando la fecha ya pasó y no se registró nada. */
   daysAway: number;
   overdue: boolean;
+  /** Vencido en negociación con el banco: no espera un pago hoy. */
+  aside?: boolean;
   /** Tiene día, pero el monto está por definir: `amountMinor` va en cero. */
   open?: true;
   /** La cuota cambia cada mes y esta todavía es una estimación. */
@@ -391,7 +393,7 @@ const computeUpcomingPayments = (doc: ProfileDocument, today = todayISO(), days 
       if (vencido) {
         out.push({
           id: `tarjeta:${card.id}:${currency}:${vencido.dueOn}`, kind: "tarjeta", sourceId: card.id,
-          label: card.name, date: vencido.dueOn, amountMinor: vencido.amountMinor, count: vencido.statements, currency, daysAway: daysBetween(today, vencido.dueOn), overdue: true
+          label: card.name, date: vencido.dueOn, amountMinor: vencido.amountMinor, count: vencido.statements, currency, daysAway: daysBetween(today, vencido.dueOn), overdue: true, ...(vencido.aside ? { aside: true } : {})
         });
       }
       // Lo cerrado que todavía no vence; lo vencido ya va en su fila.

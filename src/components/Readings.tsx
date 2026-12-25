@@ -9,6 +9,7 @@
  * uno calcula sólo lo suyo, así que una pantalla no paga los treinta
  * selectores de la vieja Análisis. */
 import { juntaReading, juntasOf } from "../data/juntas";
+import { DebtsAside } from "./DebtsAside";
 import { tickLabel } from "./chartTicks";
 import { Cifra } from "./Cifra";
 import { BalanceRangeChart } from "./BalanceRange";
@@ -928,9 +929,9 @@ export function DebtReadings({ ctx }: { ctx: ReadingContext }) {
             aLabel="Consumos" bLabel="Pagos" aColor="var(--color-data-outflow)" bColor="var(--color-data-income)" aClass="lg-weekly-expense" bClass="lg-weekly-income" />
         </ChartPanel>
         {cards.length > 0 && (
-          <ChartPanel title="Uso de la línea de crédito" conclusion={busiest ? `${busiest.name} usa el ${busiest.utilizationPercent}% de su línea.` : "Sin tipo de cambio para comparar las líneas."}>
+          <ChartPanel title="Uso de la línea de crédito" conclusion={busiest ? `${busiest.name} usa el ${busiest.utilizationPercent}% de su línea.` : cards.every((c) => c.limitMinor <= 0) ? "Sin línea de crédito registrada." : "Sin tipo de cambio para comparar las líneas."}>
             <DebtUtilizationChart values={cards.map((c) => c.utilizationPercent)} labels={cards.map((c) => c.name)}
-              debtLabels={cards.map((c) => c.lineDebtMinor == null ? "Sin tipo de cambio" : formatMoney(c.lineDebtMinor, c.lineCurrency))} limitLabels={cards.map((c) => c.limitLabel)} />
+              debtLabels={cards.map((c) => c.lineDebtMinor == null ? "Sin tipo de cambio" : formatMoney(c.lineDebtMinor, c.lineCurrency))} limitLabels={cards.map((c) => c.limitMinor > 0 ? c.limitLabel : "Sin registrar")} />
           </ChartPanel>
         )}
       </Group>
@@ -1033,6 +1034,7 @@ export function CalendarReadings({ ctx, extraEvents = [] }: { ctx: ReadingContex
         <ChartPanel title={upcoming ? `Saldo proyectado a ${UPCOMING_DAYS} días` : "Saldo proyectado al fin del ciclo"} conclusion={`${FIGURES.enCuentas.label} hoy: ${m(forecast.openingBalanceMinor)}. Con los pagos y cobros programados, el saldo al ${until} es ${m(closing)}.`}
           note="Incluye gastos e ingresos fijos, tarjetas, cuotas de préstamo y el aporte a la casa. Los pagos atrasados se cuentan hoy.">
           <KnownCashForecastChart unit={ctx.unit} values={forecast.points.map((p) => p.balanceMinor / 100)} labels={labels} />
+          <DebtsAside doc={ctx.doc} today={ctx.today} from="esta proyección" />
           {forecast.events.length > 0 && (
             <ul className="task-row-list reading-events">
               {forecast.events.map((e) => (
