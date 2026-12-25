@@ -23,7 +23,7 @@ import type { afterExpense, PlannedExpense } from "../data/afterExpense";
 import type { EfectoEnCasa, Franja, GastoEnCurso } from "../data/franja";
 import { FIGURES } from "../data/figures";
 import type { HouseTransfer } from "../state/store";
-import { errorDeMonto, formatMoney, montoEditable, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
+import { errorDeMonto, formatMoney, montoEditable, parseMoneyToMinor, simboloDeMoneda, tipoDeCambioResultante } from "../data/money";
 import { categoriasALaVista, conMoneda, medioAlGuardar, opcionesDeCuotas, paymentChoices, sugerirNombres, type GastoRepetido, type NombreUsado, type PaymentChoice } from "../state/paymentChoices";
 import { Glifo } from "./Glifo";
 import { MarcaCategoria } from "./MarcaCategoria";
@@ -1023,6 +1023,12 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
   /* La devolución: la casa repone lo que pagaste, o la otra persona su mitad.
      En cuotas la casa la repone cuota por cuota, así que ahí no se pregunta. */
   const typedMinor = parseMoneyToMinor(amount, selectedCurrency);
+  /* Entre soles y dólares, el cambio que resulta de los dos montos: se compara
+     con el del banco antes de guardar. */
+  const cambio = crossCurrency ? tipoDeCambioResultante(
+    { minor: typedMinor, currency: fromAccount!.currency },
+    { minor: parseMoneyToMinor(amountTo, toAccount!.currency), currency: toAccount!.currency }
+  ) : undefined;
   const parteDelOtro = Math.floor((typedMinor ?? 0) / 2) || undefined;
   const cuentasDeDevolucion = accounts.filter((account) => !account.archived && account.currency === selectedCurrency);
   const enCuotas = paymentMethod === "credit" && installmentCount >= 2;
@@ -1324,6 +1330,7 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
         <label className={`field ${errors.amountTo ? "is-error" : ""}`.trim()}>
           <span>Monto recibido</span>
           <span className="input-affix"><b>{simboloDeMoneda(toAccount!.currency)}</b><input inputMode="decimal" value={amountTo} onChange={(event) => { setAmountTo(event.target.value); clearError("amountTo"); }} placeholder="0.00" aria-invalid={Boolean(errors.amountTo)} aria-describedby={errors.amountTo ? `${titleId}-amount-to-error` : undefined} /></span>
+          {cambio && <small className="field-hint">{cambio}</small>}
           <FieldError id={`${titleId}-amount-to-error`}>{errors.amountTo}</FieldError>
         </label>
       )}

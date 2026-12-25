@@ -32,3 +32,10 @@ export function paymentDateFor(doc: ProfileDocument, debt: DebtRef, overdueOn: s
   const cp = debtCheckpoint(doc, debt);
   return cp && overdueOn && compareISO(overdueOn, cp.date) < 0 ? "" : today;
 }
+
+/** El saldo inicial de una cuenta ya trae todo lo anterior a su fecha, pero sin un
+ *  saldo guardado después `accountBalance` lo sumaría otra vez. Devuelve esa cuenta. */
+export function openingAlreadyHas(doc: ProfileDocument, accountId: string, date: string): ProfileDocument["accounts"][number] | undefined {
+  const account = doc.accounts.find((item) => item.id === accountId);
+  return account && !account.checkpoints?.length && account.openingBalanceMinor !== 0 && compareISO(date, account.openingAsOf) < 0 ? account : undefined;
+}

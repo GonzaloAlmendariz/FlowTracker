@@ -125,3 +125,26 @@ everything paid since, applied to the oldest first and never more than the balan
 It feeds the forecast (owed today), Inicio › Por resolver, the reminders and Deudas › Préstamos.
 `loanPaidAhead` follows the same oldest-first rule, so one payment never covers two installments.
 A loan whose past payments were never recorded reads as overdue: record them or move the anchor.
+
+## Amendment (2026-12-25) — one payment, flexible days, and money already received
+
+A review of the loan form found four gaps: a one-off debt had no form of its own,
+the day stopped at 28 for no reason, every loan raised an account even when it was old, and a person
+is repaid when possible, not on a bank's calendar. All new fields are optional; stored loans keep
+their meaning and `SCHEMA_VERSION` stays at 3.
+
+- `lenderKind` (`bank` by default, or `person`). **With a person nothing is ever overdue**: a day that
+  passed unpaid stays pending and the forecast counts it today, so the available money does not jump.
+- `schedule` replaces the monthly installment when present: one entry without amount is a single
+  payment of the whole balance; entries with amounts are the days the person chose; empty means no
+  date yet. `installmentMinor` is then 0. What is already covered is read from the balance
+  (`loanSchedule`), oldest first, so *Ajustar saldo* counts too. It syncs as one group with the
+  installment and its day: two devices never end up with a mix of both forms.
+- `firstDueOn`: no monthly installment is due before it. The day accepts 1 to 31 and falls on the last
+  day of shorter months.
+- The form asks whether the money was just received or received before, with neither preselected.
+  *Before* writes no disbursement; switching an existing loan to it removes the one it had.
+- Money or payments dated before an account's opening balance are refused when that account has no
+  saved balance point, because `accountBalance` would count them twice.
+- A dollar debt is still received and paid in a dollar account. The forms offer to create it, and the
+  soles-to-dollars transfer shows the exchange rate that results from both amounts.

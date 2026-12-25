@@ -41,8 +41,9 @@ export function DebtPlanner({ ctx }: { ctx: ReadingContext }) {
       return [{ id: card.id, name: card.name, kind: "card" as const, balanceMinor: r.revolvingMinor, annualRatePercent: r.annualRatePercent, minimumMinor: r.minimumPaymentMinor ?? 0 }];
     });
     const loans = (ctx.doc.loans ?? []).filter((l) => l.deletedAt == null && !l.archived && l.currency === ctx.cur).flatMap((loan) => {
-      // Un pago único o un acuerdo incumplido no se acelera con abonos: se paga entero.
+      // Un pago único, los días de pago elegidos o un acuerdo incumplido no se acelera con abonos: se paga entero.
       if (loan.agreement && agreementReading(ctx.doc, loan.id, ctx.today)?.stage.form !== "cuotas") return [];
+      if (loan.schedule) return [];
       const r = loanReading(ctx.doc, loan.id, ctx.today);
       if (!r || r.balanceMinor <= 0) return [];
       return [{ id: loan.id, name: loan.name, kind: "loan" as const, balanceMinor: r.balanceMinor, annualRatePercent: loan.annualRatePercent, minimumMinor: loan.installmentMinor, installmentMinor: loan.installmentMinor }];
