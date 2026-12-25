@@ -786,6 +786,20 @@ describe("quien se une participa desde que entra", () => {
     for (const x of [g, a]) expect(lee(x)).toMatchObject({ partes: [30_000, 0], suyas: [{ joinedOn: "2026-12-05" }] });
   });
 
+  it("con los aparatos atrasados, lo anotado antes del ingreso ese mismo día sigue siendo anterior", async () => {
+    const { banco, g, a, casa, lee } = await invitar();
+    let codigo = "";
+    await banco.en(g, async () => {
+      g.local.setItem("flowtracker.device.reloj", "600000");
+      expect(adelanta(g, casa, 10_000, "pan")).toBeTruthy();
+      codigo = (await g.account.invite({ profileId: casa, label: "Casita" })).token;
+    });
+    banco.reloj.avanzar();
+    await banco.en(a, async () => { a.local.setItem("flowtracker.device.reloj", "600000"); await a.account.acceptInvitation(codigo); });
+    await banco.sincronizar(g, a, g);
+    for (const x of [g, a]) expect(lee(x)).toMatchObject({ partes: [40_000, 0], suyas: [{ joinedOn: "2026-12-05" }] });
+  });
+
   it("si la señal se corta al aceptar y mientras tanto le ponen un porcentaje, la fecha se guarda igual", async () => {
     const { banco, g, a, casa, codigo, lee } = await invitar();
     await banco.en(a, async () => {

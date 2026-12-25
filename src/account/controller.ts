@@ -387,7 +387,7 @@ class AccountController {
     await this.syncNow();
     const registro = store.getSnapshot().registry;
     const propio = registro.profiles.find((p) => p.id === deviceOwnerId(registro));
-    const ingreso = { on: todayISO(), at: Date.now() };
+    const ingreso = { on: todayISO(), at: horaComun() };
     const aceptada = await acceptInvitation(sesion.token, codigo, propio?.id, propio?.name);
     /* Participa desde hoy. Quien vuelve, o entra al lugar que la casa ya le daba,
        ya participaba: su reparto no cambia. */
