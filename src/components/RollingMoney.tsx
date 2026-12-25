@@ -26,10 +26,10 @@ export function parseMoneyText(text: string) {
   return { before, value, decimals: decimals.length, after };
 }
 
-export function RollingMoney({ text, className }: { text: string; className?: string }) {
+export function RollingMoney({ text, className, rueda }: { text: string; className?: string; /** Ver `Cifra`. */ rueda?: string }) {
   const material = useMaterial();
   const parts = material === "motor" ? parseMoneyText(text) : null;
-  if (!parts) return <span className={className}><Cifra texto={text} /></span>;
+  if (!parts) return <span className={className}><Cifra texto={text} rueda={rueda} /></span>;
   return (
     <span className={className}>
       {parts.before}

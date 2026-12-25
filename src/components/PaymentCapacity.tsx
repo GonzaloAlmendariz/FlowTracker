@@ -61,7 +61,7 @@ function StagePlate({ stage, tone, doc, currency, onOpen }: { stage: CapacitySta
       </span>
       <span className="capacity-plate-sum">
         <small>{short ? "Faltante" : "Máximo en compras con tarjeta"}</small>
-        <strong className="capacity-plate-figure"><RollingMoney text={m(Math.abs(stage.marginMinor))} /></strong>
+        <strong className="capacity-plate-figure"><RollingMoney rueda={short ? "faltante" : "capacidad"} text={m(Math.abs(stage.marginMinor))} /></strong>
         <span className="capacity-plate-line"><span>{stage.current ? "Saldo en cuentas" : "Saldo anterior"}</span><b>{signed(stage.openingMinor, currency)}</b></span>
         {income.length > 0 && <span className="capacity-plate-line"><span>{!stage.current && income.length === 1 ? "Sueldo previsto" : "Ingresos previstos"}</span><b>+{m(sumOf(income))}</b></span>}
         <span className="capacity-plate-line"><span>Pagos previstos</span><b>{signed(-paidMinor, currency)}</b></span>

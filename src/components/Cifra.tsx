@@ -7,7 +7,10 @@
  * forma de monto («Cuadra»), sale tal cual. */
 const MONTO = /^([−\-+]?\s?)(S\/|US\$|USD|\$|€)?(\s?)([\d,\s ]*\d)(\.\d{1,2})?(\s?(?:PEN|USD|EUR))?$/;
 
-export function Cifra({ texto }: { texto: string }) {
+export function Cifra({ texto, rueda }: { texto: string;
+  /** Qué mide la cifra, si al registrar pasa del valor anterior al nuevo
+   *  (lib/movimiento.ts). Si deja de medir lo mismo, cambia de golpe. */
+  rueda?: string }) {
   const m = MONTO.exec(texto.trim());
   if (!m) return <>{texto}</>;
   const [, signo, simbolo, espacio, entero, decimales, codigo] = m;
@@ -15,7 +18,7 @@ export function Cifra({ texto }: { texto: string }) {
   /* El texto que se lee (y que copian las pruebas y el lector de pantalla)
      es EXACTAMENTE el de entrada: sólo cambia cómo se pinta cada pieza. */
   return (
-    <span className="cifra" data-largo={entero.length > 6 || undefined}>
+    <span className="cifra" data-largo={entero.length > 6 || undefined} data-rueda={rueda}>
       {signo && <span className="cifra-signo">{signo}</span>}
       {simbolo && <span className="cifra-simbolo">{simbolo}{espacio}</span>}
       <span className="cifra-entero">{entero}</span>
