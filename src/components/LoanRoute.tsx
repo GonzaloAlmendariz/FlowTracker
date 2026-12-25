@@ -87,7 +87,7 @@ export function LoanRoute({ base, plan, extra, monthOf, m, name }: {
           );
         })}
       </div>
-      <p className="ruta-leyenda" aria-hidden="true">
+      <p className="ruta-leyenda">
         <span><i className="is-debe" />Saldo</span><span><i className="is-abono" />{every === 1 ? "Reducción del mes" : `Reducción de ${every} meses`}</span>{extra && <span><i className="is-contorno" />Con la cuota actual</span>}
       </p>
       {!reduced && <button type="button" className="button-secondary ciclo-repetir" onClick={play}><IconSync size={16} aria-hidden="true" />Repetir recorrido</button>}
