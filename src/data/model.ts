@@ -1086,6 +1086,8 @@ export interface Registry {
 
 // ---- storage keys --------------------------------------------------------------
 
+/** Un acto que vive en dos libros, mientras se escribe (`Repository.enUnActo`). */
+export const ACTO_KEY = "flowtracker.v3.acto";
 export const REGISTRY_KEY = "flowtracker.v3.registry";
 export const profileKey = (id: string): string => `flowtracker.v3.profile.${id}`;
 

@@ -79,7 +79,9 @@ export function alinearConLaCasa(personal: ProfileDocument, casa: ProfileDocumen
        repuso. Con mi borrado más nuevo, lo que falta es que llegue a la casa. */
     let siguiente = mio;
     if (!vivo(mio)) {
-      const repuesto = Math.max(...vivas.map((m) => { const suyas = marcasDe(m); return suyas ? suyas.deletedAt ?? 0 : m.updatedAt; }));
+      /* La misma marca con que la casa decidió que sigue vivo: al restaurar un respaldo
+         completo es la de todo el registro, no una propia de la eliminación. */
+      const repuesto = Math.max(...vivas.map((m) => marcaDeCampo(m, "deletedAt")));
       if (repuesto <= marcaDeCampo(mio, "deletedAt")) return mio;
       siguiente = copiarCampos(mio, { deletedAt: undefined }, () => repuesto);
       cambios.push({ tipo: "repuesto", etiqueta, antesMinor: 0, ahoraMinor: mio.amountMinor, currency });

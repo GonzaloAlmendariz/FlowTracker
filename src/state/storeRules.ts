@@ -161,6 +161,11 @@ export function goalReturnPlan(doc: ProfileDocument, goalId: string, reservedMin
   return remaining === 0 ? plan : [];
 }
 
+/** Otro aparato lo eliminó con su formulario abierto aquí: guardarlo no lo
+ *  devolvía y la app decía que sí (R-07). */
+export const yaEliminado = (lista: readonly { id: string; deletedAt?: number }[], id: string | undefined): boolean =>
+  id != null && lista.some((r) => r.id === id && r.deletedAt != null);
+
 export function prepareDocument(document: ProfileDocument, profileId: string, registry: Registry): { document: ProfileDocument; error?: string } {
   const profile = registry.profiles.find((candidate) => candidate.id === profileId);
   const sharedMembers = profile?.kind === "shared" ? [...new Set(profile.linkedProfileIds ?? [])] : [];
