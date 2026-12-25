@@ -11,7 +11,7 @@
  *
  * La regla del abono vive en `houseCycle`: lo adelantado se descuenta del
  * abono y la casa nunca paga tarjetas. */
-import { useCallback, useId, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { useCallback, useId, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import type { Category, CategoryGroup, ProfileDocument, Split } from "../data/model";
 import { formatMoney, parseMoneyToMinor, parsePercent, simboloDeMoneda, splitMinor } from "../data/money";
 import { monthLabelShort, dayMonthLabel, financialMonthLabel, monthLabelLong, monthName } from "../data/format";
@@ -40,6 +40,8 @@ import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { cycleChartScale } from "./CycleChart";
 import { HouseFlowChart } from "./HouseFlowChart";
 import { houseFlow } from "../data/houseFlow";
+import { houseRoute } from "../data/houseRoute";
+import { HouseRoute } from "./HouseRoute";
 import { houseSaldo } from "../data/houseSaldo";
 import { SaldoForm, SaldoLine } from "./HouseSaldo";
 import { houseAvailable, houseCategories, type HouseAvailable } from "../data/houseInsight";
@@ -444,8 +446,12 @@ const depositLines = (deposits: NextDeposit[]): DepositLine[] => {
 };
 const conSigno = (minor: number, currency: string) => `${minor < 0 ? "−" : ""}${money(Math.abs(minor), currency)}`;
 
-function ProximoDeposito({ deposits, members, currency }: { deposits: NextDeposit[]; members: HouseMember[]; currency: string }) {
+function ProximoDeposito({ doc, deposits, members, currency }: { doc: ProfileDocument; deposits: NextDeposit[]; members: HouseMember[]; currency: string }) {
   const dates = [...new Set(deposits.map(({ row }) => row.dueOn).filter((date): date is string => Boolean(date)))].sort();
+  const [showing, setShowing] = useState(false);
+  /* Con depósitos de dos ciclos distintos no hay un solo reparto que mostrar. */
+  const cycle = deposits.every((entry) => entry.cycle === deposits[0]!.cycle) ? deposits[0]!.cycle : undefined;
+  const route = useMemo(() => (cycle ? houseRoute(houseCycle(doc, cycle, deposits.map(({ row }) => row.profileId), todayISO(), currency)) : null), [doc, cycle, deposits, currency]);
   return (
     <section className="house-card house-proximo" aria-label="Próximo depósito">
       <header className="house-section-head"><h2>Próximo depósito</h2>{dates.length > 0 && <span className="house-figure"><small>{dates.map(dayMonthLabel).join(" y ")}</small></span>}</header>
@@ -457,6 +463,13 @@ function ProximoDeposito({ deposits, members, currency }: { deposits: NextDeposi
           ))}
         </tbody>
       </table>
+      {route && <button type="button" className="button-secondary house-card-action" onClick={() => setShowing(true)} aria-haspopup="dialog">Ver reparto</button>}
+      {route && (
+        <DetailSheet open={showing} title={`Reparto de ${monthName(route.cycle)}`} onClose={() => setShowing(false)}>
+          <HouseRoute route={route} month={monthName(route.cycle)} m={(minor) => money(minor, currency)}
+            people={route.members.map((row) => { const member = memberOf(members, row.profileId); return { name: member?.name ?? "Integrante", style: personStyle(member?.tone ?? 0) }; })} />
+        </DetailSheet>
+      )}
     </section>
   );
 }
@@ -1202,7 +1215,7 @@ export function HouseAportes({ doc, view, members, contributions, unassigned, on
         <DepositoSinRegistrar doc={doc} view={view} you={you} onRegister={onRegister} onNotify={onNotify} />
       </section>
 
-      {deposits.length > 0 && <ProximoDeposito deposits={deposits} members={members} currency={view.currency} />}
+      {deposits.length > 0 && <ProximoDeposito doc={doc} deposits={deposits} members={members} currency={view.currency} />}
 
       {/* B, Gonzalo 2026-12-12: la parte de Rocco de la cuota de la cama la
           pone Rocco en la cuenta común y la casa se la devuelve a quien pagó
