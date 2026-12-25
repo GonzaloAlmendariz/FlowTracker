@@ -57,6 +57,9 @@ export const buildReminders = (
       .filter((event) => event.kind === "cardDue" || isLoanDue(event)).map((event) => ({ event, lane })))
   ];
 
+  /* Con una persona nada vence. El servidor avisa a las 9:00 a. m. y un pago de hoy
+     podría llegarle mañana como «venció»: solo se le mandan los que aún no llegan. */
+  const conPersona = (label: string, dueOn: string) => compareISO(dueOn, today) > 0 ? { pago: { label, dueOn } } : {};
   /* Un día de pago con el monto por definir no suma en la proyección, pero su día
      llega igual: se avisa la víspera, sin cifra. */
   for (const loan of (doc.loans ?? []).filter((one) => one.deletedAt == null && one.schedule)) {
@@ -64,7 +67,7 @@ export const buildReminders = (
       if (!due.open || compareISO(due.date, today) < 0 || compareISO(due.date, addDays(today, horizonDays)) > 0) continue;
       const eve = addDays(due.date, -1);
       const label = loanDueLabel(loan);
-      out.push({ id: `loan:${loan.id}:${due.date}:vispera`, date: compareISO(eve, today) < 0 ? today : eve, pago: { label, dueOn: due.date },
+      out.push({ id: `loan:${loan.id}:${due.date}:vispera`, date: compareISO(eve, today) < 0 ? today : eve, ...(loan.lenderKind === "person" ? conPersona(label, due.date) : { pago: { label, dueOn: due.date } }),
         title: `${label}: programado para ${due.date === today ? "hoy" : "mañana"}`, body: `Monto por definir, ${dayMonthLabel(due.date)}` });
     }
   }
@@ -94,13 +97,15 @@ export const buildReminders = (
     if (event.overdue) continue;
     if (event.kind !== "cardDue" && event.kind !== "houseContribution" && !isLoanDue(event)) continue;
     if (event.kind === "houseContribution" && leadDays < 0) continue;
+    // La proyección pone hoy el pago a una persona cuyo día ya pasó; el id guarda el suyo.
+    if (event.flexible && compareISO(event.id.slice(-10), today) < 0) continue;
     const when = event.kind !== "houseContribution" ? addDays(event.date, -1) : ahead(event.date);
     // Relativo al día en que llega el aviso, no a hoy.
     const daysAway = daysBetween(compareISO(when, today) < 0 ? today : when, event.date);
     out.push({
       id: `${event.id}:vispera`,
       date: compareISO(when, today) < 0 ? today : when,
-      pago: { label: event.label, dueOn: event.date },
+      ...(event.flexible ? conPersona(event.label, event.date) : { pago: { label: event.label, dueOn: event.date } }),
       title: event.flexible ? `${event.label}: programado para ${event.date === today ? "hoy" : "mañana"}`
         : event.kind !== "houseContribution"
         ? `${event.label}: vence ${event.date === today ? "hoy" : "mañana"}`
