@@ -87,6 +87,18 @@ describe("el espejo de IndexedDB", () => {
     expect(takeInvitationToken()).toBe("");
   });
 
+  it("no guarda el registro a medio escribir: guardarlo o descartarlo no se deshace al recargar", async () => {
+    const { hydrateFromDexie } = await import("../dexie");
+    const { guardarPendiente, olvidarPendiente, leerPendiente } = await import("../../lib/registroPendiente");
+    guardarPendiente("ana", { type: "expense", amount: "35" });
+    await hydrateFromDexie();
+
+    olvidarPendiente();
+    await hydrateFromDexie();
+
+    expect(leerPendiente("ana")).toBeUndefined();
+  });
+
   /* E5 · «localStorage manda» no puede valer para un valor que ni siquiera
      se lee: copiaba el libro corrupto sobre la copia buena del espejo, y la
      única copia sana se perdía. */

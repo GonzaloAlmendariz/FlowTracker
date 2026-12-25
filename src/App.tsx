@@ -115,6 +115,7 @@ import { proponerSubcategoria } from "./data/subcategoria";
 import { categoryRuleFor, isHouseAdvanceLeg, refundables, upcomingDues, type Refundable } from "./data/selectors";
 import { avisoDeArchivadas } from "./data/archivadas";
 import { compareISO, addMonths, financialMonthKeyOf, financialMonthRange, isWithinRange, nowTimeHM, todayISO } from "./data/dates";
+import { enOtraVentana, leerPendiente, olvidarPendiente } from "./lib/registroPendiente";
 import { OUTLOOK_EVENT_DAYS, outlookEvents, paydayOutlook, salaryRulesOf } from "./data/outlook";
 import { personalCycleView } from "./data/personalCycle";
 import { cyclePlan, groupAmount, groupPlan } from "./data/groupPlan";
@@ -1171,6 +1172,25 @@ export default function App() {
     setDialogDraft(draft);
     setDialogOpen(true);
   };
+  /* Cerrar el formulario, guardando o no, retira lo escrito. Que la app entera se
+     desmonte con él abierto (la sesión venció) lo conserva. */
+  const formularioAbierto = useRef(false);
+  useEffect(() => {
+    if (formularioAbierto.current && !dialogOpen) olvidarPendiente();
+    formularioAbierto.current = dialogOpen;
+  }, [dialogOpen]);
+  /* Al volver, el registro que quedó a medio escribir se abre como estaba. */
+  const abrirPendiente = useRef(openDraft);
+  abrirPendiente.current = openDraft;
+  useEffect(() => {
+    let vigente = true;
+    if (!leerPendiente(doc.profileId)) return;
+    void enOtraVentana().then((ocupado) => {
+      const draft = vigente && !ocupado && !document.querySelector('[aria-modal="true"]') ? leerPendiente(doc.profileId) : undefined;
+      if (draft) abrirPendiente.current(draft);
+    });
+    return () => { vigente = false; };
+  }, [doc.profileId]);
   const lastExpense = useMemo(() => {
     let best: DisplayTx | undefined;
     for (const tx of transactions) {
