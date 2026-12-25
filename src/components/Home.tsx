@@ -12,6 +12,7 @@
 
 import { useMemo, useState, type CSSProperties } from "react";
 import { categoryReading, debtReading, juntarMonedasDeTarjeta, notInPending, PAYMENT_DAYS, paymentsAhead, type CategoryReading, type ReadingScope, type UpcomingPayment } from "../data/readings";
+import { pedirFicha } from "../state/fichaPedida";
 import { ScopeChips, paymentBadge, scopeOptions } from "./HomeSummary";
 import { factOr, formatMoney } from "../data/money";
 import { dayMonthLabel } from "../data/format";
@@ -147,7 +148,7 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
     </section>
   ));
   const debtAll = useMemo(() => debtReading(doc, today), [doc, today]);
-  const debt = scope && "cardId" in scope ? debtReading(doc, today, scope.cardId) : scope ? { byCurrency: [], cards: 0, loans: 0 } : debtAll;
+  const debt = scope && "cardId" in scope ? debtReading(doc, today, scope.cardId) : scope ? { byCurrency: [], cards: 0, loans: 0, juntas: 0 } : debtAll;
   const inScope = (tx: DisplayTx) => !scope ? true : "cardId" in scope
     ? tx.paymentMethod === "credit" && tx.cardId === scope.cardId
     : tx.accountId === scope.accountId && tx.paymentMethod !== "credit";
@@ -181,6 +182,7 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
     if (payment.kind === "tarjeta") onNavigate("tarjetas", "tarjetas");
     else if (payment.kind === "prestamo") onNavigate("tarjetas", "prestamos");
     else if (payment.kind === "casa") onNavigate("plan", "proximos");
+    else if (payment.kind === "junta") { onNavigate("plan", "metas"); pedirFicha(payment.sourceId); }
     else onNavigate("plan", "fijos");
   };
 
@@ -377,7 +379,7 @@ const paymentsConclusion = (payments: UpcomingPayment[], until: string): string 
   if (!payments.length) return `Sin pagos hasta el ${until.replace(/\.$/, "")}.`;
   // Se cuentan PAGOS: una tarjeta en soles y dólares es uno; los montos se suman por moneda.
   const pagos = juntarMonedasDeTarjeta(payments);
-  const late = pagos.filter((p) => p.overdue || p.daysAway < 0).length;
+  const late = pagos.filter((p) => p.overdue || (p.kind !== "junta" && p.daysAway < 0)).length;
   const totals = sumaPorMoneda(pagos).join(" y ");
   const open = pagos.filter((p) => p.open).length;
   return `${pagos.length} ${pagos.length === 1 ? "pago" : "pagos"} hasta el ${until.replace(/\.$/, totals ? "." : "")}${totals ? ` por ${totals}` : ""}${open ? `${totals ? "," : ""} ${open === pagos.length ? "con monto por definir" : `${open} con monto por definir`}` : ""}${late ? `, ${late} ${late === 1 ? "vencido" : "vencidos"}` : ""}.`;

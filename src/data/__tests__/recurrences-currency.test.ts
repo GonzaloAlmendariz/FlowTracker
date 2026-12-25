@@ -7,7 +7,7 @@ const now = 1_789_900_000_000;
 const doc = (accounts: ProfileDocument["accounts"]): ProfileDocument => ({
   profileId: "p", movements: [], accounts, creditCards: [], loans: [], paymentInstruments: [],
   savingsGoals: [], savingsAllocations: [], incomeSources: [], categories: [], categoryGroups: [],
-  recurringRules: [], householdPlan: [], householdAgreements: [], categoryRules: [], assets: [], movementComments: [], refundNotices: [], preferences: { motion: true, compact: false, startDayOfMonth: 1, updatedAt: now },
+  recurringRules: [], householdPlan: [], householdAgreements: [], categoryRules: [], assets: [], movementComments: [], refundNotices: [], juntas: [], preferences: { motion: true, compact: false, startDayOfMonth: 1, updatedAt: now },
   meta: { updatedAt: now, schemaVersion: 3 }
 });
 

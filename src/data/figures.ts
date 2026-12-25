@@ -86,7 +86,7 @@ export const FIGURES: Record<FigureId, FigureDefinition> = {
   },
   deudaTotal: {
     label: "Tarjetas y préstamos",
-    definition: "La deuda de tus tarjetas, con las cuotas futuras, más el saldo de tus préstamos."
+    definition: "La deuda de tus tarjetas, con las cuotas futuras, más el saldo de tus préstamos y lo que falta pagar de una junta."
   },
   cuentasMenosDeudas: {
     label: "Cuentas menos deudas",
@@ -94,7 +94,7 @@ export const FIGURES: Record<FigureId, FigureDefinition> = {
   },
   patrimonioNeto: {
     label: "Patrimonio neto",
-    definition: "Cuentas, ahorro fuera de tus cuentas, inversiones y bienes, menos tarjetas y préstamos."
+    definition: "Cuentas, ahorro fuera de tus cuentas, inversiones, bienes y lo aportado a una junta, menos tarjetas, préstamos y lo que falta pagar de una junta."
   },
   aPagar: {
     label: "A pagar",

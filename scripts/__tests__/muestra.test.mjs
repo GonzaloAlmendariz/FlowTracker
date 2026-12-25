@@ -24,3 +24,11 @@ describe.each([1, 8])("los datos de muestra con %i ciclos", (ciclos) => {
     expect(muestra({ perfil: "casa", ciclos, hoy: "2026-12-22" })).toEqual(entradas);
   });
 });
+
+it.each(["turno", "tarde", "recibida", "completa"])("la junta «%s» cumple las reglas con uno y con ocho ciclos", (junta) => {
+  for (const ciclos of [1, 8]) {
+    const libros = Object.entries(muestra({ ciclos, hoy: "2026-12-22", junta })).filter(([clave]) => clave.includes(".profile.")).map(([, doc]) => backfillDocument(doc, Date.parse("2026-12-22")));
+    expect(libros.some((libro) => libro.juntas.length === 1)).toBe(true);
+    for (const libro of libros) expect(validateDocumentIntegrity(libro).errors).toEqual([]);
+  }
+});

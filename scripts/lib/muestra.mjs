@@ -31,7 +31,7 @@ const diaDe = (hoy, atras, d) => {
   return `${primero.getUTCFullYear()}-${dos(primero.getUTCMonth() + 1)}-${dos(Math.min(d, ultimo))}`;
 };
 
-export function muestra({ perfil = "personal", ciclos = 8, hoy = "2026-12-22", metas = 1, devoluciones = false } = {}) {
+export function muestra({ perfil = "personal", ciclos = 8, hoy = "2026-12-22", metas = 1, devoluciones = false, junta = "" } = {}) {
   const sello = (iso) => Date.parse(`${iso}T12:00:00Z`);
   const ahora = sello(hoy);
   const al = (atras, d) => diaDe(hoy, atras, d);
@@ -142,7 +142,7 @@ export function muestra({ perfil = "personal", ciclos = 8, hoy = "2026-12-22", m
   const fijo = (id, label, dueDay, amountMinor, extra) => fila(id, { label, type: "expense", amountMinor, cadence: "monthly", dueDay, behavior: "fixed", startDate: inicio, ...extra });
   const libro = (id, startDayOfMonth, resto) => ({
     profileId: id, movements: [], accounts: [], creditCards: [], loans: [], paymentInstruments: [], savingsGoals: [], savingsAllocations: [],
-    incomeSources: [], categories: [], categoryGroups: [], recurringRules: [], householdPlan: [], householdAgreements: [], categoryRules: [], assets: [], movementComments: [], refundNotices: [],
+    incomeSources: [], categories: [], categoryGroups: [], recurringRules: [], juntas: [], householdPlan: [], householdAgreements: [], categoryRules: [], assets: [], movementComments: [], refundNotices: [],
     preferences: { motion: true, compact: false, startDayOfMonth, updatedAt: ahora }, meta: { updatedAt: ahora, schemaVersion: 3 }, ...resto
   });
 
@@ -160,7 +160,27 @@ export function muestra({ perfil = "personal", ciclos = 8, hoy = "2026-12-22", m
     fila("curso-1", { goalId: "curso", amountMinor: 15000, date: al(0, 10) })
   ];
 
+  /* Una junta de ocho cuotas con el turno en la quinta y la cuarta sin pagar. `junta` dice en
+     qué momento está: "turno", "tarde" (ya pasó la fecha), "recibida" o "completa". */
+  const quincenas = Array.from({ length: 20 }, (_, i) => al(6 - Math.floor(i / 2), i % 2 ? 30 : 15));
+  const pasadas = quincenas.filter((fecha) => fecha < hoy).length;
+  const primera = { turno: pasadas - 4, tarde: pasadas - 5, recibida: pasadas - 5, completa: pasadas - 8 }[junta];
+  const fechas = primera == null ? [] : quincenas.slice(primera, primera + 8);
+  const juntas = fechas.length === 0 ? [] : [fila("junta", {
+    name: "Junta del trabajo", currency: "PEN", quotaMinor: 15000, dates: fechas, turnOn: fechas[4], openingAsOf: inicio,
+    ...(inicio > fechas[0] ? { openingPaid: fechas.slice(0, 3).filter((fecha) => fecha < inicio).map((date) => ({ date, amountMinor: 15000 })) } : {}),
+    colorRole: "savings", iconKey: "goal", emoji: "🤝"
+  })];
+  const cuotaDeJunta = (i) => fechas[i] >= inicio && anotar(mios, fechas[i], { kind: "transfer", amountMinor: 15000, note: `Cuota ${i + 1} de Junta del trabajo`, from: { kind: "account", id: "sueldo" }, to: { kind: "junta", id: "junta" }, juntaDue: fechas[i] });
+  if (fechas.length) for (const i of [0, 1, 2]) cuotaDeJunta(i);
+  if (junta === "recibida" || junta === "completa") {
+    const llega = junta === "recibida" ? hoy : fechas[5];
+    anotar(mios, llega, { kind: "transfer", amountMinor: 90000, note: "Pozo de Junta del trabajo", from: { kind: "junta", id: "junta" }, to: { kind: "account", id: "sueldo" }, juntaDeducts: [fechas[3], fechas[4]].map((date) => ({ date, amountMinor: 15000 })) });
+  }
+  if (junta === "completa") for (const i of [5, 6, 7]) cuotaDeJunta(i);
+
   const personal = libro(YO, 1, {
+    juntas,
     movements: mios,
     accounts: [
       cuenta("sueldo", "Cuenta sueldo", "bank", "sueldo", 380000, { bankName: "BCP", emoji: "🏦" }),

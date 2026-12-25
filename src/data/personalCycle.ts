@@ -329,6 +329,8 @@ export const personalCycleView = (doc: ProfileDocument, outlook: PaydayOutlook):
         id: event.id, date: event.date, kind, label: event.label, amountMinor: event.amountMinor,
         sign: event.kind === "income" ? 1 as const : -1 as const,
         ...(event.overdue ? { overdue: true, ...(event.dueOn ? { dueOn: event.dueOn } : {}) } : {}),
+        /* Una cuota de junta sin pagar sale hoy, pero no está vencida: conserva su fecha. */
+        ...(event.id.startsWith("junta:") && event.dueOn ? { dueOn: event.dueOn } : {}),
         ...(event.awaitsDeposit ? { awaitsDeposit: true } : {}),
         ...(cardId ? { cardId } : {}),
         ...(parts.length > 0 ? { parts } : {})
@@ -393,6 +395,7 @@ export const cycleDayDetail = (doc: ProfileDocument, view: CycleWindow & Pick<Pe
     !isMine(ref) ? "la cuenta común"
       : ref.kind === "card" ? cardName(ref.id) ?? "tarjeta"
       : ref.kind === "loan" ? (doc.loans ?? []).find((loan) => loan.id === ref.id)?.name ?? "préstamo"
+      : ref.kind === "junta" ? doc.juntas?.find((junta) => junta.id === ref.id)?.name ?? "la junta"
       : accountName(ref.id) ?? "cuenta";
   const categoryName = (id?: string) => doc.categories.find((category) => category.id === id)?.name;
 

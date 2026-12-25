@@ -50,7 +50,7 @@ export function guidance(doc: ProfileDocument, monthKey: string, currency = "PEN
 
   // Net worth (always). A balance sheet with nothing on it has no figure to state:
   // it reads "—", the same convention Cuentas and Metas already use.
-  const hasHoldings = doc.accounts.length > 0 || doc.creditCards.length > 0 || doc.loans.length > 0;
+  const hasHoldings = doc.accounts.length > 0 || doc.creditCards.length > 0 || doc.loans.length > 0 || (doc.juntas ?? []).length > 0;
   items.push({
     id: "net-worth",
     label: "Patrimonio neto",

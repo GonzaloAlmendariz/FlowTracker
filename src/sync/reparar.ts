@@ -23,6 +23,7 @@
  *   3. Si no hay nada que arreglar devuelve EL MISMO documento. */
 import type { Account, ExpenseMovement, HouseholdAgreement, HouseholdPlanLine, Movement, ProfileDocument, SavingsAllocation, TransferMovement, Versioned } from "../data/model";
 import { monthKeyOf } from "../data/dates";
+import { isJuntaLeg, juntaCloseId } from "../data/juntas";
 import { absorbedBy, checkpointAt, goalReserved } from "../data/selectors";
 import { conCambios, marcaDeCampo } from "./camposMarcados";
 
@@ -40,6 +41,7 @@ export function repararDocumento(doc: ProfileDocument): ProfileDocument {
   salida = actosEnteros(salida);
   salida = fijosQueEmpiezanAntesDeTerminar(salida);
   salida = prestamosEnSuMoneda(salida);
+  salida = juntasQueCuadran(salida);
   salida = diasSinSuPago(salida);
   return retirosQueCaben(referenciasVivas(salida));
 }
@@ -273,6 +275,39 @@ function prestamosEnSuMoneda(doc: ProfileDocument): ProfileDocument {
     return conCambios(prestamo, { currency: moneda }, prestamo.updatedAt + 1);
   });
   return cambio ? { ...doc, loans } : doc;
+}
+
+/** Una junta y sus movimientos, cambiados a la vez en dos aparatos:
+ *   · uno cambia la moneda o la retira mientras el otro registra la primera cuota:
+ *     vale la moneda de la cuenta que pagó, y la junta vuelve;
+ *   · uno la cierra sin pozo mientras el otro registra un movimiento: lo no
+ *     recuperado ya no es lo que se anotó, así que el cierre se retira con su
+ *     gasto y la junta queda abierta con su saldo. */
+function juntasQueCuadran(doc: ProfileDocument): ProfileDocument {
+  if (!doc.juntas?.length) return doc;
+  const cuentas = new Map(doc.accounts.map((cuenta) => [cuenta.id, cuenta.currency]));
+  const fuera = new Set<string>();
+  let cambio = false;
+  const juntas = doc.juntas.map((junta) => {
+    const suyos = doc.movements.filter((m): m is TransferMovement => vivo(m) && m.kind === "transfer" && (isJuntaLeg(doc, m.to, junta.id) || isJuntaLeg(doc, m.from, junta.id)));
+    if (!suyos.length) return junta;
+    const saldo = suyos.reduce((total, m) => total + (isJuntaLeg(doc, m.to, junta.id) ? m.amountToMinor ?? m.amountMinor : -m.amountMinor),
+      (junta.openingPaid ?? []).reduce((total, una) => total + una.amountMinor, 0) - (junta.openingPot?.amountMinor ?? 0));
+    const monedas = new Set(suyos.flatMap((m) => cuentas.get(isJuntaLeg(doc, m.to, junta.id) ? m.from.id : m.to.id) ?? []));
+    const [moneda] = monedas;
+    const cambios: Partial<typeof junta> = {
+      ...(monedas.size === 1 && moneda !== junta.currency ? { currency: moneda } : {}),
+      ...(!vivo(junta) && saldo !== 0 ? { deletedAt: undefined } : {}),
+      ...(junta.closedOn && saldo !== 0 ? { closedOn: undefined } : {})
+    };
+    if (!Object.keys(cambios).length) return junta;
+    cambio = true;
+    if ("closedOn" in cambios) fuera.add(juntaCloseId(junta.id));
+    return conCambios(junta, cambios, junta.updatedAt + 1);
+  });
+  if (!cambio) return doc;
+  return { ...doc, juntas, movements: !fuera.size ? doc.movements : doc.movements.map((m) =>
+    vivo(m) && (fuera.has(m.id) || (m.kind === "expense" && m.juntaFeeOf && fuera.has(m.juntaFeeOf))) ? conCambios(m, { deletedAt: m.updatedAt + 1 }, m.updatedAt + 1) : m) };
 }
 
 /** Los dos retiran a la vez de un ahorro y juntos pasan de lo guardado, o uno

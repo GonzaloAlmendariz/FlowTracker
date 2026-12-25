@@ -5,6 +5,7 @@
 import { memoByDoc } from "../data/memo";
 import { colorVar, iconComponentFor, subcategoryColor } from "../visual-kit/categoryVisual";
 import type { AccountKind, ColorRole, CreditCard, LedgerRef, Liquidity, OpeningInstallmentPlan, ProfileDocument } from "../data/model";
+import { juntaTotals } from "../data/juntas";
 import { formatMoney, type Minor } from "../data/money";
 import { compareISO, daysBetween, todayISO } from "../data/dates";
 import { dayMonthLabel, withDate } from "../data/format";
@@ -198,6 +199,7 @@ export const accountActivityViews = (doc: ProfileDocument): AccountActivityView[
     if (ref.kind === "account") return accounts.get(ref.id)?.name ?? (doc.accounts.some((account) => account.id === ref.id) ? "Cuenta archivada" : "Cuenta de otro perfil");
     if (ref.kind === "card") return cards.get(ref.id)?.name ?? "Tarjeta archivada";
     if (ref.kind === "loan") return (doc.loans ?? []).find((loan) => loan.id === ref.id)?.name ?? "Préstamo retirado";
+    if (ref.kind === "junta") return doc.juntas?.find((junta) => junta.id === ref.id)?.name ?? "Junta retirada";
     return goals.get(ref.id)?.name ?? "Ahorro archivado";
   };
 
@@ -279,17 +281,20 @@ export const accountActivityViews = (doc: ProfileDocument): AccountActivityView[
 
 export const netWorthView = (doc: ProfileDocument, today = todayISO()): CurrencyAmount[] => asCurrencyAmounts(netWorthByCurrency(doc, today));
 
-export interface NetWorthPart { key: "cuentas" | "ahorro" | "bienes" | "tarjetas" | "prestamos"; label: string; minor: Minor }
+export interface NetWorthPart { key: "cuentas" | "ahorro" | "bienes" | "tarjetas" | "prestamos" | "junta-favor" | "junta-deuda"; label: string; minor: Minor }
 
 /** Lo que compone el patrimonio neto de una moneda; suman `netWorthByCurrency`.
  *  Lo que se debe va en negativo y una parte en cero no sale. */
 export const netWorthParts = (doc: ProfileDocument, currency: string, today = todayISO()): NetWorthPart[] => {
+  const juntas = juntaTotals(doc, currency, today);
   const parts: NetWorthPart[] = [
     { key: "cuentas", label: "En cuentas", minor: balancesByCurrency(doc, today)[currency] ?? 0 },
     { key: "ahorro", label: "Ahorro apartado", minor: doc.savingsGoals.filter((goal) => live(goal) && goal.funding === "backed" && goal.currency === currency).reduce((sum, goal) => sum + goalReserved(doc, goal.id, today), 0) },
     { key: "bienes", label: "Inversiones y bienes", minor: assetsByCurrency(doc, today)[currency] ?? 0 },
+    { key: "junta-favor", label: "Juntas a favor", minor: juntas.favorMinor },
     { key: "tarjetas", label: "Tarjetas", minor: -doc.creditCards.filter(live).reduce((sum, card) => sum + cardDebt(doc, card.id, today, currency), 0) },
-    { key: "prestamos", label: "Préstamos", minor: -(doc.loans ?? []).filter((loan) => live(loan) && loan.currency === currency).reduce((sum, loan) => sum + loanBalance(doc, loan.id, today), 0) }
+    { key: "prestamos", label: "Préstamos", minor: -(doc.loans ?? []).filter((loan) => live(loan) && loan.currency === currency).reduce((sum, loan) => sum + loanBalance(doc, loan.id, today), 0) },
+    { key: "junta-deuda", label: "Juntas por pagar", minor: -juntas.owedMinor }
   ];
   return parts.filter((part) => part.minor !== 0);
 };

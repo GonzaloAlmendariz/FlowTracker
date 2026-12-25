@@ -59,8 +59,8 @@ export const spendingByDay = (doc: ProfileDocument, range: { startDate: string; 
 
 /** Una fecha de otro libro o una expectativa: el aporte a la casa, un gasto fijo
  *  o un cobro que todavía no llega. */
-export interface CalendarEvent { date: string; label: string; kind: "casa" | "fijo" | "cobro"; amountMinor?: number; currency?: string; open?: true }
-const EVENT_WORD: Record<CalendarEvent["kind"], string> = { casa: "Casa", fijo: "Fijo", cobro: "Cobro" };
+export interface CalendarEvent { date: string; label: string; kind: "casa" | "fijo" | "cobro" | "junta"; amountMinor?: number; currency?: string; open?: true }
+const EVENT_WORD: Record<CalendarEvent["kind"], string> = { casa: "Casa", fijo: "Fijo", cobro: "Cobro", junta: "Junta" };
 
 export function FinancialCalendar({ doc, monthKey, expanded = false, events = [], money = "PEN" }: { doc: ProfileDocument; monthKey: string; expanded?: boolean; events?: CalendarEvent[]; money?: string }) {
   const today = todayISO();
@@ -189,7 +189,7 @@ export function FinancialCalendar({ doc, monthKey, expanded = false, events = []
     if (incomeByDay.get(iso)) parts.push(`ingreso ${m(incomeByDay.get(iso)!)}`);
     if (due.get(iso)) parts.push(`pago de ${due.get(iso)!.join(", ")}`);
     if (closing.get(iso)) parts.push(`cierre de facturación de ${closing.get(iso)!.join(", ")}`);
-    if (planned.get(iso)) parts.push(planned.get(iso)!.map((event) => event.kind === "casa" ? "aporte a la casa" : event.kind === "cobro" ? `cobro previsto ${event.label}` : `gasto fijo ${event.label}`).join(", "));
+    if (planned.get(iso)) parts.push(planned.get(iso)!.map((event) => event.kind === "casa" ? "aporte a la casa" : event.kind === "cobro" ? `cobro previsto ${event.label}` : event.kind === "junta" ? event.label : `gasto fijo ${event.label}`).join(", "));
     if (iso === today) parts.push("hoy");
     return parts.join(", ");
   };
@@ -301,7 +301,7 @@ export function FinancialCalendar({ doc, monthKey, expanded = false, events = []
           {inspectedPlanned.map((event) => (
             <li key={`plan-${event.kind}-${event.label}`}>
               <span className={`ov-cal-ledger-icon is-${event.kind}`}><IconCalendarGlyph kind={event.kind} /></span>
-              <span className="ov-cal-ledger-copy"><strong>{event.kind === "casa" ? "Aporte a la casa" : event.label}</strong><small>{event.kind === "casa" ? "Tu parte del ciclo" : event.kind === "cobro" ? "Cobro previsto" : "Gasto fijo"}</small></span>
+              <span className="ov-cal-ledger-copy"><strong>{event.kind === "casa" ? "Aporte a la casa" : event.label}</strong><small>{event.kind === "casa" ? "Tu parte del ciclo" : event.kind === "cobro" ? "Cobro previsto" : event.kind === "junta" ? "Junta" : "Gasto fijo"}</small></span>
               <span className="ov-cal-ledger-status">{event.amountMinor ? formatMoney(event.amountMinor, event.currency ?? "PEN") : event.open ? "Por definir" : "Programado"}</span>
             </li>
           ))}
@@ -355,7 +355,7 @@ export function FinancialCalendar({ doc, monthKey, expanded = false, events = []
   );
 }
 
-const IconCalendarGlyph = ({ kind }: { kind: CalendarEvent["kind"] }) => <Glifo emoji={kind === "casa" ? "🏡" : kind === "cobro" ? "💼" : "🧾"} />;
+const IconCalendarGlyph = ({ kind }: { kind: CalendarEvent["kind"] }) => <Glifo emoji={kind === "casa" ? "🏡" : kind === "cobro" ? "💼" : kind === "junta" ? "🤝" : "🧾"} />;
 
 /** Exact professional calendar surface consumed by Inicio and reviewed in the Visual Kit. */
 export function FinancialCalendarInstrument({ doc, monthKey, movementCount, events }: { doc: ProfileDocument; monthKey: string; movementCount: number; events?: CalendarEvent[] }) {
