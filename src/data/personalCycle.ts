@@ -13,7 +13,7 @@ import { memoLibro } from "./memo";
 import { addDays, compareISO, datesInRange, financialMonthKeyOf, financialMonthRange, isWithinRange, type FinancialMonthRange } from "./dates";
 import type { Minor } from "./money";
 import type { CreditCard, ProfileDocument } from "./model";
-import type { PaydayOutlook } from "./outlook";
+import { incomesToConfirm, RULE_EVENT, type IncomeToConfirm, type PaydayOutlook } from "./outlook";
 import { paymentCapacity, type PaymentCapacity } from "./paymentCapacity";
 import { accountBalance, accountDelta, billableCharges, cardDueForClose, cardPaymentsAhead, isDebtMove, isLiquid, isLive, knownCashForecast, liquidBalancesByCurrency, movementCurrency, repeatedExpenses, type KnownCashEvent } from "./selectors";
 
@@ -59,6 +59,8 @@ export interface PersonalCycleView {
   openingMinor: Minor;
   /** Lo que falta antes de `untilDate` si lo que vence no alcanza (0 si alcanza). */
   shortfallMinor: Minor;
+  /** Hasta qué día falta. Hoy, si lo que no cubre el saldo ya vence y el sueldo está por confirmar. */
+  shortfallUntil: string;
   /** A dónde va lo que hay hoy: lo que tiene fecha y lo que queda. */
   slices: CycleSpendSlice[];
   marks: CycleMark[];
@@ -114,9 +116,6 @@ export interface PersonalCycleView {
   currency: string;
 }
 
-/** Un ingreso fijo por confirmar. */
-export interface IncomeToConfirm { ruleId: string; label: string; dueOn: string; amountMinor: Minor }
-
 /** El pago de una tarjeta que vence después del tramo. */
 export interface LaterCard { id: string; cardId: string; label: string; date: string; amountMinor: Minor }
 
@@ -146,6 +145,8 @@ export interface PathRow {
   dueOn?: string;
   /** Lo que la casa te devuelve cuando el otro ponga su parte: aún no se puede sacar. */
   awaitsDeposit?: boolean;
+  /** Un ingreso que no es el sueldo, con la fecha cumplida y sin registrar: no paga nada todavía. */
+  unconfirmed?: boolean;
   cardId?: string;
   /** Las cuotas que trae ese pago de tarjeta (sólo las de apertura: son las
    *  que pueden ser de la casa sin haber pasado por el registro de un gasto). */
@@ -262,9 +263,6 @@ const upcomingWindow = (doc: ProfileDocument, outlook: PaydayOutlook): CycleWind
   };
 };
 
-/** El fijo del que sale un pago o un cobro previsto. */
-const RULE_EVENT = /^(?:usd:)?rule:(.+):\d{4}-\d{2}-\d{2}$/;
-
 export const personalCycleView = memoLibro((doc: ProfileDocument, outlook: PaydayOutlook): PersonalCycleView => {
   const { today, currency } = outlook;
   const startDay = doc.preferences.startDayOfMonth ?? 1;
@@ -283,10 +281,7 @@ export const personalCycleView = memoLibro((doc: ProfileDocument, outlook: Payda
   /* Lo proyectado cuenta todos los ingresos previstos; lo disponible, solo los registrados. */
   const projectedMinor = Math.min(lowestMinor - laterCardsMinor, capacity?.lowestMinor ?? Number.POSITIVE_INFINITY);
   const reservedMinor = Math.max(0, lowestMinor) - Math.max(0, projectedMinor);
-  const lateIncomes = (stage?.events ?? []).flatMap((event): IncomeToConfirm[] => {
-    const ruleId = event.kind === "income" && compareISO(event.date, today) <= 0 ? RULE_EVENT.exec(event.id)?.[1] : undefined;
-    return ruleId ? [{ ruleId, label: event.label, dueOn: event.dueOn ?? event.date, amountMinor: event.amountMinor }] : [];
-  });
+  const lateIncomes = incomesToConfirm(stage, today);
   const salary = outlook.beforePayday ? undefined : lateIncomes.find((row) => row.ruleId === outlook.salary?.ruleId && row.dueOn === outlook.salary.dueOn);
   const incomeToConfirm = lateIncomes.filter((row) => row !== salary);
   const dueNowMinor = salary ? stage!.events.filter((event) => event.kind !== "income" && compareISO(event.date, today) <= 0).reduce((sum, event) => sum + event.amountMinor, 0) : 0;
@@ -295,6 +290,10 @@ export const personalCycleView = memoLibro((doc: ProfileDocument, outlook: Payda
   const withoutOthersMinor = projectedMinor - incomeToConfirm.reduce((sum, row) => sum + row.amountMinor, 0);
   const marginMinor = salary ? Math.min(withoutOthersMinor, outlook.openingMinor - dueNowMinor) : withoutOthersMinor;
   const availableMinor = Math.max(0, marginMinor);
+  /* Lo que falta usa la misma regla que lo disponible: un ingreso por confirmar no paga
+     nada todavía. Contarlo decía S/ 300 cuando hoy faltaban S/ 2,800. */
+  const shortAheadMinor = stage ? Math.max(0, incomeToConfirm.reduce((sum, row) => sum + row.amountMinor, 0) - lowestMinor) : 0;
+  const shortNowMinor = salary ? Math.max(0, dueNowMinor - outlook.openingMinor) : 0;
   const uncoveredCardsMinor = laterCardsMinor - Math.max(0, Math.min(laterCardsMinor, lowestMinor));
   const daysLeft = datesInRange(today, range.endDate).length;
 
@@ -333,6 +332,7 @@ export const personalCycleView = memoLibro((doc: ProfileDocument, outlook: Payda
         /* Una cuota de junta sin pagar sale hoy, pero no está vencida: conserva su fecha. */
         ...(event.id.startsWith("junta:") && event.dueOn ? { dueOn: event.dueOn } : {}),
         ...(event.awaitsDeposit ? { awaitsDeposit: true } : {}),
+        ...(incomeToConfirm.some((row) => row.ruleId === RULE_EVENT.exec(event.id)?.[1] && row.dueOn === (event.dueOn ?? event.date)) ? { unconfirmed: true } : {}),
         ...(cardId ? { cardId } : {}),
         ...(parts.length > 0 ? { parts } : {})
       };
@@ -349,7 +349,7 @@ export const personalCycleView = memoLibro((doc: ProfileDocument, outlook: Payda
   const days = Math.round((Date.parse(`${range.endDate}T12:00:00`) - Date.parse(`${range.startDate}T12:00:00`)) / 86_400_000) + 1;
   return {
     range, today, days, availableMinor, availablePerDayMinor: stage && stage.days > 0 ? Math.floor(availableMinor / stage.days) : availableMinor, daysLeft, untilDate,
-    openingMinor: outlook.openingMinor, shortfallMinor: stage ? Math.max(0, -lowestMinor) : 0, capacity, reservedMinor, laterCards, laterCardsMinor, uncoveredCardsMinor, marginMinor, slices, marks, points, history, frequent, path, pendingFixed, currency,
+    openingMinor: outlook.openingMinor, shortfallMinor: Math.max(shortAheadMinor, shortNowMinor), shortfallUntil: shortNowMinor > shortAheadMinor ? today : untilDate, capacity, reservedMinor, laterCards, laterCardsMinor, uncoveredCardsMinor, marginMinor, slices, marks, points, history, frequent, path, pendingFixed, currency,
     ...(salary ? { salaryToConfirm: { ...salary, dueNowMinor, laterMinor: stage!.outflowMinor - dueNowMinor, withMinor: withoutOthersMinor } } : {}),
     incomeToConfirm,
     upcoming: upcomingWindow(doc, outlook),

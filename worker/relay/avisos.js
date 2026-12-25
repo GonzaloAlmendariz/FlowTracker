@@ -17,6 +17,9 @@ const MAX_AGENDA = 200;
 const MAX_APARATOS = 10;
 /** Una devolución más vieja ya no se avisa: se ve al abrir la app. */
 const DEVOLUCION_RECIENTE_MS = 7 * DIA_MS;
+/** Con los 10 s de límite de cada envío, los dos intentos caben en los 30 s que
+ *  da `waitUntil` después de responder. */
+const REINTENTO_MS = 5_000;
 
 const fallo = (status, code, message) => Object.assign(new Error(message), { status, code });
 const recortado = (valor, max) => {
@@ -32,12 +35,19 @@ async function llavesDe(store, now) {
   return await store.pushKeys();
 }
 
-/** A todos los aparatos de una cuenta. ¿Le llegó a alguno? */
+/** Fallas que pasan: sin respuesta, demasiados envíos o el servicio caído. */
+const esPasajera = (estado) => estado === 0 || estado === 429 || estado >= 500;
+
+/** A todos los aparatos de una cuenta. ¿Le llegó a alguno?
+ *
+ *  Lo ya avisado se anota por cuenta y no por aparato: sin el segundo intento, al
+ *  que falló cuando otro sí lo recibió no le llegaba nunca. Si el primero llegó y
+ *  se perdió la respuesta, el mismo `tag` reemplaza el aviso en vez de sumar otro. */
 async function avisar(store, accountId, { title, body, tag, ruta }, opciones, now) {
   const aparatos = await store.pushSubscriptionsOf(accountId, now);
   if (!aparatos.length) return false;
   const llaves = await llavesDe(store, now);
-  const estados = await Promise.all(aparatos.map(async (aparato) => {
+  const enviar = async (aparato) => {
     /* El formato declarativo de WebKit: el iPhone puede mostrarlo sin despertar
        la app, y donde no se conoce lo lee `public/sw.js`. */
     const mensaje = { web_push: 8030, notification: { title, body, tag, lang: "es-PE", navigate: `${aparato.origin}/${ruta}` } };
@@ -45,7 +55,13 @@ async function avisar(store, accountId, { title, body, tag, ruta }, opciones, no
     // El aparato quitó el permiso o borró la app: no se le escribe más.
     if (estado === 404 || estado === 410) await store.deletePushSubscription(accountId, aparato.endpoint);
     return estado;
-  }));
+  };
+  const estados = await Promise.all(aparatos.map(enviar));
+  const pendientes = aparatos.filter((_, i) => esPasajera(estados[i]));
+  if (pendientes.length) {
+    await new Promise((listo) => setTimeout(listo, REINTENTO_MS));
+    estados.push(...await Promise.all(pendientes.map(enviar)));
+  }
   return estados.some((estado) => estado >= 200 && estado < 300);
 }
 

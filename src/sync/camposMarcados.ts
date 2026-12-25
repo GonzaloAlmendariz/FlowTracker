@@ -59,20 +59,34 @@ const HECHOS: ReadonlySet<string> = new Set(["checkpoints", "statements"]);
  *  un día en un aparato y pagar otro en el otro no se pisan. Su clave es la fecha o el
  *  mes. Que la lista exista o no es la forma de pago, y eso va con su grupo. */
 const PAGOS: ReadonlyMap<string, "date" | "month"> = new Map([["schedule", "date"], ["installmentsOn", "month"]]);
+/** Listas y mapas donde dos aparatos agregan cosas distintas a la vez: las fechas de un
+ *  fijo, los valores de una inversión, lo acordado para cada ciclo de la casa. Cada
+ *  entrada lleva su marca (`skippedDates/<fecha>`), como un punto de partida. */
+const LISTAS: ReadonlyMap<string, "texto" | "fecha" | "mapa"> = new Map([
+  ["skippedDates", "texto"], ["partialDates", "texto"], ["tags", "texto"], ["distinctFrom", "texto"],
+  ["valuations", "fecha"], ["capByCycle", "mapa"], ["saldoCredit", "mapa"]
+] as const);
 const esTarjeta = (registro: object) => "closingDay" in registro;
 const esPrestamo = (registro: object) => "installmentMinor" in registro;
 const esJunta = (registro: object) => "quotaMinor" in registro;
+const esMeta = (registro: object) => "targetMode" in registro;
+/* De un ahorro, el objetivo, de dónde sale el dinero y lo ya usado son tres cosas. */
+const gruposDeMeta = new Map<string, string>([
+  ...["targetAmountMinor", "targetMode", "monthsOfExpenses", "monthlyPayments"].map((campo) => [campo, "targetAmountMinor"] as const),
+  ...["funding", "backingAccountId", "currency", "shared", "ownerProfileId", "participantProfileIds"].map((campo) => [campo, "funding"] as const),
+  ...["usedMinor", "usedAt", "archived"].map((campo) => [campo, "usedMinor"] as const)
+]);
 const esCuenta = (registro: object) => "openingBalanceMinor" in registro;
 const tieneHechos = (registro: object) => esTarjeta(registro) || esPrestamo(registro) || esCuenta(registro);
+const porEntradas = (campo: string, registro: object) => LISTAS.has(campo) || (HECHOS.has(campo) && tieneHechos(registro));
 const grupoComun = (campo: string): string => grupos.get(campo) ?? campo;
 const grupoDe = (campo: string, registro: object): string =>
-  (esTarjeta(registro) ? gruposDeTarjeta : esPrestamo(registro) ? gruposDePrestamo : esJunta(registro) ? gruposDeJunta : undefined)?.get(campo) ?? grupoComun(campo);
+  (esTarjeta(registro) ? gruposDeTarjeta : esPrestamo(registro) ? gruposDePrestamo : esJunta(registro) ? gruposDeJunta : esMeta(registro) ? gruposDeMeta : undefined)?.get(campo) ?? grupoComun(campo);
 
-/** Las colecciones que se funden por campo. Metas y bienes no: sus campos
- *  dependen unos de otros. Las tarjetas y los préstamos sí, porque una persona
- *  usa varios aparatos y una de las dos correcciones se perdía sin aviso. */
+/** Las colecciones que se funden por campo: una persona usa varios aparatos y una
+ *  de las dos correcciones se perdía sin aviso. */
 const POR_CAMPO: ReadonlySet<string> = new Set<SyncArrayKey>([
-  "movements", "accounts", "creditCards", "loans", "categories", "categoryGroups", "recurringRules", "householdPlan", "householdAgreements", "juntas"
+  "movements", "accounts", "creditCards", "loans", "categories", "categoryGroups", "recurringRules", "householdPlan", "householdAgreements", "savingsGoals", "assets", "juntas"
 ]);
 
 const SIN_CAMPO = new Set(["id", "updatedAt", "createdAt", "fieldUpdatedAt", "bornAt"]);
@@ -118,8 +132,8 @@ export function marcarRegistro<T extends Versioned>(previo: T, siguiente: T): T 
        no se actualizó. */
     marcas[grupoComun(campo)] = siguiente.updatedAt;
     marcas[grupoDe(campo, siguiente)] = siguiente.updatedAt;
-    if (tieneHechos(siguiente) && HECHOS.has(campo)) {
-      const [antes, ahora] = [hechosDe(a[campo]), hechosDe(b[campo])];
+    if (porEntradas(campo, siguiente)) {
+      const [antes, ahora] = [entradasDe(campo, a[campo]), entradasDe(campo, b[campo])];
       for (const id of new Set([...antes.keys(), ...ahora.keys()])) if (!igual(antes.get(id), ahora.get(id))) marcas[`${campo}/${id}`] = siguiente.updatedAt;
     }
     const clave = esPrestamo(siguiente) ? PAGOS.get(campo) : undefined;
@@ -195,6 +209,17 @@ export function traerCambios<T extends Versioned>(registro: T, antes: T | undefi
   const salida: Suelto = { ...suelto(registro) };
   for (const campo of campos) {
     if (!cambiados.has(grupoDe(campo, registro))) continue;
+    if (LISTAS.has(campo)) {
+      const [antesDe, ahora, juntas] = [entradasDe(campo, a[campo]), entradasDe(campo, b[campo]), entradasDe(campo, salida[campo])];
+      for (const id of new Set([...antesDe.keys(), ...ahora.keys()])) {
+        if (igual(antesDe.get(id), ahora.get(id))) continue;
+        if (ahora.has(id)) juntas.set(id, ahora.get(id)); else juntas.delete(id);
+      }
+      const lista = listaDe(campo, juntas) ?? b[campo];
+      if (lista === undefined) delete salida[campo];
+      else salida[campo] = lista;
+      continue;
+    }
     if (b[campo] === undefined) delete salida[campo];
     else salida[campo] = b[campo];
   }
@@ -251,7 +276,7 @@ function fundirContenido<T extends Versioned>(x: T, y: T, enteros: (x: T, y: T) 
   const campos = new Set([...Object.keys(a), ...Object.keys(b)]);
   const porGrupo = new Map<string, string[]>();
   for (const campo of campos) {
-    if (SIN_CAMPO.has(campo) || (tieneHechos(x) && HECHOS.has(campo))) continue;
+    if (SIN_CAMPO.has(campo) || porEntradas(campo, x)) continue;
     const grupo = grupoDe(campo, x);
     porGrupo.set(grupo, [...(porGrupo.get(grupo) ?? []), campo]);
   }
@@ -270,14 +295,15 @@ function fundirContenido<T extends Versioned>(x: T, y: T, enteros: (x: T, y: T) 
       else salida[campo] = elegido[campo];
     }
   }
-  if (tieneHechos(x)) for (const campo of HECHOS) {
+  for (const campo of [...HECHOS, ...LISTAS.keys()]) {
+    if (!porEntradas(campo, x) || (a[campo] === undefined && b[campo] === undefined)) continue;
     const hechos = igual(a[campo], b[campo]) ? a[campo] : juntarHechos(campo, a, b, mx, my);
     if (hechos === undefined) delete salida[campo];
     else salida[campo] = hechos;
     /* Un aparato sin actualizar se queda con la lista entera de quien tenga la
        marca más nueva de la cuenta. Si esa lista no es la junta, la junta lleva una
        marca mayor: si no, cada aparato devolvería la suya sin acabar. */
-    if (campo !== "checkpoints" || !esCuenta(x) || esPrestamo(x)) continue;
+    if (!LISTAS.has(campo) && (campo !== "checkpoints" || !esCuenta(x) || esPrestamo(x))) continue;
     const grupo = grupoDe(campo, x);
     const [tx, ty] = [mx[grupo] ?? mx[TODO], my[grupo] ?? my[TODO]];
     const ultima = Math.max(tx, ty);
@@ -322,20 +348,36 @@ function fundirContenido<T extends Versioned>(x: T, y: T, enteros: (x: T, y: T) 
 interface Hecho { id: string; at: number }
 const hechosDe = (lista: unknown): Map<string, Hecho> => new Map(((lista ?? []) as Hecho[]).map((hecho) => [hecho.id, hecho]));
 
-/** Cada hecho por su propia marca. Uno sin marca es de antes de la última
- *  escritura entera. En un empate gana el que existe. */
-function juntarHechos(campo: string, a: Suelto, b: Suelto, mx: Record<string, number>, my: Record<string, number>): Hecho[] | undefined {
-  const [deA, deB] = [hechosDe(a[campo]), hechosDe(b[campo])];
-  const juntos: Hecho[] = [];
+/** Las entradas de una lista o un mapa, cada una con lo que la identifica. */
+function entradasDe(campo: string, valor: unknown): Map<string, unknown> {
+  const forma = LISTAS.get(campo);
+  if (!forma) return hechosDe(valor);
+  if (forma === "mapa") return new Map(Object.entries((valor ?? {}) as Suelto));
+  return new Map(((valor ?? []) as unknown[]).map((uno) => [forma === "texto" ? String(uno) : (uno as { date: string }).date, uno]));
+}
+
+function listaDe(campo: string, entradas: Map<string, unknown>): unknown {
+  if (!entradas.size) return undefined;
+  if (!LISTAS.has(campo)) return ([...entradas.values()] as Hecho[]).sort((p, q) => p.at - q.at || (p.id < q.id ? -1 : 1));
+  const orden = [...entradas].sort(([p], [q]) => (p < q ? -1 : p > q ? 1 : 0));
+  return LISTAS.get(campo) === "mapa" ? Object.fromEntries(orden) : orden.map(([, uno]) => uno);
+}
+
+/** Cada entrada por su propia marca. Una sin marca es de antes de la última
+ *  escritura entera. En un empate gana la que existe. */
+function juntarHechos(campo: string, a: Suelto, b: Suelto, mx: Record<string, number>, my: Record<string, number>): unknown {
+  const [deA, deB] = [entradasDe(campo, a[campo]), entradasDe(campo, b[campo])];
+  const juntos = new Map<string, unknown>();
   for (const id of new Set([...deA.keys(), ...deB.keys()])) {
     const [uno, otro] = [deA.get(id), deB.get(id)];
     const tx = mx[`${campo}/${id}`] ?? mx[TODO];
     const ty = my[`${campo}/${id}`] ?? my[TODO];
     const elegido = tx !== ty ? (tx > ty ? uno : otro)
-      : uno && otro ? (JSON.stringify(uno) >= JSON.stringify(otro) ? uno : otro) : uno ?? otro;
-    if (elegido) juntos.push(elegido);
+      : uno !== undefined && otro !== undefined ? (JSON.stringify(uno) >= JSON.stringify(otro) ? uno : otro) : uno ?? otro;
+    if (elegido !== undefined) juntos.set(id, elegido);
   }
-  return juntos.length ? juntos.sort((p, q) => p.at - q.at || (p.id < q.id ? -1 : 1)) : undefined;
+  // Una lista que quedó vacía se conserva vacía si alguno la tenía: `valuations` es obligatoria.
+  return listaDe(campo, juntos) ?? (campo === "valuations" ? [] : undefined);
 }
 
 type Pago = Record<string, unknown>;
