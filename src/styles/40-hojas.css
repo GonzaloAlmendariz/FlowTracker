@@ -80,7 +80,7 @@
 :root:root:root .detail-body :is(form .house-seg, form .scope-chips.rule-when, .field > .scope-chips):not(#x) { box-sizing: border-box; align-items: stretch; min-height: var(--campo-de-hoja); }
 
 /* ---- El aviso y el pie --------------------------------------------------- */
-:root:root:root :is(.detail-aviso, .detail-foot):empty { display: none; }
+:root:root:root .detail-aviso:empty, :root:root:root .detail-foot:empty { display: none; }
 :root:root:root .detail-sheet.is-preguntando > .detail-foot { display: none; }
 :root:root .detail-discard { background: var(--color-surface-canvas); }
 :root:root .detail-discard .inline-delete-confirm { padding: var(--space-3) var(--hoja-borde) max(var(--space-4), env(safe-area-inset-bottom)); }

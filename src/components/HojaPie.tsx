@@ -14,6 +14,7 @@
  * principal a la derecha; un error o una nota, en su renglón, encima. */
 import { createContext, useContext, useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { anotarPieNuevo } from "../lib/salida";
 
 /** Dónde se dibuja el pie. `undefined`: no hay hoja; `null`: aún no se monta. */
 export const PieDeLaHoja = createContext<HTMLElement | null | undefined>(undefined);
@@ -33,6 +34,7 @@ export function HojaPie({ children, className }: {
     if (!form.id) form.id = id;
     for (const boton of sitio.querySelectorAll('button[type="submit"]')) boton.setAttribute("form", form.id);
   });
+  useLayoutEffect(() => { if (sitio) anotarPieNuevo(sitio); }, [sitio]);
   if (sitio === undefined) return className ? <div className={className}>{children}</div> : <>{children}</>;
   return <><span ref={lugar} hidden />{sitio && createPortal(children, sitio)}</>;
 }
