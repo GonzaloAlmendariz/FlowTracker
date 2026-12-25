@@ -235,7 +235,8 @@ export const accountBalance = (doc: ProfileDocument, accountId: string, asOf?: s
  * movimiento se refecha. */
 export const movementsBeforeOpening = (doc: ProfileDocument, accountId: string): number => {
   const account = accountById(doc, accountId);
-  if (!account) return 0;
+  // Con un punto de partida ese mismo día, lo anterior ya está en el saldo declarado.
+  if (!account || account.checkpoints?.some((cp) => cp.date === account.openingAsOf)) return 0;
   return liveMovements(doc).filter((m) => {
     if (compareISO(m.date, account.openingAsOf) >= 0) return false;
     if (m.kind === "income") return m.accountId === accountId;

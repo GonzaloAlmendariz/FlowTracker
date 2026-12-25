@@ -9,7 +9,7 @@ import { cardTone } from "./CardCarousel";
 import { CardsOverview } from "./CardsOverview";
 import { CardDebt, CardLine, CardTrend } from "./CardSummary";
 import { DebtCalendar } from "./DebtCalendar";
-import { ArchiveAccountForm, ArchivedAccounts } from "./ArchivarCuenta";
+import { ArchiveAccountForm, ArchivedAccountDetail, ArchivedAccounts } from "./ArchivarCuenta";
 import { CuotasTira } from "./CuotasTira";
 import { NuevaTarjetaForm } from "./NuevaTarjetaForm";
 import { InstallmentCalendar } from "./InstallmentCalendar";
@@ -153,7 +153,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
   const [currencyCode, setCurrencyCode] = useState("PEN");
   const [opening, setOpening] = useState("");
   const [accountScreen, setAccountScreen] = useState<{ id: string; step: "detalle" | "editar" | "retirar" } | null>(null);
-  useFichaPedida((id) => accounts.some((account) => account.id === id), (id) => setAccountScreen({ id, step: "detalle" }));
+  useFichaPedida((id) => doc.accounts.some((account) => account.id === id && account.deletedAt == null), (id) => setAccountScreen({ id, step: "detalle" }));
   const [worthOpen, setWorthOpen] = useState<string | null>(null);
   /* Una sola cifra de patrimonio con su moneda dentro (referentes: Revolut;
      distribución: «cada cifra una vez»). Antes eran tres bandas seguidas
@@ -192,6 +192,8 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
       currency: currencyCode,
       openingBalanceMinor: openingMinor ?? 0,
       openingAsOf: todayISO(),
+      // «Saldo de hoy»: lo que se registre después con fecha anterior ya está descontado.
+      balanceIsToday: !isShared && opening.trim() !== "",
       colorRole: kind === "cash" ? "other" : kind === "wallet" ? "services" : "income",
       iconKey: kind === "wallet" ? "wallet" : kind === "cash" ? "cash" : "bank"
     });
@@ -213,6 +215,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
    * navegación nueva ya no alcanza; vuelven aquí. */
   const liquidityOf = new Map(liquidity.map((item) => [item.currency, item]));
   const openAccount = accounts.find((account) => account.id === accountScreen?.id);
+  const archivedAccount = doc.accounts.find((account) => account.id === accountScreen?.id && account.deletedAt == null && account.archived);
   const [leftArchive, setLeftArchive] = useState(false);
   const closeAccount = () => { setLeftArchive(false); setAccountScreen(null); };
 
@@ -299,7 +302,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
             </section>
             ))
           ) : <PanelEmpty title="Sin cuentas" detail="Banco, efectivo o billetera digital." actionLabel="Nueva cuenta" actionId="new-account" onAction={openAccountForm} />}
-          <ArchivedAccounts doc={doc} />
+          <ArchivedAccounts doc={doc} onOpen={(id) => setAccountScreen({ id, step: "detalle" })} />
         </div>
       </DomainPanel>
 
@@ -346,6 +349,10 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
             liquidity={liquidityOf.get(worthOpen)} combined={combinedNetWorth}
             receivable={pendingReceivables.find((amount) => amount.currency === worthOpen)} receivableCount={openReceivables.length} />
         )}
+      </DetailSheet>
+
+      <DetailSheet open={Boolean(archivedAccount)} title={archivedAccount?.name ?? ""} onClose={closeAccount}>
+        {archivedAccount && <ArchivedAccountDetail key={archivedAccount.id} doc={doc} accountId={archivedAccount.id} onDone={closeAccount} />}
       </DetailSheet>
 
       <DetailSheet open={Boolean(openAccount)} onClose={closeAccount}

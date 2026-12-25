@@ -2528,7 +2528,9 @@ export class FlowStore {
   }
 
   // ---- accounts ----
-  upsertAccount(account: Partial<Account> & { name: string; currency: string; id?: string }): boolean {
+  /** `balanceIsToday`: el saldo de una cuenta nueva se guarda también como punto de
+   *  partida, y lo que se registre después con fecha anterior ya no lo cambia. */
+  upsertAccount({ balanceIsToday, ...account }: Partial<Account> & { name: string; currency: string; id?: string; balanceIsToday?: boolean }): boolean {
     const doc = this.snapshot.document;
     const profile = this.snapshot.registry.profiles.find((candidate) => candidate.id === doc.profileId);
     if (!profile) return this.reject("El perfil activo no existe.", "blocked");
@@ -2552,6 +2554,7 @@ export class FlowStore {
       currency: account.currency,
       openingBalanceMinor: account.openingBalanceMinor ?? 0,
       openingAsOf: account.openingAsOf ?? todayISO(),
+      checkpoints: balanceIsToday ? [{ id: uid("cp"), date: todayISO(), at: t, balanceMinor: account.openingBalanceMinor ?? 0 }] : undefined,
       colorRole: account.colorRole ?? "custom",
       iconKey: account.iconKey ?? "bank",
       emoji: account.emoji,
@@ -2584,9 +2587,12 @@ export class FlowStore {
         if (balanceMinor < 0) return this.reject("El saldo es negativo. Corrígelo antes de archivar la cuenta.", "blocked");
         if (!target || target.currency !== currency) return this.reject("Elige una cuenta de la misma moneda.");
         const input: MovementInput = { kind: "transfer", amountMinor: balanceMinor, date: today, note: `Saldo de ${name}`, from: { kind: "account", id }, to: { kind: "account", id: target.id } };
-        const check = validateMovement(input, doc);
+        // Una ya archivada, con saldo de antes, también lo puede trasladar.
+        const check = validateMovement(input, { ...doc, accounts: doc.accounts.map((account) => (account.id === id ? { ...account, archived: false } : account)) });
         if (!check.ok) return this.reject(check.errors[0]);
-        doc = { ...doc, movements: [{ ...input, id: uid("mov"), createdAt: t, updatedAt: t } as Movement, ...doc.movements] };
+        // El mismo id en dos aparatos que archivan a la vez: el saldo se traslada una sola vez.
+        const transferId = idDerivado("archivo", [id], (used) => doc.movements.some((m) => m.id === used));
+        doc = { ...doc, movements: [{ ...input, id: transferId, createdAt: t, updatedAt: t } as Movement, ...doc.movements] };
       } else {
         doc = { ...doc, accounts: doc.accounts.map((account) => account.id === id ? { ...account, checkpoints: [...(account.checkpoints ?? []), { id: uid("cp"), date: today, at: t, balanceMinor: 0 }], updatedAt: t } : account) };
       }
@@ -2603,6 +2609,17 @@ export class FlowStore {
     const doc = this.snapshot.document;
     if (!doc.accounts.some((account) => account.id === id && account.deletedAt == null && account.archived)) return this.reject("Esa cuenta ya no está archivada.");
     return this.commit({ ...doc, accounts: doc.accounts.map((account) => account.id === id ? { ...account, archived: false, updatedAt: now() } : account) });
+  }
+
+  /** Elimina una cuenta archivada que ningún movimiento usa, tenga o no saldo. Con
+   *  movimientos se conserva: es el nombre de su historial. */
+  removeArchivedAccount(id: string): boolean {
+    const doc = this.snapshot.document;
+    if (!doc.accounts.some((account) => account.id === id && account.deletedAt == null && account.archived)) return this.reject("Esa cuenta ya no está archivada.");
+    const usada = dependientesVivos(doc, { account: id });
+    if (usada) return this.reject(usada, "blocked");
+    if (accountInUse(doc, id)) return this.reject("La cuenta tiene movimientos y se conserva archivada.", "blocked");
+    return this.commit({ ...doc, accounts: tombstone(doc.accounts, id) });
   }
 
   /* Retomar desde hoy (2026-12-12). Declara el saldo de una o varias cuentas
@@ -2718,7 +2735,9 @@ export class FlowStore {
       accounts: doc.accounts.map((account) => {
         const balanceMinor = byId.get(account.id);
         if (balanceMinor == null) return account;
-        if (!accountInUse(doc, account.id) && !account.checkpoints?.length) return { ...account, openingBalanceMinor: balanceMinor, openingAsOf: today, updatedAt: t };
+        // El punto de partida va también en una cuenta sin uso: es el saldo de hoy, y un
+        // gasto que se registre después con fecha anterior ya está descontado.
+        if (!accountInUse(doc, account.id) && !account.checkpoints?.length) return { ...account, openingBalanceMinor: balanceMinor, openingAsOf: today, checkpoints: [{ id: uid("cp"), date: today, at: t, balanceMinor }], updatedAt: t };
         const date = account.openingAsOf > today ? account.openingAsOf : today;
         return { ...account, checkpoints: [...(account.checkpoints ?? []), { id: uid("cp"), date, at: t, balanceMinor }], updatedAt: t };
       }),
