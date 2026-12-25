@@ -1788,6 +1788,19 @@ const paymentsToLoan = (doc: ProfileDocument, loanId: string): { id: string; dat
 /** Lo que un acuerdo tomó de una tarjeta: baja su deuda sin tocar ninguna
  *  cuenta. No es un pago, y quien sume pagos tiene que saltarlo. */
 export const isDebtMove = (m: Movement): boolean => m.kind === "transfer" && m.from.kind === "loan" && m.to.kind === "card";
+/** El acuerdo al que ya pasó una deuda que `despues` baja. Quitarla deja la tarjeta con un
+ *  saldo a favor que no existe, o esconde una compra posterior. Un ajuste de deuda posterior
+ *  al acuerdo ya resume esos días: entonces la deuda de hoy no cambia y no hay nada que cuidar. */
+export const agreementOverdrawn = (antes: ProfileDocument, despues: ProfileDocument): Loan | undefined => {
+  for (const m of liveMovements(despues)) {
+    if (m.kind !== "transfer" || !isDebtMove(m)) continue;
+    const loan = (despues.loans ?? []).find((item) => item.id === m.from.id && isLive(item));
+    const lane = ledgerCurrency(despues, m.to);
+    const lower = (asOf?: string) => cardDebt(despues, m.to.id, asOf, lane) < cardDebt(antes, m.to.id, asOf, lane);
+    if (loan && lower() && lower(m.date) && cardDebt(despues, m.to.id, m.date, lane) < 0) return loan;
+  }
+  return undefined;
+};
 export const agreementSources = (doc: ProfileDocument, loanId: string): TransferMovement[] =>
   liveMovements(doc).filter((m): m is TransferMovement => m.kind === "transfer" && isDebtMove(m) && legIs(m.from, "loan", loanId, doc));
 

@@ -67,15 +67,21 @@ function SaldoFila({ id, name, emoji, currency, value, placeholder = "Sin cambio
 const Dato = ({ name, note, figure }: { name: ReactNode; note?: ReactNode; figure: ReactNode }) => <div className="saldos-dato"><span>{name}{note && <small>{note}</small>}</span><strong>{figure}</strong></div>;
 
 /** Lo vencido, pendiente o ya pagado. «Pendiente» viene elegido porque es lo que la app ya dice. */
-function Vencido({ name, note, amount, paid, onChange }: { name: string; note: string; amount: string; paid: boolean; onChange: (paid: boolean) => void }) {
+function Vencido({ name, note, amount, paid, after, onPay, onChange }: { name: string; note: string; amount: string; paid: boolean; /** Lo que se debe al guardar «Pagado». */ after: { name: string; figure: string }; /** Registrar el pago desde una cuenta, en vez de solo bajar la deuda. */ onPay?: () => void; onChange: (paid: boolean) => void }) {
   return (
     <div className="saldos-vencida">
-      <Dato name={name} note={paid ? "Ya descontado del saldo de tus cuentas" : note} figure={amount} />
+      <Dato name={name} note={note} figure={amount} />
       <div className="scope-chips selector-moneda" role="radiogroup" aria-label={name}>
         {([[false, "Pendiente"], [true, "Pagado"]] as const).map(([value, label]) => (
           <button key={label} type="button" role="radio" aria-checked={paid === value} className={`scope-chip ${paid === value ? "is-on" : ""}`.trim()} onClick={() => onChange(value)}>{label}</button>
         ))}
       </div>
+      {paid && (
+        <div className="saldos-efecto" role="status">
+          <Dato name={after.name} note="El saldo de tus cuentas no cambia" figure={after.figure} />
+          {onPay && <button type="button" className="button-secondary" onClick={onPay}>Registrar pago desde una cuenta</button>}
+        </div>
+      )}
     </div>
   );
 }
@@ -178,13 +184,15 @@ function Resultado({ doc, saved, today, onUndo, onDone, onAnotar }: { doc: Profi
   );
 }
 
-export function RetakeSheet({ doc, open, only, onClose, onDone }: {
+export function RetakeSheet({ doc, open, only, onClose, onDone, onPay }: {
   doc: ProfileDocument;
   open: boolean;
   /** Sólo esta cuenta, tarjeta o préstamo. Sin él, todos los saldos. */
   only?: RetakeTarget;
   onClose: () => void;
   onDone?: (message: string) => void;
+  /** Con una sola tarjeta o préstamo: abre su hoja de pago. */
+  onPay?: () => void;
 }) {
   const formId = useId();
   const today = todayISO();
@@ -283,7 +291,7 @@ export function RetakeSheet({ doc, open, only, onClose, onDone }: {
       ...cardChanges.map(({ row, debt, paidMinor }) => ({ key: row.key, name: nombre(row), minor: debt - row.appMinor + paidMinor, currency: row.currency })),
       ...loanChanges.map(({ row, balance, paidMinor }) => ({ key: row.key, name: row.name, minor: balance - row.appMinor + paidMinor, currency: row.currency }))
     ].filter((one) => one.minor !== 0);
-    return { input, cardChanges, diferencias, count: accountChanges.length + byCard.size + loanChanges.length };
+    return { input, cardChanges, loanBalances: new Map(loanChanges.map(({ row, balance }) => [row.key, balance])), diferencias, count: accountChanges.length + byCard.size + loanChanges.length };
   };
   const quieto = leer(settled);
   const exceso = quieto.cardChanges.find((change) => change.closed > Math.max(0, change.debt));
@@ -295,6 +303,7 @@ export function RetakeSheet({ doc, open, only, onClose, onDone }: {
     return retakenDocument(doc, { cards: quieto.input.cards }, today, Date.now(), (prefix) => `${prefix}-previa-${n += 1}`);
   }, [doc, settled, paid, plans, today]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const pagar = onPay && (() => { close(); onPay(); });
   const reset = () => { setValues({}); setSettled({}); setPaid({}); setPlans({}); setEditingPlan({}); setError(undefined); setSkipMissed(true); setSaved(null); };
   const close = () => { reset(); onClose(); };
   const revisar = () => { close(); window.location.hash = "movimientos/todos"; };
@@ -357,6 +366,7 @@ export function RetakeSheet({ doc, open, only, onClose, onDone }: {
           </div>
         )}
         {row.lateMinor > 0 && <Vencido name="Deuda vencida" note={`Desde el ${dayMonthLabel(row.lateSince!)}`} amount={formatMoney(row.lateMinor, row.currency)} paid={paid[row.key] === true}
+          after={{ name: "Deuda total después", figure: formatMoney(change?.debt ?? row.appMinor, row.currency) }} onPay={pagar}
           onChange={(next) => { setPaid((prev) => ({ ...prev, [row.key]: next })); setError(undefined); }} />}
       </div>
     );
@@ -367,6 +377,7 @@ export function RetakeSheet({ doc, open, only, onClose, onDone }: {
       <SaldoFila id={`${formId}-${row.key}`} name="Saldo pendiente" currency={row.currency} value={values[row.key] ?? ""} onChange={(value) => set(row.key, value)} onSettle={settle}
         {...lectura(parse(settled, row.key, row.currency), row.appMinor, row.currency)} />
       {row.lateMinor > 0 && <Vencido name={row.lateCount === 1 ? `Cuota del ${dayMonthLabel(row.lateSince!)}` : `${row.lateCount} cuotas desde el ${dayMonthLabel(row.lateSince!)}`} note={row.lateCount === 1 ? "Vencida, sin pago registrado" : "Vencidas, sin pago registrado"} amount={formatMoney(row.lateMinor, row.currency)} paid={paid[row.key] === true}
+        after={{ name: "Saldo pendiente después", figure: formatMoney(quieto.loanBalances.get(row.key) ?? row.appMinor, row.currency) }} onPay={pagar}
         onChange={(next) => { setPaid((prev) => ({ ...prev, [row.key]: next })); setError(undefined); }} />}
     </div>
   );

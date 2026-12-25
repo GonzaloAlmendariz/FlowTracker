@@ -1,9 +1,12 @@
 /* El voucher dentro del diálogo del movimiento: ver, añadir y quitar. En un
  * movimiento nuevo los archivos esperan a que se guarde (todavía no tiene id);
- * en uno existente se guardan al elegirlos. Siempre sólo en este dispositivo. */
+ * en uno existente se guardan al elegirlos. Quitar uno guardado espera a que se
+ * guarde el movimiento; donde no hay qué guardar, se ofrece «Deshacer». Siempre
+ * sólo en este dispositivo. */
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { addAttachment, esAdjuntable, removeAttachment } from "../data/attachments";
+import { addAttachment, esAdjuntable, putAttachments, takeOutAttachments } from "../data/attachments";
+import { publishAviso } from "../account/session";
 import { IconAdd, IconClose, IconPhoto } from "../visual-kit/icons";
 import { nombreDelAparato } from "../account/device";
 import { MiniaturaVoucher, useUrlDe } from "./MiniaturaVoucher";
@@ -20,17 +23,29 @@ function Thumb({ voucher, onOpen, onRemove }: { voucher: Voucher; onOpen: () => 
   );
 }
 
-export function AttachmentField({ profileId, movementId, pending, onPendingChange, label = "Voucher" }: {
+const NINGUNO: readonly string[] = [];
+
+const quitarAhora = async (voucher: Voucher) => {
+  const rows = await takeOutAttachments([voucher.id]);
+  if (rows.length) publishAviso({ message: "Archivo eliminado.", onUndo: () => { void putAttachments(rows); } });
+};
+
+export function AttachmentField({ profileId, movementId, pending, onPendingChange, removed = NINGUNO, onRemove, label = "Voucher" }: {
   profileId: string;
   /** Presente al editar: los archivos se guardan de inmediato. */
   movementId?: string;
   pending: File[];
   onPendingChange: (files: File[]) => void;
+  /** Los guardados que se quitarán al guardar el formulario. */
+  removed?: readonly string[];
+  /** Sin ella no hay formulario que guardar: se quita en el momento. */
+  onRemove?: (id: string) => void;
   label?: string;
 }) {
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
-  const saved = useVouchersDe(profileId, movementId);
+  const stored = useVouchersDe(profileId, movementId);
+  const saved = useMemo(() => stored.filter((voucher) => !removed.includes(voucher.id)), [stored, removed]);
   const [error, setError] = useState<string>();
   const [viendo, setViendo] = useState<number | null>(null);
   const [encima, setEncima] = useState(false);
@@ -74,7 +89,7 @@ export function AttachmentField({ profileId, movementId, pending, onPendingChang
       <span id={`${inputId}-label`}>{label} <small>{count ? `solo en ${nombreDelAparato(true)}, sin copia` : `opcional, solo en ${nombreDelAparato(true)}`}</small></span>
       <ul className="attachment-list" aria-labelledby={`${inputId}-label`}>
         {vouchers.map((voucher, i) => <Thumb key={voucher.id} voucher={voucher} onOpen={() => setViendo(i)}
-          onRemove={() => { if (i < saved.length) void removeAttachment(voucher.id); else onPendingChange(pending.filter((_, n) => n !== i - saved.length)); }} />)}
+          onRemove={() => { if (i < saved.length) { if (onRemove) onRemove(voucher.id); else void quitarAhora(voucher); } else onPendingChange(pending.filter((_, n) => n !== i - saved.length)); }} />)}
         {/* Un botón de verdad que abre el selector: el `input` de archivo queda
             fuera del orden de tabulación para no tener dos paradas. */}
         <li className={count ? "attachment-more" : "attachment-first"}>
