@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { definedPayment, knownCashForecast, loanDuesInRange, loanOpenPayment, loanReading, loanSchedule, overdueInstallments } from "../selectors";
 import { montosDelPago, upcomingPayments } from "../readings";
 import { plannedInRange } from "../plannedDates";
-import { buildReminders } from "../../lib/reminders";
+import { agendaDeAvisos, buildReminders } from "../../lib/reminders";
 import type { Loan } from "../model";
 import { account, emptyDoc, ref, transfer } from "./helpers";
 
@@ -74,5 +74,24 @@ describe("una cuota que cambia cada mes", () => {
   it("completa una cuota pagada en parte", () => {
     const doc = libro({ ...variable, openingAsOf: "2026-12-20" }, [["2026-12-22", 10_000]]);
     expect(loanOpenPayment(doc, doc.loans[0]!, HOY)).toEqual({ date: "2027-01-15", coveredMinor: 10_000 });
+  });
+});
+
+describe("los avisos de una deuda con una persona", () => {
+  const avisos = (date: string, over: Partial<Loan> = {}) => {
+    const doc = libro({ lenderKind: "person", schedule: [{ date }], ...over });
+    return { aqui: buildReminders(doc, HOY).filter((r) => r.id.startsWith("loan:l:")).map((r) => r.title), servidor: agendaDeAvisos(doc, HOY).map((a) => a.dueOn) };
+  };
+  it("un día que ya pasó no se avisa", () => {
+    expect(avisos("2026-12-15")).toEqual({ aqui: [], servidor: [] });
+  });
+  it.each([{}, { schedule: [{ date: HOY, open: true as const }] }])("el de hoy no llega mañana como vencido", (over) => {
+    const { aqui, servidor } = avisos(HOY, over);
+    expect(aqui).toEqual([expect.stringContaining("programado para hoy")]);
+    expect(servidor).toEqual([]);
+  });
+  it("el que falta se avisa, y el de un banco también si es hoy", () => {
+    expect(avisos("2026-12-30").servidor).toEqual(["2026-12-30"]);
+    expect(avisos(HOY, { lenderKind: "bank" }).servidor).toEqual([HOY]);
   });
 });
