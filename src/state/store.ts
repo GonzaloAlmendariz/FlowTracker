@@ -287,6 +287,10 @@ export class FlowStore {
   private screens = new Set<() => void>();
   private holdingScreens = false;
   private screensPending = false;
+  /** El próximo aviso a la pantalla lo causa la persona, aquí, y no otro aparato. */
+  private cambioPropio = false;
+  /** Quien dibuja un cambio propio (lib/movimiento.ts). Sin él se avisa y ya. */
+  alCambiarAqui: ((dibujar: () => void, trasLaHoja: boolean) => void) | null = null;
 
   subscribeScreen = (listener: () => void): (() => void) => {
     this.screens.add(listener);
@@ -301,12 +305,16 @@ export class FlowStore {
   }
 
   releaseScreens(): void {
-    if (this.screensPending) this.emitScreens();
+    if (this.screensPending) this.emitScreens(true);
   }
 
-  private emitScreens() {
+  private emitScreens(trasLaHoja = false) {
     this.screensPending = false;
-    for (const l of this.screens) l();
+    const propio = this.cambioPropio;
+    this.cambioPropio = false;
+    const avisar = () => { for (const l of this.screens) l(); };
+    if (propio && this.alCambiarAqui) this.alCambiarAqui(avisar, trasLaHoja);
+    else avisar();
   }
 
   private emit() {
@@ -352,6 +360,7 @@ export class FlowStore {
     if (!doc) return;
     this.clearUndoState();
     this.snapshot = { ...this.snapshot, document: doc, canUndo: false };
+    this.cambioPropio = false;
     this.emit();
   }
 
@@ -412,6 +421,7 @@ export class FlowStore {
       notice,
       canUndo: this.undoStack.length > 0
     };
+    this.cambioPropio = !opts.remote && opts.pushUndo !== false && antes.profileId === stamped.profileId;
     this.emit();
     this.broadcast(stamped.profileId, stamped.meta.updatedAt);
     return true;
@@ -815,6 +825,7 @@ export class FlowStore {
     this.undoCompanions.pop();
     this.undoTokens.pop();
     this.snapshot = { ...this.snapshot, document: prev, notice: null, canUndo: this.undoStack.length > 0 };
+    this.cambioPropio = true;
     this.emit();
     this.broadcast(prev.profileId, prev.meta.updatedAt);
     if (companion) this.broadcast(companion.profileId, companion.meta.updatedAt);

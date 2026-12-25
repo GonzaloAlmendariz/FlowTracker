@@ -97,7 +97,7 @@ export function TopSpendingPanel({ doc, readDoc = doc, currency = "PEN", today =
       <PanelHeading title="Mayores gastos"><span className="top-spending-scope">Sin gastos fijos</span></PanelHeading>
       <div className="panel-body">
         <div className="top-spending-total">
-          <strong><RollingMoney text={m(top.totalMinor)} /></strong>
+          <strong><RollingMoney rueda="gastos" text={m(top.totalMinor)} /></strong>
           {top.comparable && <span>{againstPrevious(top.toDateMinor, top.previousMinor, top.previousUntil, currency)}</span>}
         </div>
         <span className="personal-stack" role="img" aria-label={[...top.rows.map((row) => `${row.name} ${Math.round(share(row.amountMinor))}%`), ...(top.restMinor > 0 ? [`Otras ${Math.round(share(top.restMinor))}%`] : [])].join(", ")}>
@@ -195,7 +195,7 @@ export function CategoryExpenses({ doc, readDoc = doc, categoryId, groupId, curr
     <div className="limit-sheet" ref={start} tabIndex={-1} style={{ "--tono": subcategoryColor(category, doc.categoryGroups) } as CSSProperties}>
       <section className="limit-block">
         <div className="category-spent">
-          <span><strong><RollingMoney text={m(usedMinor)} /></strong></span>
+          <span><strong><RollingMoney rueda="gastado" text={m(usedMinor)} /></strong></span>
           <span>Desde el {dayMonthLabel(cycle.startDate)}</span>
         </div>
       </section>

@@ -131,7 +131,7 @@ export function PersonalCycleTop({ view, groups = [], simulation, doc, house, on
         <h2>{FIGURES.disponible.label} hoy</h2>
         <span className="payment-capacity-source">{sinSueldo ? faltanHoy ? "Faltante hoy, sin el sueldo previsto" : "Sin el sueldo previsto" : `${faltan > 0 ? "Faltante hasta" : "Hasta"} el ${dayMonthLabel(view.untilDate)}${salary ? ", con el sueldo previsto" : ""}`}</span>
         <div className={`personal-available-figure ${faltan > 0 ? "is-short" : ""}`.trim()}>
-          <strong><RollingMoney text={m(faltan > 0 ? faltan : view.availableMinor)} /></strong>
+          <strong><RollingMoney rueda={faltan > 0 ? "faltante" : "disponible"} text={m(faltan > 0 ? faltan : view.availableMinor)} /></strong>
         </div>
         {/* Con lo que vence MÁS GRANDE que lo que hay, la barra salía entera
             de color de alarma y no decía lo único que importa: cuánto falta

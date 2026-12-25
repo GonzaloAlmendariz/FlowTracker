@@ -1696,7 +1696,7 @@ function MonthCard({ doc, view, partidas, cycleName, lists }: { doc: ProfileDocu
         <h2>Gasto total de {cycleName}</h2>
         {inside && <span className="house-chip">Día {view.day} de {view.days}</span>}
       </header>
-      <p className="house-mes-figure"><strong><Cifra texto={m(spent)} /></strong>{byKind.length > 0 && <span>de {m(need)}{spent > need ? `, ${m(spent - need)} de exceso` : ""}</span>}</p>
+      <p className="house-mes-figure"><strong><Cifra rueda="gasto" texto={m(spent)} /></strong>{byKind.length > 0 && <span>de {m(need)}{spent > need ? `, ${m(spent - need)} de exceso` : ""}</span>}</p>
       {parts.length > 0 && (
         <>
           <span className="house-need-bar" role="img" aria-label={parts.map((entry) => `${entry.label} ${m(entry.planned)}, gastado ${m(entry.spent)}`).join("; ")}>
@@ -1932,7 +1932,7 @@ function HouseAvailableCard({ view, available, hasBudget, children, onOpenUpcomi
         <h2>Disponible en la cuenta común</h2>
         {until && <span className="house-chip is-date"><KindIcon kind="fecha" />Hasta el {dayMonthLabel(until)}</span>}
       </header>
-      <p className="house-mes-figure"><strong className={over ? "is-over" : undefined}><Cifra texto={`${over ? "−" : ""}${m(Math.abs(available.availableMinor))}`} /></strong></p>
+      <p className="house-mes-figure"><strong className={over ? "is-over" : undefined}><Cifra rueda="disponible" texto={`${over ? "−" : ""}${m(Math.abs(available.availableMinor))}`} /></strong></p>
       <Bar thick label={`Saldo de ${m(available.balanceMinor)}: ${m(available.paymentsMinor)} en pagos y ${m(available.returnsMinor)} en devoluciones pendientes`}
         segments={[
           { value: pct(Math.max(0, available.availableMinor), total), style: { background: UPCOMING_COLOR.deposito } },
