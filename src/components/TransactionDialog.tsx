@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useAtras } from "../lib/atras";
 import { useAnotarHoja } from "../lib/hojaAbierta";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { loadSession } from "../account/session";
@@ -14,6 +15,7 @@ import { Select, type SelectGroup } from "./Select";
 import { AttachmentField } from "./AttachmentField";
 import { ToqueIPhone } from "./ProductPrimitives";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
+import { useFocoPerdido } from "./focoPerdido";
 import { DateField } from "./DateField";
 import { TimeField } from "./TimeField";
 import { SALIDA_MS, sinMovimiento, useEsperaAlConfirmar, useToquesDeLaHoja } from "../lib/salida";
@@ -597,6 +599,8 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialType, initialRefund, initialMovement, draft]);
+  useFocoPerdido(open, () => closeRef.current?.closest<HTMLElement>('[role="dialog"]'), titleRef);
+  useAtras(open, () => { if (!closeRef.current?.closest(".is-leaving")) pedirCierreRef.current(); });
 
   if (!open) return null;
   /* U8.9: con algo escrito no se descarta sin preguntar. Vale para todas las

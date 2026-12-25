@@ -95,6 +95,7 @@ import { LockGate } from "./components/PasskeyLock";
 import { markBackup } from "./lib/deviceSafety";
 import { PorAnotarAviso, PorAnotarView } from "./components/PorAnotar";
 import { RefundNotices } from "./components/RefundNotices";
+import { HouseDepartures } from "./components/HouseDepartures";
 import { PorResolver } from "./components/PorResolver";
 import { DebtPlanner } from "./components/DebtPlanner";
 import { MonthReport } from "./components/MonthReport";
@@ -117,7 +118,7 @@ import { OUTLOOK_EVENT_DAYS, outlookEvents, paydayOutlook, salaryRulesOf } from 
 import { personalCycleView } from "./data/personalCycle";
 import { cyclePlan, groupAmount, groupPlan } from "./data/groupPlan";
 import { upcomingCycles } from "./data/upcomingCycles";
-import { afterExpense, type PlannedExpense } from "./data/afterExpense";
+import { bookWithExpense, afterExpense, type PlannedExpense } from "./data/afterExpense";
 import { claveDeCompra, comprasDeLaCasa, efectoEnCasa, franjaDelGasto, type GastoEnCurso } from "./data/franja";
 import { limitMessage, limitsCrossed, limitUses } from "./data/limits";
 import { deviceOwnerId, houseOf } from "./data/ownership";
@@ -310,13 +311,14 @@ export default function App() {
   const personalOutlook = useMemo(() => (personalActive ? paydayOutlook(doc, hoy, "PEN", personalOutlookEvents) : null), [personalActive, doc, personalOutlookEvents, hoy]);
   const houseTransfer = useMemo(() => (personalActive ? store.houseTransfer(doc.profileId) : undefined), [personalActive, doc, snapshot.registry]);
   const personalCycle = useMemo(() => (personalOutlook ? personalCycleView(doc, personalOutlook) : null), [doc, personalOutlook]);
-  const cyclesAhead = useCallback((count: number): UpcomingCycleRow[] => {
+  const cyclesAhead = useCallback((count: number, /** Con este gasto encima, antes de guardarlo. */ expense?: PlannedExpense): UpcomingCycleRow[] => {
     if (!personalCycle) return [];
+    const con = expense ? bookWithExpense(doc, expense) : { book: doc, house: undefined };
     const from = personalCycle.range.startDate;
-    return upcomingCycles(doc, {
+    return upcomingCycles(con.book, {
       salaryRules: salaryRulesOf(doc, "PEN", todayISO()),
       from, today: todayISO(),
-      shares: sharedProfileForCategories ? store.householdShareByCycle(personalCycle.range.monthKey, count, "PEN") : [],
+      shares: sharedProfileForCategories ? store.householdShareByCycle(personalCycle.range.monthKey, count, "PEN", todayISO(), con.house) : [],
       count,
       groups: groupPlan(spendDoc, financialMonthKeyOf(todayISO(), doc.preferences.startDayOfMonth ?? 1), "PEN")
     });
@@ -844,6 +846,7 @@ export default function App() {
   const deshacerAccion = useCallback(() => {
     const token = store.undoToken();
     return {
+      token,
       label: "Deshacer",
       run: () => {
         const undone = store.undoIf(token);
@@ -855,6 +858,13 @@ export default function App() {
       }
     };
   }, [reponerVouchers]);
+
+  /* Con un cambio más reciente, el «Deshacer» del aviso anterior ya no puede actuar:
+     se retira, para que no parezca el del cambio nuevo. */
+  const undoable = store.undoToken();
+  useEffect(() => {
+    setToast((aviso) => (aviso?.action && aviso.action.token !== undefined && aviso.action.token !== store.undoToken() ? null : aviso));
+  }, [undoable, toast]);
 
   /* Guardar desde la hoja de registro: se escribe YA, la hoja empieza a irse y
      recién después se recalculan las pantallas, en un solo dibujo. Si no se
@@ -1548,15 +1558,15 @@ export default function App() {
             {/* U6: un fallo en esta pantalla se queda en ella: la navegación sigue viva y, al
                 cambiar de ruta, el guardián se reinicia (key). */}
             <ErrorBoundary alcance="ruta" key={`${route}/${subTab}`}>
-            {route === "hogar" && subTab !== "aportes" && <div className="inicio-avisos is-casa"><RefundNotices onNotify={(message) => setToast({ message, action: deshacerAccion() })} /></div>}
+            {route === "hogar" && subTab !== "aportes" && <div className="inicio-avisos is-casa"><HouseDepartures houseId={doc.profileId} /><RefundNotices onNotify={(message) => setToast({ message, action: deshacerAccion() })} /></div>}
             {route === "hogar" && <Household tab={subTab} doc={doc} monthKey={monthKey} members={householdMembers} houseName={activeProfileName} onNavigateTab={householdNavigate} onAdd={openMovement}
               onDraft={openDraft} onEdit={editMovement} onNotify={(message) => setToast({ message, action: deshacerAccion() })} />}
             {route === "overview" && <EnlaceDeAtajosVivo onRevisar={() => navigate("settings", "iphone")} />}
             {route === "overview" && <DeviceNotices movements={doc.movements.length} onBackup={exportEverything} />}
             {route === "overview" && <HomeSummary doc={doc} monthKey={monthKey} categories={categories} onNavigate={navigate} onAdd={openMovement} onNotify={(message) => setToast({ message, action: deshacerAccion() })} outlookEvents={isSharedProfile ? undefined : personalOutlookEvents} planGroups={groupPulse ? [...groupPulse.entries()].map(([id, group]) => ({ id, ...group })) : undefined}
-              simulation={personalCycle ? { cycles: cycleRows, cyclesAhead, houseShareMinor, onRegister: openDraft, preview: previewExpense, house: casaParaSimular } : undefined}
+              simulation={personalCycle ? { cycles: cycleRows, cyclesAhead, houseShareMinor, onRegister: openDraft, preview: previewExpense, house: casaParaSimular, depositChange: (expense) => casaParaSimular && depositAfterExpense(casaParaSimular.doc, casaParaSimular.me, casaParaSimular.members.map((member) => member.id), expense, hoy) } : undefined}
               spendDoc={spendDoc} captures={buzonDeAtajos.items}
-              porAnotar={isSharedProfile ? undefined : <><RefundNotices onNotify={(message) => setToast({ message, action: deshacerAccion() })} onOpenRefund={(id) => { const tx = transactions.find((candidate) => candidate.id === id); if (tx) editMovement(tx); }} /><PorAnotarAviso doc={doc} estado={buzonDeAtajos} onOpen={() => navigate("movimientos", "por-anotar")} /></>}
+              porAnotar={isSharedProfile ? undefined : <><HouseDepartures /><RefundNotices onNotify={(message) => setToast({ message, action: deshacerAccion() })} onOpenRefund={(id) => { const tx = transactions.find((candidate) => candidate.id === id); if (tx) editMovement(tx); }} /><PorAnotarAviso doc={doc} estado={buzonDeAtajos} onOpen={() => navigate("movimientos", "por-anotar")} /></>}
               resolver={(parte) => <PorResolver parte={parte} doc={doc} canRetake={!isSharedProfile} onNavigate={navigate} onNotify={(message) => setToast({ message, action: deshacerAccion() })}
                 revisar={{
                   categories,

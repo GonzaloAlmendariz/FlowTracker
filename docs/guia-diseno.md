@@ -190,7 +190,9 @@ secundaria a su izquierda; retirar o borrar algo va en el contenido. Una hoja qu
 solo informa no lleva pie. En el teléfono sube desde abajo y se cierra arrastrándola;
 en iPad y PC es una ventana centrada. Con el teclado abierto se apoya en él. Un
 aviso anterior a la hoja espera a que se cierre; el que nace de ella y los errores
-van dentro, encima del pie.
+van dentro, encima del pie. «Atrás» hace lo mismo
+que la ✕: cierra la hoja de arriba, o pregunta si hay algo escrito, y la pantalla no
+cambia. `DetailSheet` ya lo trae; una capa propia llama a `useAtras`.
 
 Todo lo que se toca contesta al presionarlo, porque la app quita el destello de
 Safari: la cápsula se hunde a 0.97 y cambia de tono, la fila sólo cambia de tono.

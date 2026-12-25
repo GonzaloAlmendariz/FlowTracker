@@ -40,6 +40,7 @@ export function repararDocumento(doc: ProfileDocument): ProfileDocument {
   salida = unEstadoPorCierre(salida);
   salida = gastosYaDevueltos(actosEnteros(salida));
   salida = fijosQueEmpiezanAntesDeTerminar(salida);
+  salida = prestamosConPago(salida);
   salida = prestamosEnSuMoneda(salida);
   salida = juntasQueCuadran(salida);
   salida = diasSinSuPago(salida);
@@ -281,6 +282,21 @@ function fijosQueEmpiezanAntesDeTerminar(doc: ProfileDocument): ProfileDocument 
   if (!doc.recurringRules.some(cruzado)) return doc;
   return { ...doc, recurringRules: doc.recurringRules.map((regla) => !cruzado(regla) ? regla
     : conCambios(regla, marcaDeCampo(regla, "endDate") > marcaDeCampo(regla, "startDate") ? { startDate: regla.endDate } : { endDate: undefined }, regla.updatedAt + 1)) };
+}
+
+/** Uno elimina un préstamo sin pagos mientras el otro registra el primero: el dinero ya
+ *  salió de la cuenta, así que el préstamo vuelve, con lo que se anotó como recibido.
+ *  Uno retirado con saldo cero no se toca. */
+function prestamosConPago(doc: ProfileDocument): ProfileDocument {
+  const vuelven = new Map((doc.loans ?? []).filter((prestamo) => !vivo(prestamo) && prestamo.deletedUnpaid
+    && doc.movements.some((m) => vivo(m) && m.kind === "transfer" && m.to.kind === "loan" && m.to.id === prestamo.id)).map((prestamo) => [prestamo.id, prestamo.deletedAt]));
+  if (!vuelven.size) return doc;
+  return {
+    ...doc,
+    loans: doc.loans!.map((prestamo) => vuelven.has(prestamo.id) ? conCambios(prestamo, { deletedAt: undefined, deletedUnpaid: undefined }, prestamo.updatedAt + 1) : prestamo),
+    movements: doc.movements.map((m) => m.kind === "transfer" && !vivo(m) && m.from.kind === "loan" && vuelven.get(m.from.id) === m.deletedAt
+      ? conCambios(m, { deletedAt: undefined }, m.updatedAt + 1) : m)
+  };
 }
 
 /** Uno cambia la moneda de un préstamo sin pagos mientras el otro registra el

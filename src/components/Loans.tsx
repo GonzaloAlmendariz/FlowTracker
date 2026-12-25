@@ -8,7 +8,7 @@ import { motivoDelRechazo, store } from "../state/useStore";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { addMonths, compareISO, dayInMonthOf, todayISO } from "../data/dates";
 import { dateLabel } from "../state/display";
-import { agreementReading, isEstimatedInstallment, loanDisbursement, loanInstallmentOn, loanOpenPayment, loanPrepayments, loanReading, loanReadingWithPayment, monthlyRateFromAnnual, splitLoanPayment, type OverdueInstallments } from "../data/selectors";
+import { agreementReading, isEstimatedInstallment, loanDisbursement, loanHasPayments, loanInstallmentOn, loanOpenPayment, loanPrepayments, loanReading, loanReadingWithPayment, monthlyRateFromAnnual, splitLoanPayment, type OverdueInstallments } from "../data/selectors";
 import { loanPlan } from "../data/loanPlan";
 import { accountViews } from "../state/views";
 import type { ProfileDocument } from "../data/model";
@@ -125,7 +125,7 @@ export function LoansView({ doc, payId, onNotify }: { doc: ProfileDocument; /** 
           </div>
         </DomainPanel>
         <JuntasPorPagar doc={doc} />
-        <DetailSheet open={adding} title="Nuevo préstamo" onClose={() => setAdding(false)}><LoanForm doc={doc} onDone={() => setAdding(false)} /></DetailSheet>
+        <DetailSheet open={adding} title="Nuevo préstamo" onClose={() => setAdding(false)}><LoanForm doc={doc} onDone={() => { setAdding(false); onNotify?.("Préstamo creado.", true); }} /></DetailSheet>
       </div>
     );
   }
@@ -202,7 +202,7 @@ export function LoansView({ doc, payId, onNotify }: { doc: ProfileDocument; /** 
                 onRetake={() => go(shown.loan.id, "ajustar")}
                 onRemove={() => go(shown.loan.id, "retirar")}
                 onCancelRemove={close}
-                onRemoved={() => { close(); setChosen(null); }} />
+                onRemoved={(message) => { close(); setChosen(null); if (message) onNotify?.(message, true); }} />
             )}
           </div>
         </DomainPanel>
@@ -213,7 +213,7 @@ export function LoansView({ doc, payId, onNotify }: { doc: ProfileDocument; /** 
           annualRatePercent={shown.reading.annualRatePercent} nextDueDate={shown.reading.nextDueDate} />
       )}
 
-      <DetailSheet open={adding} title="Nuevo préstamo" onClose={() => setAdding(false)}><LoanForm doc={doc} onDone={() => setAdding(false)} /></DetailSheet>
+      <DetailSheet open={adding} title="Nuevo préstamo" onClose={() => setAdding(false)}><LoanForm doc={doc} onDone={() => { setAdding(false); onNotify?.("Préstamo creado.", true); }} /></DetailSheet>
 
       <RetakeSheet doc={doc} open={Boolean(onSheet) && step === "ajustar"} only={onSheet ? { kind: "loan", id: onSheet.loan.id } : null} onClose={close} onPay={onSheet ? () => go(onSheet.loan.id, "pagar") : undefined} onDone={(message) => onNotify?.(message, true)} />
 
@@ -253,7 +253,7 @@ function agreementMeta(doc: ProfileDocument, loan: LoanOf, reading: LoanReadingO
 
 function LoanDetail({ doc, loan, reading, confirming, onPay, onEdit, onDues, onRetake, onRemove, onCancelRemove, onRemoved }: {
   doc: ProfileDocument; loan: LoanOf; reading: LoanReadingOf; confirming: boolean;
-  onPay: () => void; onEdit: () => void; onDues: () => void; onRetake: () => void; onRemove: () => void; onCancelRemove: () => void; onRemoved: () => void;
+  onPay: () => void; onEdit: () => void; onDues: () => void; onRetake: () => void; onRemove: () => void; onCancelRemove: () => void; onRemoved: (message?: string) => void;
 }) {
   const percent = Math.round(reading.progress * 100);
   const received = loanDisbursement(doc, loan.id);
@@ -265,6 +265,8 @@ function LoanDetail({ doc, loan, reading, confirming, onPay, onEdit, onDues, onR
   const prepayments = loanPrepayments(doc, loan.id);
   const lastPrepayment = payments.slice(0, 6).find((payment) => prepayments.has(payment.id));
   const [changingType, setChangingType] = useState(false);
+  /* Con saldo y sin pagos no hay historial que guardar: se elimina, no se retira. */
+  const mistaken = reading.balanceMinor > 0 && !loanHasPayments(doc, loan.id);
   const today = todayISO();
   const due = pendingDue(reading);
   const undatedMinor = reading.schedule ? reading.balanceMinor - reading.schedule.reduce((sum, one) => sum + one.pendingMinor, 0) : 0;
@@ -299,20 +301,21 @@ function LoanDetail({ doc, loan, reading, confirming, onPay, onEdit, onDues, onR
       {reading.overdue && !confirming && <p className="detail-note">Según tus pagos registrados. Si ya pagaste, registra el pago o corrige el saldo en Ajustar saldo.</p>}
       {confirming ? (
         <InlineDeleteConfirmation
-          ariaLabel={`Confirmar retiro de ${loan.name}`}
-          title="¿Retirar este préstamo?"
-          detail={reading.balanceMinor > 0
+          ariaLabel={`Confirmar ${mistaken ? "eliminación" : "retiro"} de ${loan.name}`}
+          title={mistaken ? "¿Eliminar este préstamo?" : "¿Retirar este préstamo?"}
+          detail={mistaken ? received ? `También se elimina el monto recibido, ${money(receivedMinor)} en ${receivedIn ?? "una cuenta retirada"}.` : "Sale de tus deudas y de Próximos. No tiene pagos registrados."
+            : reading.balanceMinor > 0
             ? "Tiene saldo pendiente. Registra primero los pagos."
             : "El préstamo está pagado. Su historial se conserva."}
-          confirmLabel="Retirar préstamo"
+          confirmLabel={mistaken ? "Eliminar préstamo" : "Retirar préstamo"}
           onCancel={onCancelRemove}
-          onConfirm={() => { if (store.removeLoan(loan.id)) onRemoved(); else return motivoDelRechazo("No se pudo retirar el préstamo."); }}
+          onConfirm={() => { if (mistaken ? store.deleteLoan(loan.id) : store.removeLoan(loan.id)) onRemoved(mistaken ? "Préstamo eliminado." : undefined); else return motivoDelRechazo(`No se pudo ${mistaken ? "eliminar" : "retirar"} el préstamo.`); }}
         />
       ) : (
         /* Las tres acciones en una fila: con «Retirar» aparte, la lista de al
            lado se estiraba 170 px vacíos (2026-12-23). */
         <div className="prestamo-acciones">
-          <button className="button-secondary is-danger" type="button" onClick={onRemove}><IconDelete size={15} aria-hidden="true" /> Retirar préstamo</button>
+          <button className="button-secondary is-danger" type="button" onClick={onRemove}><IconDelete size={15} aria-hidden="true" /> {mistaken ? "Eliminar préstamo" : "Retirar préstamo"}</button>
           <button className="button-secondary" type="button" onClick={onEdit} aria-haspopup="dialog">Editar préstamo</button>
           <button className="button-secondary" type="button" onClick={onRetake} aria-haspopup="dialog">Ajustar saldo</button>
           {reading.balanceMinor > 0 && <button className="button-primary" type="button" onClick={onPay} aria-haspopup="dialog">Registrar pago</button>}
