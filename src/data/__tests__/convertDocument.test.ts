@@ -143,7 +143,7 @@ describe("convertDocumentTo · todo campo de dinero", () => {
  * se quedaron fuera sin que nada fallara. Si esta prueba falla, añade el campo
  * a `convertDocumentTo` (o a los exentos, diciendo por qué) y aquí. */
 describe("convertDocumentTo · ningún campo de dinero se escapa", () => {
-  const CONVERTIDOS = ["aheadMinor", "amountMinor", "amountToMinor", "balanceMinor", "creditLimitMinor", "grossAmountMinor", "installmentMinor", "interestMinor", "openingBalanceMinor", "openingDebtMinor", "owedMinor", "targetAmountMinor", "usedMinor", "valueMinor", "withholdingMinor"];
+  const CONVERTIDOS = ["aheadMinor", "amountMinor", "amountToMinor", "balanceMinor", "creditLimitMinor", "grossAmountMinor", "installmentMinor", "interestMinor", "openingBalanceMinor", "openingDebtMinor", "owedMinor", "scheduleBaseMinor", "targetAmountMinor", "usedMinor", "valueMinor", "withholdingMinor"];
   /* Exentos: se expresan en la moneda base del perfil o de la casa, que es la
    * de destino de la vista combinada, o son formas antiguas que no se leen. Los pagos por mes de un ahorro
    * de emergencia sólo dicen qué líneas incluye: el monto ya va en el objetivo. */

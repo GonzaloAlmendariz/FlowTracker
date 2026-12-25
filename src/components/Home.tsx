@@ -142,7 +142,7 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
     <ul className="task-row-list">{rows.map((p) => <PaymentRow key={p.id} payment={p} badge={paymentBadge(doc, p)} onOpen={() => open(p)} />)}</ul>;
   const pagosAgrupados = (open: (payment: UpcomingPayment) => void) => gruposDePago.map((group) => (
     <section key={group.title} className="payment-group">
-      {group.title && <header><h3>{group.title}</h3>{group.rows.length > 1 && <b>{sumaPorMoneda(group.rows).join(" y ")}</b>}</header>}
+      {group.title && <header><h3>{group.title}</h3>{group.rows.length > 1 && sumaPorMoneda(group.rows).length > 0 && <b>{sumaPorMoneda(group.rows).join(" y ")}{group.rows.some((row) => row.open) ? " y otro por definir" : ""}</b>}</header>}
       {listaDePagos(group.rows, open)}
     </section>
   ));
@@ -369,7 +369,7 @@ const rowConclusion = (row: CategoryReading["rows"][number], reading: CategoryRe
 
 const sumaPorMoneda = (payments: readonly UpcomingPayment[]): string[] => {
   const byCurrency = new Map<string, number>();
-  for (const p of payments.flatMap((payment) => [payment, ...(payment.otrasMonedas ?? [])])) byCurrency.set(p.currency, (byCurrency.get(p.currency) ?? 0) + p.amountMinor);
+  for (const p of payments.flatMap((payment) => [payment, ...(payment.otrasMonedas ?? [])]).filter((one) => one.amountMinor > 0)) byCurrency.set(p.currency, (byCurrency.get(p.currency) ?? 0) + p.amountMinor);
   return [...byCurrency.entries()].map(([c, m]) => formatMoney(m, c));
 };
 
@@ -379,6 +379,7 @@ const paymentsConclusion = (payments: UpcomingPayment[], until: string): string 
   const pagos = juntarMonedasDeTarjeta(payments);
   const late = pagos.filter((p) => p.overdue || p.daysAway < 0).length;
   const totals = sumaPorMoneda(pagos).join(" y ");
-  return `${pagos.length} ${pagos.length === 1 ? "pago" : "pagos"} hasta el ${until} por ${totals}${late ? `, ${late} ${late === 1 ? "vencido" : "vencidos"}` : ""}.`;
+  const open = pagos.filter((p) => p.open).length;
+  return `${pagos.length} ${pagos.length === 1 ? "pago" : "pagos"} hasta el ${until.replace(/\.$/, totals ? "." : "")}${totals ? ` por ${totals}` : ""}${open ? `${totals ? "," : ""} ${open === pagos.length ? "con monto por definir" : `${open} con monto por definir`}` : ""}${late ? `, ${late} ${late === 1 ? "vencido" : "vencidos"}` : ""}.`;
 };
 

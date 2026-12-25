@@ -15,7 +15,7 @@ import { addDays, compareISO, daysBetween } from "../data/dates";
 import { formatMoney } from "../data/money";
 import { dayMonthLabel } from "../data/format";
 import type { ProfileDocument } from "../data/model";
-import { cardCurrencies, knownCashForecast, upcomingDues, type KnownCashEvent } from "../data/selectors";
+import { cardCurrencies, knownCashForecast, loanDueLabel, loanSchedule, upcomingDues, type KnownCashEvent } from "../data/selectors";
 import { paydayOutlook } from "../data/outlook";
 import { currentCycleKey, limitLevel, limitMessage, limitUses } from "../data/limits";
 
@@ -56,6 +56,18 @@ export const buildReminders = (
     ...otherCurrencies.flatMap((lane) => knownCashForecast(doc, today, horizonDays, lane, []).events
       .filter((event) => event.kind === "cardDue" || isLoanDue(event)).map((event) => ({ event, lane })))
   ];
+
+  /* Un día de pago con el monto por definir no suma en la proyección, pero su día
+     llega igual: se avisa la víspera, sin cifra. */
+  for (const loan of (doc.loans ?? []).filter((one) => one.deletedAt == null && one.schedule)) {
+    for (const due of loanSchedule(doc, loan, today)) {
+      if (!due.open || compareISO(due.date, today) < 0 || compareISO(due.date, addDays(today, horizonDays)) > 0) continue;
+      const eve = addDays(due.date, -1);
+      const label = loanDueLabel(loan);
+      out.push({ id: `loan:${loan.id}:${due.date}:vispera`, date: compareISO(eve, today) < 0 ? today : eve, pago: { label, dueOn: due.date },
+        title: `${label}: programado para ${due.date === today ? "hoy" : "mañana"}`, body: `Monto por definir, ${dayMonthLabel(due.date)}` });
+    }
+  }
 
   // Tarjetas y cuotas de préstamo: la víspera. El abono a la casa: con la anticipación elegida.
   for (const { event, lane } of debtEvents) {
