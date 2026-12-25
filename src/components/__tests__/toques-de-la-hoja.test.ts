@@ -9,3 +9,7 @@ it.each(["TaskPrimitives", "TransactionDialog"])("%s ignora los toques al abrir 
   expect(codigo).toContain("useToquesDeLaHoja(open)");
   expect(codigo).toContain("onClickCapture={toquesDeLaHoja}");
 });
+
+it("el pie nuevo de una hoja ya abierta también espera", () => {
+  expect(readFileSync(new URL("../HojaPie.tsx", import.meta.url), "utf8")).toContain("anotarPieNuevo(sitio)");
+});

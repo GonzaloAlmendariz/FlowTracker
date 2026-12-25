@@ -54,6 +54,12 @@ export function useEsperaAlConfirmar(): { pedir: () => void; lista: () => boolea
   return espera;
 }
 
+/** Cuándo apareció lo que muestra cada pie. Una hoja que cambia de paso sin cerrarse
+ *  («Aportar» abre su formulario en la misma) deja «Guardar» donde estaba el botón
+ *  que se acaba de tocar. Lo anota `HojaPie`. */
+const pieDesde = new WeakMap<Element, number>();
+export const anotarPieNuevo = (pie: Element): void => { pieDesde.set(pie, performance.now()); };
+
 /** Una hoja recién abierta no guarda ni se cierra con el segundo toque de quien
  *  la abrió, y mientras se va no vuelve a guardar: el botón sigue bajo el mismo
  *  dedo y un doble clic registraba dos veces. Los campos y el teclado
@@ -67,8 +73,10 @@ export function useToquesDeLaHoja(abierta: boolean): (event: { type: string; tar
   }, [abierta]);
   return (event) => {
     if (estaba.current) {
-      if (event.type === "submit" || event.detail === 0 || performance.now() - desde.current >= ESPERA_AL_CONFIRMAR_MS) return;
       const tocado = event.target as Element;
+      const pie = (event.currentTarget as Element).querySelector(".detail-foot");
+      const inicio = Math.max(desde.current, (pie && pieDesde.get(pie)) ?? 0);
+      if (event.type === "submit" || event.detail === 0 || performance.now() - inicio >= ESPERA_AL_CONFIRMAR_MS) return;
       if (!tocado.closest('button[type="submit"], .detail-foot button, .detail-scrim') && tocado !== event.currentTarget) return;
     }
     event.preventDefault();
