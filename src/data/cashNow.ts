@@ -20,6 +20,8 @@ export interface CashNowAccount {
   id: string;
   name: string;
   bankName?: string;
+  /** Archivada con saldo: suma en el total y se dice que está archivada. */
+  archived?: boolean;
   colorRole: string;
   minor: Minor;
   /** Su parte del total en puntos enteros; las partes suman 100. Sin parte si el saldo es negativo o el total no es positivo. */
@@ -62,7 +64,7 @@ export const wholeShares = (values: Minor[]): number[] => {
 
 const byCurrency = (doc: ProfileDocument, currency: string, asOf: string): { totalMinor: Minor; accounts: CashNowAccount[] } => {
   const rows = spendable(doc).filter((account) => account.currency === currency)
-    .map((account) => ({ id: account.id, name: account.name, bankName: account.bankName, colorRole: account.colorRole, minor: accountBalance(doc, account.id, asOf) }));
+    .map((account) => ({ id: account.id, name: account.name, bankName: account.bankName, archived: account.archived, colorRole: account.colorRole, minor: accountBalance(doc, account.id, asOf) }));
   const totalMinor = rows.reduce((sum, row) => sum + row.minor, 0);
   const shown = rows.filter((row) => row.minor !== 0).sort((a, b) => b.minor - a.minor || a.name.localeCompare(b.name, "es"));
   const positive = shown.filter((row) => row.minor > 0);

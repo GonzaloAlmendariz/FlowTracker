@@ -69,7 +69,10 @@ export function usePrimerosPasos(doc: ProfileDocument, puede: boolean, conInvita
     const t = setTimeout(() => setVencida(true), ESPERA_MAXIMA);
     return () => clearTimeout(t);
   }, [esperando]);
-  return !toca ? null : esperando ? (vencida ? null : "espera") : alDia ? "guia" : null;
+  // Quien empieza de nuevo ya tenía su libro en este aparato: sin señal también se le
+  // piden los saldos. En un perfil recién creado se espera a la cuenta.
+  const deNuevo = doc.movements.length > 0;
+  return !toca ? null : esperando ? (!vencida ? "espera" : deNuevo ? "guia" : null) : alDia || deNuevo ? "guia" : null;
 }
 
 const sinSimbolo = (minor: number, moneda: string) => formatMoney(minor, moneda).replace(/^[^\d]+/, "");

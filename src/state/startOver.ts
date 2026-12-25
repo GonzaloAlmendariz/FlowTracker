@@ -134,8 +134,9 @@ export function startedOver(doc: ProfileDocument, today: string, t: number, uid:
     ...doc,
     ...anchoredDebts(hoy, {}, today, t, uid),
     accounts: doc.accounts.map((account) => (isLive(account)
-      // CTS, detracciones y archivadas no se preguntan: conservan su saldo.
-      ? { ...account, openingBalanceMinor: asked.has(account.id) ? 0 : accountBalance(hoy, account.id, today), openingAsOf: today, checkpoints: [], updatedAt: t }
+      // CTS y detracciones no se preguntan: conservan su saldo. Una archivada queda en
+      // cero: la guía no la muestra y su saldo se sumaba al que la persona escribe.
+      ? { ...account, openingBalanceMinor: asked.has(account.id) || account.archived ? 0 : accountBalance(hoy, account.id, today), openingAsOf: today, checkpoints: [], updatedAt: t }
       : account)),
     recurringRules: doc.recurringRules.map((rule) => fromToday(hoy, rule, today, t)),
     movements: doc.movements.map((movement) => (movement.deletedAt == null ? { ...movement, deletedAt: t, updatedAt: t } : movement)),

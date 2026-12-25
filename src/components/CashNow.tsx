@@ -83,7 +83,7 @@ export function CashNowCard({ doc, baseCurrency, onOpenAccount, today = todayISO
             <li key={row.id}>
               <button type="button" className="cash-now-row" onClick={() => onOpenAccount(row.id)} aria-label={`Ver ${row.name}: ${m(row.minor)}${row.sharePercent != null ? `, ${shareLabel(row)} del total` : ""}`}>
                 <span className="cash-now-dot" style={{ ["--dot" as string]: colorOf(row) } as CSSProperties} aria-hidden="true" />
-                <span className="cash-now-name"><b>{row.name}</b>{row.bankName && <small>{row.bankName}</small>}</span>
+                <span className="cash-now-name"><b>{row.name}</b>{(row.archived || row.bankName) && <small>{row.archived ? "Archivada" : row.bankName}</small>}</span>
                 <strong className={row.minor < 0 ? "is-negative" : undefined}>{m(row.minor)}</strong>
                 <span className="cash-now-share">{shareLabel(row)}</span>
               </button>
