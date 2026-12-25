@@ -101,7 +101,7 @@ import { DebtPlanner } from "./components/DebtPlanner";
 import { MonthReport } from "./components/MonthReport";
 import type { MovementsFilter } from "./components/Movements";
 import { LecturasLink } from "./components/LecturasLink";
-import { useGlobalShortcuts, ShortcutsHelp } from "./components/Shortcuts";
+import { tecladoOcupado, useGlobalShortcuts, ShortcutsHelp } from "./components/Shortcuts";
 import type { MovementDraft, RefundForm, TransferForm } from "./components/TransactionDialog";
 import { AvisoDeLaApp, type Aviso } from "./components/AvisoDeLaApp";
 import { categoriasFrecuentes, frequentPaymentKeys, gastosQueRepites, nombresUsados } from "./state/paymentChoices";
@@ -990,10 +990,9 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "z") return;
-      /* Dentro de un campo, ⌘Z es del campo: deshace lo tecleado, no el libro. */
-      const target = e.target as HTMLElement | null;
-      if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
-      if (document.querySelector(".dialog-backdrop:not(.is-leaving)")) return;
+      /* Dentro de un campo, ⌘Z es del campo: deshace lo tecleado, no el libro. Con una
+         hoja abierta, deshacía un registro que no estaba a la vista. */
+      if (tecladoOcupado(e.target)) return;
       if (!store.getSnapshot().canUndo) return;
       e.preventDefault();
       undoLast();
