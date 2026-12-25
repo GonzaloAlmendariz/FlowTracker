@@ -1,7 +1,7 @@
 // Persistence seam (ADR-0001). All storage goes through StorageAdapter so sync
 // transports (ADR-0002) and tests can swap the backend without touching the UI.
 
-import { DIRECTORY_KEY_V4, REGISTRY_KEY, profileKey, replicaKeyV4, workspaceKeysKeyV4, type ProfileDocument, type Registry } from "./model";
+import { ACTO_KEY, DIRECTORY_KEY_V4, REGISTRY_KEY, profileKey, replicaKeyV4, workspaceKeysKeyV4, type ProfileDocument, type Registry } from "./model";
 import type { CollaborationDirectory } from "../collaboration/model";
 import type { SealedWorkspaceKeyForDevice } from "../collaboration/crypto";
 
@@ -9,6 +9,12 @@ import type { SealedWorkspaceKeyForDevice } from "../collaboration/crypto";
 export interface WriteResult {
   ok: boolean;
   quota?: boolean;
+}
+
+interface ActoAMedias {
+  primero: { id: string; updatedAt: number };
+  resto: { antes: number | null; document: ProfileDocument }[];
+  registry?: Registry;
 }
 
 export interface StorageAdapter {
@@ -170,6 +176,38 @@ export class Repository {
 
   saveProfile(doc: ProfileDocument): WriteResult {
     return this.adapter.write(profileKey(doc.profileId), JSON.stringify(doc));
+  }
+
+  /** Escribe un acto que vive en varios libros. Antes de empezar se anota lo que
+   *  sigue al primero: si el sistema cierra la app a la mitad, se completa al abrir
+   *  (`completarActo`). Sin espacio para la nota se escribe igual, como siempre. */
+  enUnActo<T>(primero: ProfileDocument, resto: ProfileDocument[], escribir: () => T, registry?: Registry): T {
+    // Con la misma marca de antes no se sabría si el primero llegó a escribirse.
+    if (this.loadProfile(primero.profileId)?.meta.updatedAt === primero.meta.updatedAt) return escribir();
+    const nota: ActoAMedias = {
+      primero: { id: primero.profileId, updatedAt: primero.meta.updatedAt },
+      resto: resto.map((document) => ({ antes: this.loadProfile(document.profileId)?.meta.updatedAt ?? null, document })),
+      ...(registry ? { registry } : {})
+    };
+    this.adapter.write(ACTO_KEY, JSON.stringify(nota));
+    try { return escribir(); } finally { this.adapter.remove(ACTO_KEY); }
+  }
+
+  /** Al abrir: termina el acto que quedó a medias. Si el primer libro no llegó a
+   *  escribirse, no pasó nada. Un libro que cambió después no se toca. */
+  completarActo(): void {
+    const raw = this.adapter.read(ACTO_KEY);
+    if (!raw) return;
+    try {
+      const { primero, resto, registry } = JSON.parse(raw) as ActoAMedias;
+      if (this.loadProfile(primero.id)?.meta.updatedAt === primero.updatedAt) {
+        for (const { antes, document } of resto) {
+          if ((this.loadProfile(document.profileId)?.meta.updatedAt ?? null) === antes) this.saveProfile(document);
+        }
+        if (registry) this.saveRegistry(registry);
+      }
+    } catch { /* una nota ilegible no impide abrir */ }
+    this.adapter.remove(ACTO_KEY);
   }
 
   removeProfile(id: string): WriteResult {

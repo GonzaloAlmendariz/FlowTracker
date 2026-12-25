@@ -165,6 +165,8 @@ interface CommitOpts {
    *  junto con el activo: un acto de la casa vive en dos libros y volver a
    *  medias rompe el invariante de la caja. */
   undoCompanion?: ProfileDocument;
+  /** El otro libro del acto: se escribe primero, y si el activo falla vuelve a `base`. */
+  companero?: { next: ProfileDocument; base: ProfileDocument };
 }
 
 /** Idéntico a como lo sembró la app: ni un movimiento, ni un ajuste, ni el nombre.
@@ -209,6 +211,7 @@ export class FlowStore {
 
   constructor(adapter: StorageAdapter = new LocalStorageAdapter()) {
     this.repo = new Repository(adapter);
+    this.repo.completarActo();
     const boot = bootstrap(this.repo, now(), todayISO());
     this.snapshot = {
       registry: boot.registry,
@@ -385,7 +388,16 @@ export class FlowStore {
     const antes = this.snapshot.document;
     const marcado = opts.remote || antes.profileId !== document.profileId ? document : marcarCambios(antes, document);
     const stamped: ProfileDocument = { ...this.fundirConDisco(marcado), meta: { updatedAt: now(), schemaVersion: SCHEMA_VERSION } };
-    const write = this.repo.saveProfile(stamped);
+    const { companero } = opts;
+    const write = companero
+      ? this.repo.enUnActo(companero.next, [stamped], () => {
+        const primero = this.repo.saveProfile(companero.next);
+        if (!primero.ok) return primero;
+        const segundo = this.repo.saveProfile(stamped);
+        if (!segundo.ok) this.repo.saveProfile(companero.base);
+        return segundo;
+      })
+      : this.repo.saveProfile(stamped);
     if (!write.ok) return this.reportWriteFailure(write);
 
     if (opts.registry !== undefined && registry !== this.snapshot.registry) {
@@ -434,11 +446,8 @@ export class FlowStore {
        puede borrar o corregir, y la copia de aquí lo acompaña para seguir
        cuadrando. A la otra persona no le llega: esa copia no se sube. */
     if (this.houseClosed(other.next.profileId) && other.next.movements.length > other.base.movements.length) return this.reject(CASA_CERRADA, "blocked");
-    const write = this.repo.saveProfile({ ...marcarCambios(other.base, other.next), meta: { updatedAt: at, schemaVersion: SCHEMA_VERSION } });
-    if (!write.ok) return this.reportWriteFailure(write);
-    const committed = this.commit(activeNext, { undoCompanion: other.base });
-    if (!committed) this.repo.saveProfile(other.base);
-    return committed;
+    const next: ProfileDocument = { ...marcarCambios(other.base, other.next), meta: { updatedAt: at, schemaVersion: SCHEMA_VERSION } };
+    return this.commit(activeNext, { undoCompanion: other.base, companero: { next, base: other.base } });
   }
 
   /** ¿Es una casa de la que ya no formas parte? Se mira, no se escribe. */
@@ -841,17 +850,17 @@ export class FlowStore {
       prev = activoVuelto(foto);
       companion = fotoCompanera && companeroVuelto(alinearConLaCasa(fotoCompanera, prev).document);
     }
-    const write = this.repo.saveProfile(prev);
-    if (!write.ok) return this.reportWriteFailure(write);
     /* El otro libro del mismo acto. Si su escritura falla se revierte la
        primera: el acto vuelve entero o no vuelve. */
-    if (companion) {
-      const other = this.repo.saveProfile(companion);
-      if (!other.ok) {
-        this.repo.saveProfile(this.snapshot.document);
-        return this.reportWriteFailure(other);
-      }
-    }
+    const escribir = () => {
+      const primero = this.repo.saveProfile(prev);
+      if (!primero.ok || !companion) return primero;
+      const segundo = this.repo.saveProfile(companion);
+      if (!segundo.ok) this.repo.saveProfile(this.snapshot.document);
+      return segundo;
+    };
+    const write = companion ? this.repo.enUnActo(prev, [companion], escribir) : escribir();
+    if (!write.ok) return this.reportWriteFailure(write);
     this.undoStack.pop();
     this.undoCompanions.pop();
     this.undoTokens.pop();
@@ -1020,18 +1029,19 @@ export class FlowStore {
       const previous = before.get(restored.profileId);
       const document: ProfileDocument = { ...(previous ? marcarCambios(previous, invertirHacia(previous, conservarIngresos(previous, restored), t)) : restored), meta: { updatedAt: t, schemaVersion: SCHEMA_VERSION } };
       escritos.set(document.profileId, document);
-      const write = this.repo.saveProfile(document);
-      if (!write.ok) {
-        rollback(written);
-        return this.reportWriteFailure(write);
+    }
+    const [primero, ...resto] = [...escritos.values()];
+    const write = this.repo.enUnActo(primero!, resto, () => {
+      for (const document of escritos.values()) {
+        const uno = this.repo.saveProfile(document);
+        if (!uno.ok) { rollback(written); return uno; }
+        written.push(document.profileId);
       }
-      written.push(document.profileId);
-    }
-    const registryWrite = this.repo.saveRegistry(backup.registry);
-    if (!registryWrite.ok) {
-      rollback(written);
-      return this.reportWriteFailure(registryWrite);
-    }
+      const registro = this.repo.saveRegistry(backup.registry);
+      if (!registro.ok) rollback(written);
+      return registro;
+    }, backup.registry);
+    if (!write.ok) return this.reportWriteFailure(write);
 
     const active = backup.registry.activeProfileId;
     const document = escritos.get(active)!;
