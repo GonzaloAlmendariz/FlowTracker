@@ -23,7 +23,7 @@ import { analysisSummary } from "../data/analytics";
 import { dayMonthLabel, monthLabelLong, monthLabelShort, sharePercentLabel, fechasEnteras } from "../data/format";
 import { addDays, addMonths, daysBetween, financialMonthKeyOf, financialMonthRange, isWithinRange, monthKeyOf, todayISO } from "../data/dates";
 import {
-  budgetPulseByGroup, cashTrajectory, categoryConcentration, expenseCoverageTrend, expensesByHour,
+  balanceAdjustments, budgetPulseByGroup, cashTrajectory, categoryConcentration, expenseCoverageTrend, expensesByHour,
   configuredFixed, fixedCommitments, goalFundingPace, hasMissingRecords, isCompleteCycle, incomeSourceConcentration, incomeTimingProfile, knownCashEventKindLabel, knownCashForecast, type KnownCashEvent,
   monthlyCardFlow, monthlyCashLowPoints, monthlyCommitmentBurden, monthlyExpenseActivity, monthlyExpenseStructure, monthlyGoalFunding,
   monthlyIncomeFixedVariable, monthlyIncomeStructure, observedCompletedCycles, readableCycles, repeatedExpenses, weeklyCategorySpend, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, spendingByMedium, spendingDayConcentration,
@@ -520,6 +520,7 @@ function CompositionReading({ ctx, onEdit, onNotify }: { ctx: ReadingContext; on
   const nameOf = (id: string) => named.get(id)?.name ?? "Sin categoría";
   const colorOf = (id: string) => { const own = category.get(id); return own ? subcategoryColor(own, ctx.doc.categoryGroups) : "var(--color-data-other)"; };
   const total = rows.reduce((sum, row) => sum + row.amountMinor, 0);
+  const ajustes = balanceAdjustments(ctx.doc, ctx.monthKey, ctx.cur);
   const share = (minor: number) => (total > 0 ? (minor / total) * 100 : 0);
   const top = rows[0];
   // Una categoría que sólo tuvo devoluciones no cabe en la barra, pero sí cambia el total del ciclo.
@@ -549,6 +550,7 @@ function CompositionReading({ ctx, onEdit, onNotify }: { ctx: ReadingContext; on
             })}
           </ul>
         </div>}
+        {ajustes.count > 0 && <p className="ajustes-del-ciclo"><span>Ajustes de saldo<small>{ajustes.count === 1 ? "1 ajuste" : `${ajustes.count} ajustes`}, fuera del total</small></span><strong>{ajustes.netMinor < 0 ? "−" : ajustes.netMinor > 0 ? "+" : ""}{m(Math.abs(ajustes.netMinor))}</strong></p>}
       </ChartPanel>
       <CategorySheet ctx={ctx} openId={openId} onClose={() => setOpenId(null)} onEdit={onEdit} onNotify={onNotify} />
     </>

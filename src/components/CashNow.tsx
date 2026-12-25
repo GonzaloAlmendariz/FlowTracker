@@ -20,7 +20,7 @@ import { colorVar } from "../visual-kit/categoryVisual";
 import { RollingMoney } from "./RollingMoney";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { TransactionList } from "./TransactionList";
-import { IconOpen } from "../visual-kit/icons";
+import { IconEdit, IconOpen } from "../visual-kit/icons";
 
 /** «0%» junto a S/ 119.85 dice que ahí no hay nada: lo que no llega al uno se dice «<1%». */
 const shareLabel = (row: CashNowAccount) => row.sharePercent == null ? "" : row.sharePercent === 0 && row.minor > 0 ? "<1%" : `${row.sharePercent}%`;
@@ -46,11 +46,13 @@ export const accountColors = (rows: readonly { id: string; colorRole: string }[]
   return out;
 };
 
-export function CashNowCard({ doc, baseCurrency, onOpenAccount, today = todayISO() }: {
+export function CashNowCard({ doc, baseCurrency, onOpenAccount, onAdjust, today = todayISO() }: {
   doc: ProfileDocument;
   baseCurrency: string;
   /** Elige la cuenta en el selector de Inicio. */
   onOpenAccount: (accountId: string) => void;
+  /** Corrige el saldo de esa cuenta, desde el lápiz de su fila. */
+  onAdjust?: (accountId: string) => void;
   today?: string;
 }) {
   const lens = useMemo(() => moneyLens(doc, baseCurrency), [doc, baseCurrency]);
@@ -80,13 +82,14 @@ export function CashNowCard({ doc, baseCurrency, onOpenAccount, today = todayISO
       {now.accounts.length > 0 && (
         <ul className="cash-now-rows">
           {now.accounts.map((row) => (
-            <li key={row.id}>
+            <li key={row.id} className={onAdjust ? "has-ajuste" : undefined}>
               <button type="button" className="cash-now-row" onClick={() => onOpenAccount(row.id)} aria-label={`Ver ${row.name}: ${m(row.minor)}${row.sharePercent != null ? `, ${shareLabel(row)} del total` : ""}`}>
                 <span className="cash-now-dot" style={{ ["--dot" as string]: colorOf(row) } as CSSProperties} aria-hidden="true" />
                 <span className="cash-now-name"><b>{row.name}</b>{(row.archived || row.bankName) && <small>{row.archived ? "Archivada" : row.bankName}</small>}</span>
                 <strong className={row.minor < 0 ? "is-negative" : undefined}>{m(row.minor)}</strong>
-                <span className="cash-now-share">{shareLabel(row)}</span>
+                {!onAdjust && <span className="cash-now-share">{shareLabel(row)}</span>}
               </button>
+              {onAdjust && (row.archived ? <span /> : <button type="button" className="icon-button cash-now-ajuste" onClick={() => onAdjust(row.id)} aria-haspopup="dialog" aria-label={`Ajustar saldo de ${row.name}`} title="Ajustar saldo"><IconEdit size={16} aria-hidden="true" /></button>)}
             </li>
           ))}
         </ul>

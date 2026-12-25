@@ -390,6 +390,8 @@ export interface CardCheckpoint {
   overdue?: OpeningOverdue;
   /** Ver `AccountCheckpoint.gapSettledAt`. */
   gapSettledAt?: number;
+  /** Ver `AccountCheckpoint.adjust`. */
+  adjust?: true;
 }
 
 /** El saldo de un préstamo según el banco. Mismo sentido que en una cuenta: lo

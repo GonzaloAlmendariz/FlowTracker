@@ -1452,9 +1452,9 @@ export type { CycleEvent };
  * sus últimos movimientos con quién los hizo. La caja se dice en una línea:
  * por ahí pasa lo que cada uno paga de su bolsillo, y siempre vuelve a cero.
  * Lo que puso cada integrante vive en Aportes, y no se repite aquí. */
-export function HouseAccount({ doc, view, members, onMove, onAddAccount, onOpenAccount, onOpenMovements, onOpenAportes }: {
+export function HouseAccount({ doc, view, members, onAdjust, onMove, onAddAccount, onOpenAccount, onOpenMovements, onOpenAportes }: {
   doc: ProfileDocument; view: HouseCycle; members: HouseMember[];
-  onMove?: () => void; onAddAccount: () => void; onOpenAccount: (id: string) => void; onOpenMovements: () => void; onOpenAportes: () => void;
+  onAdjust: (id: string) => void; onMove?: () => void; onAddAccount: () => void; onOpenAccount: (id: string) => void; onOpenMovements: () => void; onOpenAportes: () => void;
 }) {
   const m = (minor: number) => money(minor, view.currency);
   const live = doc.accounts.filter((account) => account.deletedAt == null && !account.archived);
@@ -1524,6 +1524,7 @@ export function HouseAccount({ doc, view, members, onMove, onAddAccount, onOpenA
         <div className="house-actions">
           <button type="button" className="button-secondary" onClick={onOpenAportes}>Ver aportes</button>
           {onMove && <button type="button" className="button-secondary" onClick={onMove} aria-haspopup="dialog">Mover dinero</button>}
+          {common && <button type="button" className="button-secondary" onClick={() => onAdjust(common.id)} aria-haspopup="dialog">Ajustar saldo</button>}
           <button type="button" className="button-secondary" onClick={onAddAccount} aria-haspopup="dialog">Nueva cuenta</button>
         </div>
       </section>

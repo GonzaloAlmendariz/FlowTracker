@@ -17,7 +17,7 @@ import type { ProfileDocument } from "../data/model";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { dayMonthMaybeYear } from "../data/format";
 import { todayISO } from "../data/dates";
-import { quickCaptureInbox, unrecordedGaps, type UnrecordedGap } from "../data/selectors";
+import { quickCaptureInbox, gapsToReview, type UnrecordedGap } from "../data/selectors";
 import type { DisplayCategory } from "../state/display";
 import { copyAttachments } from "../data/attachments";
 import { store } from "../state/useStore";
@@ -45,7 +45,7 @@ export function PorRevisar({ doc, categories, household, onEdit, onNotify }: {
 }) {
   const today = todayISO();
   const items = useMemo(() => quickCaptureInbox(doc), [doc]);
-  const gaps = useMemo(() => unrecordedGaps(doc), [doc]);
+  const gaps = useMemo(() => gapsToReview(doc), [doc]);
   const [open, setOpen] = useState(false);
   const [toHouse, setToHouse] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -162,7 +162,7 @@ function GapRow({ gap, today, options, onDone }: {
     <div className="revisar-gap">
       <p>
         <strong>{resto} sin registrar</strong>
-        <small>{gap.kind === "card" ? `Alza de la deuda de ${gap.name}` : `Salidas de ${gap.name}`} antes del {dayMonthMaybeYear(gap.date, today)}, fecha en que retomaste el registro.</small>
+        <small>{gap.kind === "card" ? `Alza de la deuda de ${gap.name}` : `Salidas de ${gap.name}`} antes del {dayMonthMaybeYear(gap.date, today)}, fecha del ajuste de saldo.</small>
       </p>
       {editing ? (
         <div className="revisar-gap-form">
