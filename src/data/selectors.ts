@@ -772,7 +772,7 @@ export const utilization = (doc: ProfileDocument, cardId: string): number | null
   const card = cardById(doc, cardId);
   if (!card) return null;
   const limit = card.creditLimitMinor;
-  if (limit <= 0) return 0;
+  if (limit <= 0) return null;
   const debt = cardDebtInLineCurrency(doc, cardId);
   return debt == null ? null : debt / limit;
 };
@@ -1245,7 +1245,7 @@ export interface CardDebtPart {
   closeOn?: string;
   dueOn?: string;
   /** De `amountMinor`, lo que ya venció sin pagarse, y desde cuándo. */
-  overdue?: { dueOn: string; amountMinor: Minor };
+  overdue?: { dueOn: string; amountMinor: Minor; aside?: true };
   lines: CardDebtLine[];
 }
 export interface CardDebtBreakdown {
@@ -1289,7 +1289,7 @@ export const cardDebtBreakdown = (doc: ProfileDocument, cardId: string, today = 
   const parts = [
     { ...build("current", currentStatementBalance(doc, cardId, today, lane),
       (billedOn) => compareISO(billedOn, previousClose) > 0 && compareISO(billedOn, lastClose) <= 0,
-      ["Saldo pendiente de estados anteriores", "Pagos de este estado"], lastClose), ...(late ? { overdue: { dueOn: late.dueOn, amountMinor: late.amountMinor } } : {}) },
+      ["Saldo pendiente de estados anteriores", "Pagos de este estado"], lastClose), ...(late ? { overdue: { dueOn: late.dueOn, amountMinor: late.amountMinor, ...(late.aside ? { aside: true as const } : {}) } } : {}) },
     build("next", nextStatementAccruing(doc, cardId, today, lane),
       (billedOn) => compareISO(billedOn, today) > 0 && compareISO(billedOn, nextClose) <= 0,
       [restIsFinanced(doc, card, lane, lastClose, today) ? "Saldo que financia el banco" : "Ajuste del estado abierto", "Pagos adelantados a este estado"], compareISO(nextClose, today) > 0 ? nextClose : undefined),
@@ -1330,6 +1330,8 @@ export interface OverdueStatement {
   statements: number;
   amountMinor: Minor;
   partlyPaid?: true;
+  /** En negociación con el banco: se muestra aparte y no se resta de lo disponible (ADR-0016). */
+  aside?: true;
 }
 
 /** Desde qué cierre viene el atraso (2026-12-22). Cada estado nuevo reemplazaba
@@ -1348,6 +1350,15 @@ const arrearsStart = (doc: ProfileDocument, card: CreditCard, lane: string, last
     close = previous;
   }
   return { close, statements };
+};
+
+/** La marca «En negociación» vale mientras quede algo de lo que ya estaba vencido
+ *  al activarla. Pagado eso, un atraso nuevo se vuelve a restar sin que nadie
+ *  tenga que acordarse de quitarla. */
+const inNegotiation = (card: CreditCard, parts: readonly { billedOn: string; amountMinor: Minor }[], paidMinor: Minor, today: string): boolean => {
+  const since = card.negotiatingSince;
+  if (!since || compareISO(since, today) > 0) return false;
+  return parts.reduce((sum, part) => compareISO(cardDueForClose(card, part.billedOn), since) < 0 ? sum + part.amountMinor : sum, 0) > paidMinor;
 };
 
 export const overdueStatement = (doc: ProfileDocument, cardId: string, today = todayISO(), currency?: string): OverdueStatement | null => {
@@ -1381,7 +1392,22 @@ export const overdueStatement = (doc: ProfileDocument, cardId: string, today = t
   const start = arrearsStart(doc, card, lane, close, amountMinor, lateParts);
   // La fecha declarada al registrar manda sobre la que saldría de los días de la tarjeta.
   const declared = lateParts.find((part) => part.overdueSince && part.billedOn === start.close)?.overdueSince;
-  return { dueOn: declared ?? cardDueForClose(card, start.close), lastDueOn: compareISO(declared ?? dueOn, dueOn) > 0 ? declared! : dueOn, statements: start.statements, amountMinor, ...(paidSinceClose(doc, card, lane, close, today) > 0 ? { partlyPaid: true as const } : {}) };
+  return { dueOn: declared ?? cardDueForClose(card, start.close), lastDueOn: compareISO(declared ?? dueOn, dueOn) > 0 ? declared! : dueOn, statements: start.statements, amountMinor, ...(paidSinceClose(doc, card, lane, close, today) > 0 ? { partlyPaid: true as const } : {}), ...(inNegotiation(card, lateParts, paidMinor, today) ? { aside: true as const } : {}) };
+};
+
+export interface DebtAside { cardId: string; name: string; currency: string; amountMinor: Minor; dueOn: string }
+/** Las deudas vencidas en negociación, que no se restan de lo disponible. */
+export const debtsAside = (doc: ProfileDocument, today = todayISO()): DebtAside[] =>
+  doc.creditCards.filter(isLive).flatMap((card) => cardCurrencies(card).flatMap((currency) => {
+    const late = overdueStatement(doc, card.id, today, currency);
+    return late?.aside ? [{ cardId: card.id, name: card.name, currency, amountMinor: late.amountMinor, dueOn: late.dueOn }] : [];
+  }));
+
+/** Lo vencido que un pago devuelve a lo disponible: cubrió lo que se negociaba y queda un
+ *  atraso posterior. Cero si la negociación sigue o si ya no queda nada vencido. */
+export const negotiationEndedMinor = (before: ProfileDocument, after: ProfileDocument, cardId: string, currency: string, today = todayISO()): Minor => {
+  const late = overdueStatement(after, cardId, today, currency);
+  return late && !late.aside && overdueStatement(before, cardId, today, currency)?.aside ? late.amountMinor : 0;
 };
 
 /** La cuenta que «Pagar tarjeta» propone (2026-10-03). No supone: lee.
@@ -6221,7 +6247,7 @@ const quotasPrepaidBy = (doc: ProfileDocument, card: CreditCard, lane: string, t
 /** Lo que un pago anotado para después pasa de lo que ya se debe ese día. También
  *  sale de la cuenta, y baja lo que se debía después: sin esto, el saldo previsto
  *  caía recién el día del pago. */
-const paymentsBeyondDues = <T extends { date: string; amountMinor: Minor }>(dues: readonly T[], payments: readonly ScheduledPayment[]): { dues: T[]; beyond: { date: string; amountMinor: Minor }[] } => {
+const paymentsBeyondDues = <T extends { date: string; amountMinor: Minor; aside?: boolean }>(dues: readonly T[], payments: readonly ScheduledPayment[]): { dues: T[]; beyond: { date: string; amountMinor: Minor }[] } => {
   const left = dues.map((due) => due.amountMinor);
   const order = dues.map((_, index) => index).sort((a, b) => compareISO(dues[a]!.date, dues[b]!.date));
   const cut = dues.map(() => 0);
@@ -6242,7 +6268,8 @@ const paymentsBeyondDues = <T extends { date: string; amountMinor: Minor }>(dues
       const used = Math.min(rest, left[index]!);
       left[index]! -= used;
       rest -= used;
-      if (compareISO(dues[index]!.date, date) <= 0) continue;
+      // Lo que va aparte no estaba restado: su pago sale entero ese día.
+      if (!dues[index]!.aside && compareISO(dues[index]!.date, date) <= 0) continue;
       cut[index]! += used;
       extra += used;
     }
@@ -6302,9 +6329,10 @@ export const cardPaymentsAhead = (book: ProfileDocument, card: CreditCard, fromD
   }
   const scheduled = scheduledPayments(book, "card", card.id, fromDate, currency);
   if (scheduled.length === 0) return payments.filter((payment) => payment.amountMinor > 0);
-  const late = { date: fromDate, amountMinor: overdueStatement(doc, card.id, fromDate, currency)?.amountMinor ?? 0, open: false };
-  const { dues, beyond } = paymentsBeyondDues([late, ...payments], quotasPrepaidBy(book, card, currency, fromDate, scheduled));
-  const ahead = dues.filter((due) => due !== late);
+  const vencido = overdueStatement(doc, card.id, fromDate, currency);
+  const late: CardPaymentAhead & { aside?: boolean } = { date: fromDate, amountMinor: vencido?.amountMinor ?? 0, open: false, aside: vencido?.aside };
+  const { dues, beyond } = paymentsBeyondDues<CardPaymentAhead & { aside?: boolean }>([late, ...payments], quotasPrepaidBy(book, card, currency, fromDate, scheduled));
+  const ahead = dues.filter((due) => due !== late && !due.aside);
   for (const { date, amountMinor } of beyond) {
     const same = ahead.findIndex((payment) => payment.date === date);
     if (same >= 0) ahead[same] = { ...ahead[same]!, amountMinor: ahead[same]!.amountMinor + amountMinor, open: false };
@@ -6367,7 +6395,7 @@ export const knownCashForecast = (
        atrasado, igual que un fijo atrasado. Antes viajaba al próximo
        vencimiento y la proyección lo daba por pagable el mes siguiente (D11). */
     const vencido = overdueStatement(withoutScheduledPayments(doc, card.id, fromDate), card.id, fromDate, currency);
-    if (vencido) {
+    if (vencido && !vencido.aside) {
       events.push({ id: `card:${card.id}:${fromDate}:${currency}:atrasado`, date: fromDate, dueOn: vencido.dueOn, lastDueOn: vencido.lastDueOn, overdueCount: vencido.statements, debt: "card", overdue: true, ...(vencido.partlyPaid ? { partlyPaid: true } : {}), label: `Pago ${card.name} (vencido)`, amountMinor: vencido.amountMinor, kind: "cardDue" });
     }
     for (const { date, amountMinor, open } of cardPaymentsAhead(doc, card, fromDate, currency)) {

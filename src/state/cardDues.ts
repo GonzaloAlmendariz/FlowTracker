@@ -14,6 +14,8 @@ export interface CardDue {
   amountMinor: number;
   /** Venció antes de hoy y sigue sin pagarse. */
   overdue: boolean;
+  /** Vencido en negociación: se muestra, pero no entra a lo que toca pagar. */
+  aside?: boolean;
 }
 
 export const cardDuesInCycle = (cards: readonly CardView[], cycle: { startDate: string; endDate: string }, today: string): CardDue[] =>
@@ -27,7 +29,7 @@ export const cardDuesInCycle = (cards: readonly CardView[], cycle: { startDate: 
          Sólo esa parte es vencida; lo que queda del estado vigente conserva su
          fecha y su corte de ciclo. */
       const overdueMinor = Math.min(lane.overdueMinor, lane.currentMinor);
-      if (overdueMinor > 0) dues.push({ cardId: card.id, date: lane.overdueOn ?? card.dueOfCurrent, currency: lane.currency, amountMinor: overdueMinor, overdue: true });
+      if (overdueMinor > 0) dues.push({ cardId: card.id, date: lane.overdueOn ?? card.dueOfCurrent, currency: lane.currency, amountMinor: overdueMinor, overdue: true, ...(lane.overdueAside ? { aside: true } : {}) });
       const rest = lane.currentMinor - overdueMinor;
       const overdue = card.dueOfCurrent < today;
       // Vencido: cuenta aunque haya vencido en un ciclo anterior; lo que vence más

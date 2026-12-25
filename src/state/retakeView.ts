@@ -9,7 +9,7 @@ export type RetakeTarget = { kind: "account" | "card" | "loan"; id: string } | n
 
 export interface AccountRow { key: string; id: string; name: string; emoji?: string; currency: string; appMinor: Minor }
 export interface CardRow extends AccountRow {
-  statementMinor: Minor; lateMinor: Minor; lateSince?: string; partlyPaid?: boolean;
+  statementMinor: Minor; lateMinor: Minor; lateSince?: string; lateAside?: boolean; partlyPaid?: boolean;
   /** Lo que ya se sabe del estado abierto. */
   nextMinor: Minor;
   dueOn: string; nextDueOn: string;
@@ -32,7 +32,7 @@ export function retakeRows(doc: ProfileDocument, only: RetakeTarget | undefined,
           appMinor: cardDebt(doc, c.id, undefined, currency),
           statementMinor: currentStatementBalance(doc, c.id, today, currency),
           nextMinor: nextStatementAccruing(doc, c.id, today, currency),
-          lateMinor: late?.amountMinor ?? 0, lateSince: late?.dueOn, partlyPaid: late?.partlyPaid,
+          lateMinor: late?.amountMinor ?? 0, lateSince: late?.dueOn, lateAside: late?.aside, partlyPaid: late?.partlyPaid,
           dueOn: cardDueForClose(c, close), nextDueOn: cardDueForClose(c, cardCloseOf(c, addDays(close, 1)))
         };
       });
@@ -49,12 +49,12 @@ export function retakeRows(doc: ProfileDocument, only: RetakeTarget | undefined,
 export const missedTotals = (list: readonly { amountMinor: Minor; currency: string }[]): string[] =>
   [...new Set(list.map((due) => due.currency))].map((currency) => formatMoney(list.filter((due) => due.currency === currency).reduce((sum, due) => sum + due.amountMinor, 0), currency));
 
-export interface DebtPayment { key: string; name: string; id: string; kind: "card" | "loan"; state: "vencido" | "pago" | "estimado"; partlyPaid?: boolean; date: string; amountMinor: Minor; currency: string }
+export interface DebtPayment { key: string; name: string; id: string; kind: "card" | "loan"; state: "vencido" | "pago" | "estimado"; aside?: boolean; partlyPaid?: boolean; date: string; amountMinor: Minor; currency: string }
 /** Los próximos pagos de tarjetas y préstamos: lo vencido primero, luego por fecha. */
 export function nextDebtPayments(doc: ProfileDocument, today: string): DebtPayment[] {
   const { cards } = retakeRows(doc, null, today);
   const out: DebtPayment[] = cards.flatMap((row) => [
-    { key: `${row.key}:v`, id: row.id, kind: "card" as const, name: row.name, state: "vencido" as const, partlyPaid: row.partlyPaid, date: row.lateSince ?? row.dueOn, amountMinor: row.lateMinor, currency: row.currency },
+    { key: `${row.key}:v`, id: row.id, kind: "card" as const, name: row.name, state: "vencido" as const, aside: row.lateAside, partlyPaid: row.partlyPaid, date: row.lateSince ?? row.dueOn, amountMinor: row.lateMinor, currency: row.currency },
     ...closedPaymentsAhead(doc, doc.creditCards.find((card) => card.id === row.id)!, today, row.currency).map(({ date, amountMinor }, index) => ({ key: `${row.key}:p${index || ""}`, id: row.id, kind: "card" as const, name: row.name, state: "pago" as const, date, amountMinor, currency: row.currency })),
     { key: `${row.key}:e`, id: row.id, kind: "card" as const, name: row.name, state: "estimado" as const, date: row.nextDueOn, amountMinor: row.nextMinor, currency: row.currency }
   ]);

@@ -20,12 +20,12 @@ const grouped = (payments: DebtPayment[], today: string): DebtAlert[] => {
   return [...out.values()];
 };
 
-/** Lo vencido y lo que vence dentro de `days` días, por fecha. Con −1, nada. */
+/** Lo vencido (menos lo que está en negociación, que ya se sabe) y lo que vence dentro de `days` días, por fecha. Con −1, nada. */
 export function debtAlerts(doc: ProfileDocument, today: string, days: number): { late: DebtAlert[]; due: DebtAlert[] } {
   if (days < 0) return { late: [], due: [] };
   const payments = nextDebtPayments(doc, today);
   return {
-    late: grouped(payments.filter((one) => one.state === "vencido"), today),
+    late: grouped(payments.filter((one) => one.state === "vencido" && !one.aside), today),
     due: grouped(payments.filter((one) => one.state === "pago"), today).filter((one) => one.daysAway >= 0 && one.daysAway <= days)
   };
 }
