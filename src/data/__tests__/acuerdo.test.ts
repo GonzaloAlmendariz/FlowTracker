@@ -105,6 +105,44 @@ describe("acuerdo en cuotas", () => {
   });
 });
 
+describe("un gasto anterior al acuerdo", () => {
+  it("no se elimina ni se baja: dejaría un saldo a favor que no existe", () => {
+    const { store, doc, visa, gasto, acordar, loan } = conDeuda();
+    gasto(visa, 33_000);
+    expect(acordar(cuotas(HOY, 40_000, 12, 433_000))).toBe(true);
+    const patrimonio = netWorthByCurrency(doc()).PEN!;
+    const viejo = doc().movements.find((m) => m.kind === "expense" && m.amountMinor === 33_000)!;
+    if (viejo.kind !== "expense") throw new Error();
+    const { id, createdAt: _c, updatedAt: _u, ...datos } = viejo;
+    for (const cambio of [() => store.removeMovement(id), () => store.removeMovements([id]) !== null, () => store.editMovement(id, { ...datos, amountMinor: 10_000 })]) {
+      store.clearNotice();
+      expect(cambio()).toBe(false);
+      expect(store.getSnapshot().notice?.message).toContain('ya pasó al acuerdo "Acuerdo Visa"');
+    }
+    expect(store.editMovement(id, { ...datos, note: "Con nota" })).toBe(true);
+    expect(cardDebt(doc(), visa, undefined, "PEN")).toBe(0);
+    expect(netWorthByCurrency(doc()).PEN).toBe(patrimonio);
+    // Sin el acuerdo, se elimina como cualquier otro.
+    expect(store.voidAgreement(loan().id)).toBe(true);
+    expect(store.removeMovement(id)).toBe(true);
+    expect(cardDebt(doc(), visa, undefined, "PEN")).toBe(400_000);
+  });
+
+  it("una compra posterior sí se elimina, y con un ajuste de deuda posterior también la anterior", () => {
+    const { store, doc, visa, acordar } = conDeuda();
+    const on = addDays(HOY, -10);
+    expect(acordar(cuotas(on, 40_000, 12))).toBe(true);
+    const categoryId = doc().categories.find((c) => c.deletedAt == null)!.id;
+    expect(store.addMovement({ kind: "expense", amountMinor: 5_000, date: addDays(HOY, -5), paymentMethod: "credit", cardId: visa, cardCurrency: "PEN", categoryId, behavior: "flexible" })).toBe(true);
+    const de = (amountMinor: number) => doc().movements.find((m) => m.deletedAt == null && m.kind === "expense" && m.amountMinor === amountMinor)!.id;
+    expect(store.removeMovement(de(400_000))).toBe(false);
+    expect(store.removeMovement(de(5_000))).toBe(true);
+    expect(store.retakeFrom({ cards: [{ id: visa, debtMinorByCurrency: { PEN: 2_000 } }] })).toBe(true);
+    expect(store.removeMovement(de(400_000))).toBe(true);
+    expect(cardDebt(doc(), visa, undefined, "PEN")).toBe(2_000);
+  });
+});
+
 describe("acuerdo con fecha pasada", () => {
   it("no entra antes del último ajuste de deuda: la contaría dos veces", () => {
     const { store, doc, visa, acordar } = conDeuda();

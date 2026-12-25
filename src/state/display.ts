@@ -550,6 +550,8 @@ export interface MovementForm {
   owedMinor?: Minor;
   /** La devolución ya llegó: la cuenta donde entró. Se guarda en el mismo acto. */
   returnedTo?: string;
+  /** Vouchers ya guardados que se quitan con este guardado. */
+  removedVouchers?: readonly string[];
   recurrence: "none" | Cadence;
   recurringRuleId?: string;
   /** Credit expenses only. 0/1 means a single charge; ≥2 splits it into quotas. */

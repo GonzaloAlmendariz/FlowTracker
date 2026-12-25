@@ -57,7 +57,7 @@ import { retakenDocument, type RetakeInput } from "./retake";
 import { planWithLine, withShareHistory } from "./houseVigencia";
 import { validateAccountHolders, validateDocumentIntegrity, validateMovement, type MovementInput } from "../data/validate";
 import { openingAlreadyHas } from "./savedBalance";
-import { absorbedBy, accountBalance, overdueStatement, definedPayment, withPaymentsDefined, nextLoanDueDate, suggestedPaymentAccount, availableReal, cardCloseOf, cardCurrencies, cardDaysIn, cardDebt, cardStatementOf, dueDateForClose, statementGap, statementTotalAt, goalReserved, unrecordedGaps, householdAgreementsOf, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, loanHasPayments, agreementReading, agreementSources, isDebtMove, cardOpeningDebtForCurrency, checkpointAt, movementCurrency, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
+import { absorbedBy, accountBalance, overdueStatement, definedPayment, withPaymentsDefined, nextLoanDueDate, suggestedPaymentAccount, availableReal, cardCloseOf, cardCurrencies, cardDaysIn, cardDebt, cardStatementOf, dueDateForClose, statementGap, statementTotalAt, goalReserved, unrecordedGaps, householdAgreementsOf, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, loanHasPayments, agreementReading, agreementOverdrawn, agreementSources, isDebtMove, cardOpeningDebtForCurrency, checkpointAt, movementCurrency, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
 import { addDays, addMonths, compareISO, financialMonthKeyOf, financialMonthRange, isValidISODate, monthKeyOf, peruDateOf, porMomento, todayISO } from "../data/dates";
 import { JUNTA_MAX_CUOTAS, isJuntaLeg, juntaBalance, juntaById, juntaCloseId, juntaCuotaLabel, juntaHasMovements, juntaReading, juntaReceipts } from "../data/juntas";
 import { HOUSE_GROUP_ID } from "../data/groupPlan";
@@ -1915,7 +1915,7 @@ export class FlowStore {
       const dependentResult = validateMovement(refund, prospectiveDocument, { movementId: refund.id, preservedIds: idsQueUsa(refund) });
       if (!dependentResult.ok) return this.reject(`Este gasto tiene un reembolso y no se puede cambiar así: ${dependentResult.errors[0]}`, "blocked");
     }
-    const enNegativo = this.ahorroEnNegativo(doc, prospectiveDocument);
+    const enNegativo = this.ahorroEnNegativo(doc, prospectiveDocument) ?? this.yaEnAcuerdo(doc, prospectiveDocument);
     if (enNegativo) return this.reject(enNegativo, "blocked");
     const t = now();
     return this.commitAct(prospectiveDocument, input.amountMinor === existing.amountMinor && input.date === existing.date ? undefined
@@ -2164,7 +2164,7 @@ export class FlowStore {
       this.reject("Los gastos de la casa, los que tienen reembolsos y el pozo de una junta se eliminan uno por uno.", "blocked");
       return null;
     }
-    const enNegativo = this.ahorroEnNegativo(doc, { ...doc, movements });
+    const enNegativo = this.ahorroEnNegativo(doc, { ...doc, movements }) ?? this.yaEnAcuerdo(doc, { ...doc, movements });
     if (enNegativo) { this.reject(enNegativo, "blocked"); return null; }
     return this.commit({ ...doc, movements }) ? { changed, skipped } : null;
   }
@@ -2457,6 +2457,11 @@ export class FlowStore {
   }
 
   /** Quitar o bajar un aporte deja en negativo un ahorro del que ya se retiró. */
+  private yaEnAcuerdo(antes: ProfileDocument, despues: ProfileDocument): string | undefined {
+    const loan = agreementOverdrawn(antes, despues);
+    return loan && `Esta deuda ya pasó al acuerdo "${loan.name}". Para corregirla, anula antes el acuerdo en Deudas › Préstamos.`;
+  }
+
   private ahorroEnNegativo(antes: ProfileDocument, despues: ProfileDocument): string | undefined {
     const goal = despues.savingsGoals.find((g) => g.deletedAt == null && !g.archived && goalReserved(despues, g.id) < 0 && goalReserved(antes, g.id) >= 0);
     return goal && `El ahorro "${goal.name}" quedaría en negativo. Corrige o elimina primero su retiro.`;
@@ -2489,7 +2494,8 @@ export class FlowStore {
     const linkId = target?.linkId;
     const t = now();
     const pot = target?.kind === "transfer" && isJuntaLeg(doc, target.from) ? this.withoutPot(doc, target, t) : undefined;
-    const enNegativo = this.ahorroEnNegativo(doc, pot ?? { ...doc, movements: tombstone(doc.movements, id) });
+    const sinEl = pot ?? { ...doc, movements: tombstone(doc.movements, id) };
+    const enNegativo = this.ahorroEnNegativo(doc, sinEl) ?? this.yaEnAcuerdo(doc, sinEl);
     if (enNegativo) return this.reject(enNegativo, "blocked");
     if (pot) return this.commit(pot);
     if (!linkId) return this.commitAct({ ...doc, movements: tombstone(doc.movements, id) }, this.noticeOf(doc, target, (notice, at) => ({ ...notice, deletedAt: at, updatedAt: at }), t), t);
@@ -2854,7 +2860,10 @@ export class FlowStore {
       return { ...loan, checkpoints: loan.checkpoints.filter((cp) => cp.id !== checkpointId), updatedAt: t };
     });
     if (!found) return this.reject("Ese punto de partida ya no existe.");
-    return this.commit({ ...doc, accounts, creditCards, loans });
+    const next = { ...doc, accounts, creditCards, loans };
+    const enAcuerdo = this.yaEnAcuerdo(doc, next);
+    if (enAcuerdo) return this.reject(enAcuerdo, "blocked");
+    return this.commit(next);
   }
 
   // ---- credit cards ----
@@ -3051,11 +3060,14 @@ export class FlowStore {
       ...(input.minimumMinorByCurrency && Object.keys(input.minimumMinorByCurrency).length ? { minimumMinorByCurrency: { ...input.minimumMinorByCurrency } } : {}),
       ...(added.length ? { differenceIds: added.map((m) => m.id) } : {})
     };
-    return this.commit({
+    const next: ProfileDocument = {
       ...without,
       movements: [...added, ...without.movements],
       creditCards: without.creditCards.map((candidate) => candidate.id === cardId ? { ...candidate, statements: [...(candidate.statements ?? []), statement], updatedAt: t } : candidate)
-    });
+    };
+    const enAcuerdo = this.yaEnAcuerdo(doc, next);
+    if (enAcuerdo) return this.reject(enAcuerdo, "blocked");
+    return this.commit(next);
   }
 
   /** Quita lo anotado para un cierre, y el gasto que había creado su diferencia. */
@@ -3063,7 +3075,10 @@ export class FlowStore {
     const doc = this.snapshot.document;
     const card = doc.creditCards.find((candidate) => candidate.id === cardId && candidate.deletedAt == null);
     if (!card || !cardStatementOf(card, closeOn)) return this.reject("Ese estado de cuenta ya no está registrado.");
-    return this.commit(this.withoutStatement(doc, card, closeOn, now()));
+    const next = this.withoutStatement(doc, card, closeOn, now());
+    const enAcuerdo = this.yaEnAcuerdo(doc, next);
+    if (enAcuerdo) return this.reject(enAcuerdo, "blocked");
+    return this.commit(next);
   }
 
   private withoutStatement(doc: ProfileDocument, card: CreditCard, closeOn: string, t: number): ProfileDocument {

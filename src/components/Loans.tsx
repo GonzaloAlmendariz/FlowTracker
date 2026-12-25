@@ -215,7 +215,7 @@ export function LoansView({ doc, payId, onNotify }: { doc: ProfileDocument; /** 
 
       <DetailSheet open={adding} title="Nuevo préstamo" onClose={() => setAdding(false)}><LoanForm doc={doc} onDone={() => setAdding(false)} /></DetailSheet>
 
-      <RetakeSheet doc={doc} open={Boolean(onSheet) && step === "ajustar"} only={onSheet ? { kind: "loan", id: onSheet.loan.id } : null} onClose={close} onDone={(message) => onNotify?.(message, true)} />
+      <RetakeSheet doc={doc} open={Boolean(onSheet) && step === "ajustar"} only={onSheet ? { kind: "loan", id: onSheet.loan.id } : null} onClose={close} onPay={onSheet ? () => go(onSheet.loan.id, "pagar") : undefined} onDone={(message) => onNotify?.(message, true)} />
 
       <DetailSheet open={Boolean(onSheet && inSheet)} onClose={close}
         title={!onSheet ? "" : step === "acuerdo" ? "Nuevo acuerdo" : step === "incumplido" ? "Acuerdo incumplido" : step === "dias" ? (onSheet.loan.schedule ? "Días de pago" : "Montos de las cuotas") : step === "editar" ? `Editar ${onSheet.loan.name}` : `Pagar ${onSheet.loan.name}`}>

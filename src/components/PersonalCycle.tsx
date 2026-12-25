@@ -14,7 +14,8 @@ import { useId, useState, type ReactNode } from "react";
 import { FIGURES } from "../data/figures";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { dayMonthLabel } from "../data/format";
-import type { CuotaPart, IncomeToConfirm, PathRow, PersonalCycleView } from "../data/personalCycle";
+import type { IncomeToConfirm } from "../data/outlook";
+import type { CuotaPart, PathRow, PersonalCycleView } from "../data/personalCycle";
 import { store } from "../state/useStore";
 import type { ProfileDocument } from "../data/model";
 import { CycleChart, MARK_COLOR } from "./CycleChart";
@@ -109,6 +110,10 @@ export function PersonalCycleTop({ view, groups = [], simulation, doc, house, on
   const comprometido = view.slices.filter((slice) => slice.kind !== "free").reduce((sum, slice) => sum + slice.amountMinor, 0);
   const faltan = view.shortfallMinor ?? 0;
   const salary = view.salaryToConfirm;
+  /* Con un sueldo por confirmar hay dos cuentas: la de hoy sin él y la que resulta al
+     registrarlo. Si ni con él alcanza, manda el recorrido, que ya lo incluye. */
+  const faltanHoy = faltan > 0 && view.shortfallUntil === view.today;
+  const sinSueldo = salary != null && (faltan === 0 || faltanHoy);
   /* El pozo de una junta no suma en lo disponible hasta que se registra. */
   const pots = doc ? juntaPotsAhead(doc, view.today).filter((reading) => reading.junta.currency === view.currency && (reading.junta.turnOn ?? "9999") <= view.untilDate) : [];
   const path = <MoneyPath view={view} onlyOneCurrency={Boolean(doc?.accounts.some((account) => account.deletedAt == null && !account.archived && account.currency !== view.currency))} house={house}
@@ -124,7 +129,7 @@ export function PersonalCycleTop({ view, groups = [], simulation, doc, house, on
         {/* El mismo título, línea y tamaño que «Capacidad de pago»: valen lo
             mismo y se leen juntas (Gonzalo, 2026-12-22). */}
         <h2>{FIGURES.disponible.label} hoy</h2>
-        <span className="payment-capacity-source">{salary && faltan === 0 ? "Sin el sueldo previsto" : `${faltan > 0 ? "Faltante hasta" : "Hasta"} el ${dayMonthLabel(view.untilDate)}`}</span>
+        <span className="payment-capacity-source">{sinSueldo ? faltanHoy ? "Faltante hoy, sin el sueldo previsto" : "Sin el sueldo previsto" : `${faltan > 0 ? "Faltante hasta" : "Hasta"} el ${dayMonthLabel(view.untilDate)}${salary ? ", con el sueldo previsto" : ""}`}</span>
         <div className={`personal-available-figure ${faltan > 0 ? "is-short" : ""}`.trim()}>
           <strong><RollingMoney text={m(faltan > 0 ? faltan : view.availableMinor)} /></strong>
         </div>
@@ -132,13 +137,13 @@ export function PersonalCycleTop({ view, groups = [], simulation, doc, house, on
             de color de alarma y no decía lo único que importa: cuánto falta
             (Gonzalo, 2026-12-12, «Disponible S/ 0.00» con la barra óxido
             llena). Se dice con cifras, y la barra queda para cuando reparte. */}
-        {faltan > 0 && view.path.length === 0 && (
+        {faltan > 0 && !sinSueldo && view.path.length === 0 && (
           <p className="personal-short">
             Antes del {dayMonthLabel(view.untilDate)} vencen <strong>{m(comprometido)}</strong>, más que el saldo en tus cuentas. Faltante: <strong>{m(faltan)}</strong>.
           </p>
         )}
-        {view.path.length > 0 && faltan > 0 && path}
-        {salary && faltan === 0 && view.openingMinor !== view.availableMinor && (
+        {view.path.length > 0 && faltan > 0 && !sinSueldo && path}
+        {sinSueldo && view.openingMinor !== view.availableMinor && (
           <dl className="available-lines">
             <div><dt><span>{FIGURES.enCuentas.label}</span></dt><dd>{formatSigned(view.openingMinor, view.currency)}</dd></div>
             {salary.dueNowMinor > 0 && <div><dt><span>Pagos vencidos o de hoy</span></dt><dd>−{m(salary.dueNowMinor)}</dd></div>}
@@ -157,7 +162,7 @@ export function PersonalCycleTop({ view, groups = [], simulation, doc, house, on
           </>
         )}
         {[...(salary ? [salary] : []), ...view.incomeToConfirm].map((row) => (
-          <IncomeCard key={`${row.ruleId}:${row.dueOn}`} view={view} row={row} withSalary={row === salary && faltan === 0} onNotify={onNotify} onReview={onReviewIncome} />
+          <IncomeCard key={`${row.ruleId}:${row.dueOn}`} view={view} row={row} withSalary={row === salary && sinSueldo} onNotify={onNotify} onReview={onReviewIncome} />
         ))}
         {pots.length > 0 && <JuntaPotsAhead readings={pots} />}
         {view.uncoveredCardsMinor > 0 && (
@@ -168,7 +173,7 @@ export function PersonalCycleTop({ view, groups = [], simulation, doc, house, on
         {doc && <DebtsAside doc={doc} today={view.today} from={faltan > 0 ? "esta cifra" : FIGURES.disponible.label} />}
         <div className="house-actions">
           <button type="button" className="button-secondary" onClick={() => setSimulating(true)} aria-haspopup="dialog">Simular un gasto</button>
-          {faltan === 0 && (view.path.length > 0 || view.laterCards.length > 0) && <button type="button" className="button-secondary" onClick={() => setShowingPath(true)} aria-haspopup="dialog">Ver pagos</button>}
+          {(faltan === 0 || sinSueldo) && (view.path.length > 0 || view.laterCards.length > 0) && <button type="button" className="button-secondary" onClick={() => setShowingPath(true)} aria-haspopup="dialog">Ver pagos</button>}
         </div>
       </div>
       {view.capacity && doc && <PaymentCapacityPanel capacity={view.capacity} doc={doc} />}
@@ -225,7 +230,7 @@ function IncomeCard({ view, row, withSalary, onNotify, onReview }: { view: Perso
         <div><dt><span>{row.label}<small>{dayMonthLabel(row.dueOn)}, por confirmar</small></span></dt><dd>+{m(row.amountMinor)}</dd></div>
         {salary && salary.laterMinor > 0 && <div><dt><span>Pagos previstos<small>{until}</small></span></dt><dd>−{m(salary.laterMinor)}</dd></div>}
         {salary && rest !== 0 && <div><dt><span>{rest > 0 ? "Otros ingresos previstos" : "Reservado para pagos posteriores"}</span></dt><dd>{rest > 0 ? "+" : "−"}{m(Math.abs(rest))}</dd></div>}
-        {salary && <div className="is-total"><dt><span>Disponible con el sueldo</span></dt><dd>{m(Math.max(0, salary.withMinor))}</dd></div>}
+        {salary && <div className="is-total"><dt><span>{salary.withMinor < 0 ? "Faltante con el sueldo" : "Disponible con el sueldo"}</span></dt><dd>{m(Math.abs(salary.withMinor))}</dd></div>}
       </dl>
       <div className="income-to-confirm-actions">
         <button type="button" className="button-primary" onClick={post}>Registrar ingreso</button>
@@ -254,7 +259,9 @@ function MoneyPath({ view, onlyOneCurrency = false, house, onDeclare, onTakeOut,
      que también se ve aquí, con su fecha. Si falta dinero antes del sueldo la
      cuenta es otra: sólo lo que vence hasta ese día. */
   const later = view.shortfallMinor > 0 ? [] : view.laterCards;
-  const end = view.path.reduce((sum, row) => sum + row.sign * row.amountMinor, view.openingMinor) - later.reduce((sum, row) => sum + row.amountMinor, 0);
+  /* Otro ingreso por confirmar, como una quincena, no paga todavía: va en su propio recuadro. */
+  const path = view.shortfallMinor > 0 ? view.path.filter((row) => !row.unconfirmed) : view.path;
+  const end = path.reduce((sum, row) => sum + row.sign * row.amountMinor, view.openingMinor) - later.reduce((sum, row) => sum + row.amountMinor, 0);
   // Sólo el primero: el siguiente se registra cuando éste ya está hecho.
   const firstDeposit = house && house.accounts.length > 0 ? view.path.find((row) => row.kind === "house") : undefined;
   return (
@@ -266,7 +273,7 @@ function MoneyPath({ view, onlyOneCurrency = false, house, onDeclare, onTakeOut,
           <span className="money-path-label">{onlyOneCurrency ? `Saldo en ${view.currency === "PEN" ? "soles" : view.currency}` : "Saldo en cuentas"}</span>
           <b className="money-path-amount">{m(view.openingMinor)}</b>
         </li>
-        {view.path.map((row) => (
+        {path.map((row) => (
           <li key={row.id} className={`money-path-row ${row.sign > 0 ? "is-in" : "is-out"} ${row.kind === "back" ? "is-back" : ""}`.trim()}>
             <span className="money-path-date">{pathDateLabel(row, view.today).map((part, index) => index ? <small key={index}>{part}</small> : part)}</span>
             <span className="money-path-label">{row.kind === "back" ? row.label.replace(/ te devuelve .*$/, " te devuelve") : row.label}</span>

@@ -17,7 +17,7 @@ import { dayMonthLabel } from "../data/format";
 import type { ProfileDocument } from "../data/model";
 import { cardCurrencies, knownCashForecast, loanDueLabel, loanSchedule, upcomingDues, type KnownCashEvent } from "../data/selectors";
 import { juntasOf } from "../data/juntas";
-import { paydayOutlook } from "../data/outlook";
+import { incomesToConfirm, paydayOutlook } from "../data/outlook";
 import { currentCycleKey, limitLevel, limitMessage, limitUses } from "../data/limits";
 
 export interface Reminder {
@@ -145,12 +145,14 @@ export const buildReminders = (
   // Si lo comprometido ya no alcanza antes del sueldo, se dice hoy.
   const outlook = paydayOutlook(doc, today, currency, extraEvents);
   const before = outlook.beforePayday;
-  if (before && before.shortfallMinor > 0) {
+  // La misma cifra que Inicio: un ingreso por confirmar no paga todavía.
+  const shortMinor = before ? incomesToConfirm(before, today).reduce((sum, row) => sum + row.amountMinor, 0) - before.lowestMinor : 0;
+  if (before && shortMinor > 0) {
     out.push({
-      id: `shortfall:${before.lowestDate}:${before.shortfallMinor}`,
+      id: `shortfall:${before.lowestDate}:${shortMinor}`,
       date: today,
       title: "Pagos mayores que tu saldo antes del sueldo",
-      body: `Faltante al ${dayMonthLabel(before.lowestDate)}: ${m(before.shortfallMinor)}.`
+      body: `Faltante al ${dayMonthLabel(before.lowestDate)}: ${m(shortMinor)}.`
     });
   }
 

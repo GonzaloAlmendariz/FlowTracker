@@ -29,6 +29,8 @@ import {
 import { SCHEMA_VERSION, type Loan, type Movement, type ProfileDocument } from "../model";
 import { account, emptyDoc, T0 } from "./helpers";
 import { juntaBalance, juntaDates, juntaReading, juntaTotals } from "../juntas";
+import { paydayOutlook } from "../outlook";
+import { personalCycleView } from "../personalCycle";
 import { debtCalendar } from "../../state/debtCalendar";
 import { categoryReading, debtReading } from "../readings";
 import { startedOver } from "../../state/startOver";
@@ -566,5 +568,24 @@ describe("juntas", () => {
       }
       expect(juntaBalance(doc, "j", "2026-12-31"), `seed ${seed}`).toBe(0);
     }
+  });
+});
+
+describe("lo disponible y lo que falta", () => {
+  it("I24 · son la misma cuenta: nunca hay los dos, y un ingreso por confirmar no paga nada en ninguno", () => {
+    let probados = 0;
+    for (const { doc, today } of SCENARIOS) {
+      const sueldo = { id: "i24", label: "Sueldo", type: "income" as const, amountMinor: 250_000, cadence: "monthly" as const, dueDay: Number(today.slice(8)), startDate: today, sourceId: doc.incomeSources[0]?.id, accountId: doc.accounts.find((one) => one.currency === "PEN")?.id, updatedAt: T0 };
+      const con = (amountMinor: number) => { const book = { ...doc, recurringRules: [...doc.recurringRules.filter((rule) => rule.type !== "income"), { ...sueldo, amountMinor }] }; return personalCycleView(book, paydayOutlook(book, today, "PEN")); };
+      const view = con(250_000);
+      expect(Math.min(view.availableMinor, view.shortfallMinor)).toBe(0);
+      if (!view.salaryToConfirm) continue;
+      probados += 1;
+      const falta = Math.max(0, view.salaryToConfirm.dueNowMinor - view.openingMinor);
+      expect(view.shortfallMinor).toBeGreaterThanOrEqual(falta);
+      // Un sueldo enorme sin registrar no borra lo que falta hoy.
+      expect(con(900_000_000).shortfallMinor).toBe(falta);
+    }
+    expect(probados).toBeGreaterThan(0);
   });
 });

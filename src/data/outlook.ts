@@ -110,6 +110,18 @@ export const habitualDailySpend = (doc: ProfileDocument, today: string, currency
   return { perDayMinor: Math.max(0, Math.round(total / basisDays)), basisDays };
 };
 
+/** El fijo del que sale un pago o un cobro previsto. */
+export const RULE_EVENT = /^(?:usd:)?rule:(.+):\d{4}-\d{2}-\d{2}$/;
+
+/** Un ingreso fijo por confirmar. */
+export interface IncomeToConfirm { ruleId: string; label: string; dueOn: string; amountMinor: Minor }
+
+/** Los ingresos fijos de un tramo cuya fecha llegó sin registrarse. */
+export const incomesToConfirm = (stage: OutlookStage | null | undefined, today: string): IncomeToConfirm[] => (stage?.events ?? []).flatMap((event) => {
+  const ruleId = event.kind === "income" && compareISO(event.date, today) <= 0 ? RULE_EVENT.exec(event.id)?.[1] : undefined;
+  return ruleId ? [{ ruleId, label: event.label, dueOn: event.dueOn ?? event.date, amountMinor: event.amountMinor }] : [];
+});
+
 const stageOf = (
   events: KnownCashEvent[],
   startDate: string,
