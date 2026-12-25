@@ -271,7 +271,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
           <div className="summary-hero-figure">
             <span className="task-block-label">Deuda total</span>
             <strong className="summary-hero-value"><RollingMoney text={formatMoney(card.debtMinor, card.currency)} /></strong>
-            <span className="ref-line">{used == null ? "Línea en otra moneda, sin tipo de cambio" : `${used}% de tu línea de ${formatMoney(card.limitMinor, card.lineCurrency)}`}</span>
+            <span className="ref-line">{card.limitMinor <= 0 ? "Sin línea de crédito registrada" : used == null ? "Línea en otra moneda, sin tipo de cambio" : `${used}% de tu línea de ${formatMoney(card.limitMinor, card.lineCurrency)}`}</span>
           </div>
           {used != null && <ProgressRing percent={used} size={88} color={used >= 70 ? "var(--tone-bad-fill)" : "var(--color-accent-olive)"} label={`${used}% de la línea usada`} />}
         </section>

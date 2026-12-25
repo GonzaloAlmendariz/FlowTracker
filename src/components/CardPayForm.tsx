@@ -6,7 +6,7 @@ import type { ProfileDocument } from "../data/model";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { todayISO } from "../data/dates";
 import { withDate } from "../data/format";
-import { creditCostReading, installmentOutlook, statementMinimum, previewPrepaidPlans, suggestedPaymentAccount, type PrepaidPlan } from "../data/selectors";
+import { creditCostReading, installmentOutlook, statementMinimum, previewPrepaidPlans, suggestedPaymentAccount, negotiationEndedMinor, type PrepaidPlan } from "../data/selectors";
 import { dateLabel } from "../state/display";
 import { notYetDueMinor } from "../state/debtParts";
 import { store } from "../state/useStore";
@@ -118,7 +118,8 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
     /* P2 de microinteracciones: el pago se VE. La hoja se cierra, la deuda
        rueda hacia abajo y la barra de la línea se encoge en su sitio; el aviso
        dice qué pasó y deja deshacerlo. */
-    onPaid(`Pagaste ${formatMoney(validMinor, payLane)} de ${card.name}.`);
+    const endedMinor = negotiationEndedMinor(doc, store.getSnapshot().document, card.id, payLane, todayISO());
+    onPaid(`Pagaste ${formatMoney(validMinor, payLane)} de ${card.name}.${endedMinor > 0 ? ` Terminó la negociación: ${formatMoney(endedMinor, payLane)} se restan de lo disponible.` : ""}`);
   };
   const amountId = `${paymentFormId}-amount`;
   const debtMinor = Math.max(0, selectedLane?.debtMinor ?? 0);

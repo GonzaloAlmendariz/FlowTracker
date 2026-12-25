@@ -12,6 +12,7 @@ import {
   cardHistory,
   cardPaymentsAhead,
   currentStatementBalance,
+  debtsAside,
   futureInstallmentBalance,
   goalReserved,
   installmentOutlook,
@@ -512,5 +513,23 @@ describe("accounting invariants over 200 generated scenarios", () => {
       expect(nuevo.movements.every((movement) => movement.deletedAt != null), `seed ${seed}`).toBe(true);
       expect(leer(nuevo), `seed ${seed}`).toEqual(leer({ ...doc, movements: doc.movements.filter((movement) => movement.date <= today) }));
     }
+  });
+
+  it("I23 · poner la deuda vencida en negociación sube lo previsto justo en ese monto y no cambia la deuda", () => {
+    let probados = 0;
+    for (const { doc: book, today } of SCENARIOS) {
+      // Un pago anotado para después sí sale de la cuenta: lo prueba `deuda-en-negociacion`.
+      const doc = { ...book, movements: book.movements.filter((movement) => movement.date <= today) };
+      const aparte = { ...doc, creditCards: doc.creditCards.map((card) => ({ ...card, negotiatingSince: today })) };
+      const debts = debtsAside(aparte, today);
+      probados += debts.length;
+      expect(netWorthByCurrency(aparte, today)).toEqual(netWorthByCurrency(doc, today));
+      for (const currency of CURRENCIES) {
+        const sum = debts.filter((debt) => debt.currency === currency).reduce((total, debt) => total + debt.amountMinor, 0);
+        const [before, after] = [doc, aparte].map((one) => knownCashForecast(one, today, 60, currency).points);
+        after!.forEach((point, index) => expect(point.balanceMinor - before![index]!.balanceMinor).toBe(sum));
+      }
+    }
+    expect(probados).toBeGreaterThan(0);
   });
 });

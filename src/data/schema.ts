@@ -41,6 +41,7 @@ const openingOverdue = z.looseObject({ dueOn: iso, minorByCurrency: z.record(z.s
 const creditCard = z.looseObject({
   id,
   openingOverdue,
+  negotiatingSince: iso.optional(),
   name: z.string(),
   currency: z.string(),
   currencies: z.array(z.string()).min(1).optional(),

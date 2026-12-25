@@ -24,7 +24,7 @@ import { EstadoTag } from "./EstadoTag";
 import { Medidor } from "./Medidor";
 import { primeraLetra } from "../lib/letras";
 
-interface Due { cardId: string; label: string; color: string; ink: string; date: string; currency: string; amountMinor: number; overdue: boolean }
+interface Due { cardId: string; label: string; color: string; ink: string; date: string; currency: string; amountMinor: number; overdue: boolean; aside?: boolean }
 
 export function CardsOverview({ doc, cards, today = todayISO(), selectedId, onSelect, onAdd, onPay }: { doc: ProfileDocument; cards: CardView[]; today?: string; selectedId?: string; onSelect: (cardId: string) => void; onAdd: () => void; /** Abre la hoja de pagar esa tarjeta. */ onPay?: (cardId: string) => void }) {
   const startDay = doc.preferences.startDayOfMonth ?? 1;
@@ -41,10 +41,13 @@ export function CardsOverview({ doc, cards, today = todayISO(), selectedId, onSe
   };
 
   // Cada vencimiento con monto del ciclo, de cualquier moneda, y los vencidos sin pagar.
-  const dues: Due[] = cardDuesInCycle(cards, cycle, today).map((due) => {
+  const all: Due[] = cardDuesInCycle(cards, cycle, today).map((due) => {
     const card = cards.find((candidate) => candidate.id === due.cardId)!;
     return { ...due, label: badge(card), color: card.color, ink: cardTone(card.colorRole).on };
   });
+  /* Lo vencido en negociación se ve, pero no es lo que toca pagar (ADR-0016). */
+  const dues = all.filter((due) => !due.aside);
+  const aside = all.filter((due) => due.aside);
   const totals = [...dueTotalsByCurrency(dues)];
   const penEntry = totals.find(([currency]) => currency === "PEN")?.[1];
   const pen = penEntry?.totalMinor ?? 0;
@@ -63,6 +66,7 @@ export function CardsOverview({ doc, cards, today = todayISO(), selectedId, onSe
       note: only ? `${cardsNote}, ${late ? "desde el" : count === 1 ? "el" : "a partir del"} ${dayMonthLabel(own[0].date)}` : cardsNote
     }];
   });
+  if (aside.length) states.push({ late: true, name: "En negociación", amounts: [...dueTotalsByCurrency(aside)].map(([currency, amount]) => formatMoney(amount.totalMinor, currency)), note: `vencido desde el ${sinPuntoFinal(dayMonthLabel(aside.map((due) => due.date).sort()[0]!))}` });
   const first = [...dues].sort((a, b) => Number(b.overdue) - Number(a.overdue) || a.date.localeCompare(b.date))[0];
   const spoken = dues.length
     ? [...dues].sort((a, b) => a.date.localeCompare(b.date)).map((due) => `${dayMonthLabel(due.date)}: ${cards.find((card) => card.id === due.cardId)?.name ?? due.label} ${formatMoney(due.amountMinor, due.currency)}${due.overdue ? " (vencido)" : ""}`).join(". ")
@@ -91,7 +95,7 @@ export function CardsOverview({ doc, cards, today = todayISO(), selectedId, onSe
               <div key={state.name} className={state.late ? "is-overdue" : undefined}>
                 <dt>{state.name}</dt>
                 {/* Con un solo estado su monto ES el total de arriba: no se repite. */}
-                {states.length > 1 && state.amounts.map((amount) => <dd key={amount}>{amount}</dd>)}
+                {(states.length > 1 || aside.length > 0) && state.amounts.map((amount) => <dd key={amount}>{amount}</dd>)}
                 <dd className="is-nota">{state.note}</dd>
               </div>
             ))}
@@ -134,7 +138,7 @@ export function CardsOverview({ doc, cards, today = todayISO(), selectedId, onSe
                   {shown.length
                     ? <strong>{list(shown)}</strong>
                     : <strong className="is-zero">{formatMoney(0, card.currency)}</strong>}
-                  <small>{shown.length > 0 && (isLate ? <EstadoTag estado="vencido" /> : due.length > 0 && daysBetween(today, when) <= 7 ? <EstadoTag estado="por-vencer" /> : null)}<span>{shown.length ? isLate ? `desde el ${dayMonthLabel(when)}` : `se paga el ${dayMonthLabel(when)}` : "sin saldo"}</span></small>
+                  <small>{shown.length > 0 && (isLate ? <EstadoTag estado="vencido" /> : due.length > 0 && daysBetween(today, when) <= 7 ? <EstadoTag estado="por-vencer" /> : null)}<span>{shown.length ? isLate ? `desde el ${card.negotiating ? `${dayMonthLabel(when)}, en negociación` : dayMonthLabel(when)}` : `se paga el ${dayMonthLabel(when)}` : "sin saldo"}</span></small>
                   {after && <small>{after}</small>}
                 </span>
                 {used != null && (

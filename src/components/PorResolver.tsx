@@ -34,7 +34,8 @@ const TOPE_FIJOS = 3;
 const pendientesDe = (doc: ProfileDocument, today: string, alreadyShown: readonly { ruleId: string; dueOn: string }[] = []) => {
   const fijos = (type: "expense" | "income") => upcomingDues(doc, today, 0, 3, type).filter((due) => (due.overdue || due.daysAway <= 0)
     && !(due.missedCount <= 1 && alreadyShown.some((row) => row.ruleId === due.ruleId && row.dueOn === due.dueOn))).length;
-  const vencidas = upcomingPayments(doc, today, 0).filter((payment) => payment.kind !== "recurrente" && payment.overdue);
+  // La deuda en negociación va bajo «Disponible hoy», no entre lo que espera una acción.
+  const vencidas = upcomingPayments(doc, today, 0).filter((payment) => payment.kind !== "recurrente" && payment.overdue && !payment.aside);
   /* Una tarjeta con deuda en soles y en dólares es UNA fila con los dos montos. */
   const tarjetas = juntarMonedasDeTarjeta(vencidas.filter((payment) => payment.kind === "tarjeta"));
   const prestamos = vencidas.filter((payment) => payment.kind === "prestamo" && !payment.agreement);
