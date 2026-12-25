@@ -31,6 +31,8 @@ import { HojaPie } from "./HojaPie";
 import { juntaPotsAhead } from "../data/juntas";
 import { JuntaPotsAhead } from "./Juntas";
 import { DebtsAside } from "./DebtsAside";
+import { AvailableRoute } from "./AvailableRoute";
+import { availableRoute } from "../data/availableRoute";
 
 const LINE_COLOR: Record<string, string | undefined> = { house: MARK_COLOR.house, card: MARK_COLOR.card, fixed: MARK_COLOR.fixed, free: MARK_COLOR.income, reserved: "var(--color-line-strong)", junta: "var(--color-data-transport)" };
 
@@ -119,7 +121,9 @@ export function PersonalCycleTop({ view, groups = [], simulation, doc, house, on
   const sinSueldo = salary != null && (faltan === 0 || faltanHoy);
   /* El pozo de una junta no suma en lo disponible hasta que se registra. */
   const pots = doc ? juntaPotsAhead(doc, view.today).filter((reading) => reading.junta.currency === view.currency && (reading.junta.turnOn ?? "9999") <= view.untilDate) : [];
-  const path = <MoneyPath view={view} onlyOneCurrency={Boolean(doc?.accounts.some((account) => account.deletedAt == null && !account.archived && account.currency !== view.currency))} house={house}
+  const [readingId, setReadingId] = useState<string | null>(null);
+  const hasRoute = availableRoute(view).steps.length > 0;
+  const path = <MoneyPath view={view} readingId={readingId} onlyOneCurrency={Boolean(doc?.accounts.some((account) => account.deletedAt == null && !account.archived && account.currency !== view.currency))} house={house}
     onDeclare={(part) => { setShowingPath(false); setDeclaring(part); }} onTakeOut={(row) => { setShowingPath(false); setTakingOut(row); }} onDeposit={(row) => { setShowingPath(false); setDepositing(row); }} />;
 
   return (
@@ -189,8 +193,11 @@ export function PersonalCycleTop({ view, groups = [], simulation, doc, house, on
 
       <CycleChart view={view} doc={doc} />
 
-      <DetailSheet open={showingPath} title="Pagos por venir" onClose={() => setShowingPath(false)}>
-        {path}
+      <DetailSheet open={showingPath} title="Pagos por venir" wide={hasRoute} onClose={() => { setShowingPath(false); setReadingId(null); }}>
+        <div className={`pagos-por-venir ${hasRoute ? "is-route" : ""}`.trim()}>
+          {hasRoute && <AvailableRoute view={view} autoPlay onRead={setReadingId} />}
+          {path}
+        </div>
       </DetailSheet>
       <SimulateSpend open={simulating} onClose={() => setSimulating(false)} view={view} doc={doc} groups={groups} context={simulation} onNotify={onNotify} />
       {house && (
@@ -261,7 +268,7 @@ export function pathDateLabel(row: Pick<PathRow, "date" | "overdue" | "dueOn"> &
 /** «¿Cuánto me falta de verdad?» (Gonzalo, 2026-12-12). Lo que tienes hoy,
  *  y cada cosa con fecha hasta el día antes del sueldo, en orden, hasta el
  *  resultado. Es la misma cuenta que la cifra de arriba, escrita entera. */
-function MoneyPath({ view, onlyOneCurrency = false, house, onDeclare, onTakeOut, onDeposit }: { view: PersonalCycleView; /** Hay cuentas en otra moneda y aquí no entran: se dice, o la cifra no coincide con «En tus cuentas hoy». */ onlyOneCurrency?: boolean; house?: HomeHouseActions; onDeclare: (part: CuotaPart) => void; onTakeOut: (row: PathRow) => void; onDeposit: (row: PathRow) => void }) {
+function MoneyPath({ view, readingId, onlyOneCurrency = false, house, onDeclare, onTakeOut, onDeposit }: { view: PersonalCycleView; /** El pago que lee el recorrido. */ readingId?: string | null; /** Hay cuentas en otra moneda y aquí no entran: se dice, o la cifra no coincide con «En tus cuentas hoy». */ onlyOneCurrency?: boolean; house?: HomeHouseActions; onDeclare: (part: CuotaPart) => void; onTakeOut: (row: PathRow) => void; onDeposit: (row: PathRow) => void }) {
   const m = (minor: number) => formatMoney(minor, view.currency);
   /* Lo que se paga después del sueldo ya está descontado de lo disponible, así
      que también se ve aquí, con su fecha. Si falta dinero antes del sueldo la
@@ -282,7 +289,7 @@ function MoneyPath({ view, onlyOneCurrency = false, house, onDeclare, onTakeOut,
           <b className="money-path-amount">{m(view.openingMinor)}</b>
         </li>
         {path.map((row) => (
-          <li key={row.id} className={`money-path-row ${row.sign > 0 ? "is-in" : "is-out"} ${row.kind === "back" ? "is-back" : ""}`.trim()}>
+          <li key={row.id} className={`money-path-row ${row.sign > 0 ? "is-in" : "is-out"} ${row.kind === "back" ? "is-back" : ""} ${row.id === readingId ? "is-read" : ""}`.replace(/\s+/g, " ").trim()}>
             <span className="money-path-date">{pathDateLabel(row, view.today).map((part, index) => index ? <small key={index}>{part}</small> : part)}</span>
             <span className="money-path-label">{row.kind === "back" ? row.label.replace(/ te devuelve .*$/, " te devuelve") : row.label}</span>
             <b className="money-path-amount">{row.sign > 0 ? "+" : "−"}{m(row.amountMinor)}</b>
@@ -311,7 +318,7 @@ function MoneyPath({ view, onlyOneCurrency = false, house, onDeclare, onTakeOut,
           </li>
         ))}
         {later.map((row) => (
-          <li key={row.id} className="money-path-row is-out">
+          <li key={row.id} className={`money-path-row is-out ${row.id === readingId ? "is-read" : ""}`.trim()}>
             <span className="money-path-date">{dayMonthLabel(row.date)}</span>
             <span className="money-path-label">{row.label} (ya comprado)</span>
             <b className="money-path-amount">−{m(row.amountMinor)}</b>
