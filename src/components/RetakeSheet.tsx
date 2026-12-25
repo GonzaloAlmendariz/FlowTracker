@@ -14,7 +14,7 @@
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import type { ProfileDocument } from "../data/model";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
-import { cardCheckpointViews, missedDuesBefore, nextStatementAccruing, sortedCheckpoints } from "../data/selectors";
+import { cardCheckpointViews, isLargeAdjustment, missedDuesBefore, nextStatementAccruing, registrationPause, sortedCheckpoints } from "../data/selectors";
 import { todayISO } from "../data/dates";
 import { dateLong, dayMonthLabel } from "../data/format";
 import { retakenDocument, type RetakeCard, type RetakeInput } from "../state/retake";
@@ -212,6 +212,14 @@ export function RetakeSheet({ doc, open, only, onClose, onDone }: {
     return () => { window.removeEventListener("pointerup", release); window.removeEventListener("pointercancel", release); };
   }, [open]);
 
+  const unSolo = Boolean(only);
+  /* Con un solo saldo no hay otro campo donde ir: la diferencia sale al dejar de escribir. */
+  useEffect(() => {
+    if (!open || !unSolo) return;
+    const wait = window.setTimeout(settle, 400);
+    return () => window.clearTimeout(wait);
+  }, [open, unSolo, values]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const { accounts, cards, loans } = useMemo(() => retakeRows(doc, only, today), [doc, only?.kind, only?.id, today]); // eslint-disable-line react-hooks/exhaustive-deps
   const missed = useMemo(() => (only ? [] : missedDuesBefore(doc, today)), [doc, only, today]);
   const missedCount = missed.reduce((sum, due) => sum + due.dates.length, 0);
@@ -289,6 +297,7 @@ export function RetakeSheet({ doc, open, only, onClose, onDone }: {
 
   const reset = () => { setValues({}); setSettled({}); setPaid({}); setPlans({}); setEditingPlan({}); setError(undefined); setSkipMissed(true); setSaved(null); };
   const close = () => { reset(); onClose(); };
+  const revisar = () => { close(); window.location.hash = "movimientos/todos"; };
   const anotar = () => { close(); window.location.hash = "movimientos/por-anotar"; };
 
   const submit = (event: FormEvent) => {
@@ -320,7 +329,7 @@ export function RetakeSheet({ doc, open, only, onClose, onDone }: {
   /* Los puntos de partida ya guardados de ESA tarjeta o préstamo, para
      quitarlos. Los de una cuenta viven en su detalle, junto a sus movimientos. */
   const puntos = useMemo(() => {
-    if (only?.kind === "card") return cardCheckpointViews(doc, only.id).slice().reverse().map((cp) => ({ key: `${cp.id}:${cp.currency}`, id: cp.id, date: cp.date, label: "Deuda", amount: formatMoney(cp.debtMinor, cp.currency), note: cp.gapMinor === 0 ? "Sin diferencia con lo registrado" : `Sin registrar antes: ${signed(cp.gapMinor, cp.currency)}. Sin efecto en los gastos` }));
+    if (only?.kind === "card") return cardCheckpointViews(doc, only.id).slice().reverse().map((cp) => ({ key: `${cp.id}:${cp.currency}`, id: cp.id, date: cp.date, label: "Deuda", amount: formatMoney(cp.debtMinor, cp.currency), note: cp.gapMinor === 0 ? "Sin diferencia" : `Diferencia: ${signed(cp.gapMinor, cp.currency)}` }));
     const loan = only?.kind === "loan" ? doc.loans?.find((item) => item.id === only.id) : undefined;
     return sortedCheckpoints(loan?.checkpoints).reverse().map((cp) => ({ key: cp.id, id: cp.id, date: cp.date, label: "Saldo", amount: formatMoney(cp.balanceMinor, loan!.currency), note: undefined }));
   }, [doc, only]);
@@ -362,17 +371,24 @@ export function RetakeSheet({ doc, open, only, onClose, onDone }: {
     </div>
   );
 
+  /* Una diferencia grande suele ser un movimiento que falta. Se ofrece buscarlo y se
+     puede guardar igual. Después de semanas sin registrar no: retomar es el punto. */
+  const mayor = only && !registrationPause(doc, today) ? quieto.diferencias.find((one) => isLargeAdjustment(one.minor, one.currency)) : undefined;
+  const cuenta = only?.kind === "account" ? accounts[0] : undefined;
+  const escrito = cuenta && parse(settled, cuenta.key, cuenta.currency);
+  const efectivo = cuenta && doc.accounts.find((one) => one.id === cuenta.id)?.kind === "cash";
+
   const principal = accounts.some((row) => row.currency === "PEN") ? "PEN" : accounts[0]?.currency;
   const enCuentas = accounts.filter((row) => row.currency === principal);
   const antes = enCuentas.reduce((sum, row) => sum + row.appMinor, 0);
   const ahora = enCuentas.reduce((sum, row) => sum + (parse(settled, row.key, row.currency) ?? row.appMinor), 0);
 
   return (
-    <DetailSheet open={open} title={title} onClose={close} wide={!only}>
+    <DetailSheet open={open} title={title} onClose={close} wide={!only} focusField={only?.kind === "account"}>
       {saved ? <Resultado doc={doc} saved={saved} today={today} onUndo={undo} onDone={close} onAnotar={anotar} /> : (
         <form className={`hoja-tarjeta retake ${only ? "" : "is-completa"}`.trim()} onSubmit={submit} noValidate
           onPointerDown={(event) => { pressing.current = Boolean((event.target as Element).closest("button")); }}>
-          <p className="detail-note">Saldos de tu banco al {dayMonthLabel(today)}</p>
+          <p className="detail-note">{efectivo ? "Saldo" : cuenta ? "Saldo del banco" : "Saldos de tu banco"} al {dayMonthLabel(today)}</p>
           {!only && <PorAnotar onOpen={anotar} />}
           <div className="saldos-columnas">
             {(accounts.length > 0 || loans.length > 0 || missedCount > 0) && (
@@ -380,7 +396,11 @@ export function RetakeSheet({ doc, open, only, onClose, onDone }: {
                 {accounts.length > 0 && (
                   <Grupo title={only ? undefined : "Cuentas"}>
                     <div className="saldos-tarjeta">
-                      {accounts.map((row) => <SaldoFila key={row.key} id={`${formId}-${row.key}`} name={row.name} emoji={row.emoji} currency={row.currency} value={values[row.key] ?? ""} onChange={(value) => set(row.key, value)} onSettle={settle}
+                      {cuenta ? <>
+                        <SaldoFila id={`${formId}-${cuenta.key}`} name="Saldo de hoy" currency={cuenta.currency} value={values[cuenta.key] ?? ""} placeholder="0.00" onChange={(value) => set(cuenta.key, value)} onSettle={settle}
+                          {...(escrito === null ? { note: "Monto no válido", tone: "bad" as const } : { note: `En la app: ${formatMoney(cuenta.appMinor, cuenta.currency)}` })} />
+                        <div aria-live="polite"><Dato name="Diferencia" figure={escrito == null ? "" : escrito === cuenta.appMinor ? "Sin diferencia" : signed(escrito - cuenta.appMinor, cuenta.currency)} /></div>
+                      </> : accounts.map((row) => <SaldoFila key={row.key} id={`${formId}-${row.key}`} name={row.name} emoji={row.emoji} currency={row.currency} value={values[row.key] ?? ""} onChange={(value) => set(row.key, value)} onSettle={settle}
                         {...lectura(parse(settled, row.key, row.currency), row.appMinor, row.currency)} />)}
                     </div>
                   </Grupo>
@@ -397,17 +417,23 @@ export function RetakeSheet({ doc, open, only, onClose, onDone }: {
             )}
             {cards.length > 0 && <div className="saldos-columna"><Grupo title={only ? undefined : "Tarjetas"}>{cards.map(tarjeta)}</Grupo></div>}
           </div>
-          {only && <p className="detail-note saldos-pie">{only.kind === "loan" ? "Los pagos registrados se conservan." : "La diferencia no se registra como gasto ni ingreso."}</p>}
+          {mayor && (
+            <div className="saldos-tarjeta saldos-anotar" role="status">
+              <span>Diferencia mayor<small>Puede faltar un movimiento</small></span>
+              <button type="button" className="button-secondary" onClick={revisar}>Ver movimientos</button>
+            </div>
+          )}
+          {only && <p className="detail-note saldos-pie">{only.kind === "loan" ? "Los pagos registrados se conservan." : store.getSnapshot().registry.profiles.some((profile) => profile.id === doc.profileId && profile.kind === "shared") ? "No se registra como gasto ni ingreso. Los aportes no cambian." : "No se registra como gasto ni ingreso."}</p>}
           {puntos.length > 0 && (
-            <section className="account-detail-activity" aria-label="Puntos de partida">
-              <h3 className="task-block-label">Puntos de partida</h3>
+            <section className="account-detail-activity" aria-label="Ajustes de saldo">
+              <h3 className="task-block-label">Ajustes de saldo</h3>
               <ul className="task-row-list">
                 {puntos.map((cp) => (
                   <li key={cp.key} className="task-row-item">
                     <div className="task-row checkpoint-row">
-                      <span className="task-row-name">{cp.label} desde el {dayMonthLabel(cp.date)}{cp.note && <small>{cp.note}</small>}</span>
+                      <span className="task-row-name">{cp.label} al {dayMonthLabel(cp.date)}{cp.note && <small>{cp.note}</small>}</span>
                       <strong className="task-row-amount">{cp.amount}</strong>
-                      <button type="button" className="button-secondary" onClick={() => store.removeCheckpoint(cp.id)} aria-label={`Quitar el punto de partida del ${dateLong(cp.date)}`}>Quitar</button>
+                      <button type="button" className="button-secondary" onClick={() => store.removeCheckpoint(cp.id)} aria-label={`Quitar el ajuste del ${dateLong(cp.date)}`}>Quitar</button>
                     </div>
                   </li>
                 ))}

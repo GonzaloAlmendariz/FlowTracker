@@ -218,8 +218,7 @@
   .house-account-head small,
   .house-trio dt,
   .partida-detail-figure small,
-  .partida-timeline-today b,
-  .reconcile-result dt
+  .partida-timeline-today b
 ) {
   text-transform: none;
   letter-spacing: -0.005em;

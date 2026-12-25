@@ -33,6 +33,8 @@ paths:
 - Una transferencia no es gasto ni ingreso. `displayTransactions` la incluye solo si se pide.
 - Con sueldo declarado, una compra con tarjeta sale del sueldo que la paga
   (`src/data/paymentCapacity.ts`). Sin sueldo rige `cardPaymentsAfter`.
+- Un ajuste de saldo (`checkpoints` con `adjust`) no es gasto ni ingreso. Análisis lo muestra aparte
+  con `balanceAdjustments`. En la casa no toca aportes ni devoluciones: solo «Empezar de cero» lo hace.
 
 ## Lo que no se toca
 
