@@ -148,7 +148,9 @@ S/ 150.00. Gonzalo decidió que participe desde la fecha en que entra.
   propio reparto. Lo que pagó quien entra se reparte siempre.
 - Una casa sin esa fecha calcula igual que antes. Tampoco se escribe para quien vuelve a una casa ni
   para quien ocupa un lugar que la casa ya le daba: los dos ya participaban.
-- Una versión anterior de la app conserva la fecha sin usarla, y reparte todo hasta que se actualiza.
+- Restaurar una copia de antes del ingreso, de la casa o de todos los perfiles, conserva la fecha.
+- Una versión anterior de la app reparte todo hasta que se actualiza. Si es la de quien entra, la fecha
+  no se guarda y actualizar después no la agrega.
 
 ## Consequences
 
