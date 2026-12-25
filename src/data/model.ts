@@ -166,8 +166,8 @@ interface MovementBase extends Versioned {
    *  campo sigue validando y lee «sin revisar». Marca la lectura, no el hecho:
    *  no cambia ni un saldo ni un total. */
   reviewedAt?: number;
-  /** Se registró con el formulario corto (monto, categoría, guardar): cae en
-   *  Inicio › Por revisar hasta que la persona lo da por revisado
+  /** Se registró con el formulario corto (monto, categoría, guardar). Si le falta
+   *  un dato, queda en Inicio › Por revisar hasta que la persona lo da por revisado
    *  (`reviewedAt`). Opcional y sin migración, por la misma razón que
    *  `reviewedAt`. Lo registrado antes de que existiera no lo trae, así que
    *  la bandeja no se llena de golpe con todo el historial. */

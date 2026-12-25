@@ -1,8 +1,8 @@
 /* Registrar en tres toques y ordenar después (2026-12-12).
  *
  * El formulario corto guarda monto, categoría y lo que la app ya sabía
- * (hoy, la última cuenta). Lo guardado así cae en Inicio › Por revisar, donde
- * se confirma la categoría, se pasa a la casa o se da por revisado; y ahí
+ * (hoy, la última cuenta). Si le falta un dato cae en Inicio › Por revisar,
+ * donde se confirma la categoría, se pasa a la casa o se da por revisado; y ahí
  * mismo se reparte lo «sin registrar» que dejó un punto de partida. */
 import { describe, expect, it } from "vitest";
 import { FlowStore } from "../store";
@@ -21,6 +21,11 @@ const nuevo = () => {
   store.upsertAccount({ ...original, openingAsOf: addDays(HOY, -120) });
   const [cat1, cat2] = doc.categories.filter((c) => c.deletedAt == null).map((c) => c.id);
   return { store, cuenta, cat1: cat1!, cat2: cat2! };
+};
+/* El mismo libro sin esas subcategorías: sus gastos quedan con un dato pendiente. */
+const sin = (store: FlowStore, ...ids: string[]) => {
+  const doc = store.getSnapshot().document;
+  return { ...doc, categories: doc.categories.filter((category) => !ids.includes(category.id)) };
 };
 const form = (over: Partial<MovementForm>): MovementForm => ({
   description: "", amount: "12.50", type: "expense", behavior: "flexible", categoryId: "", date: HOY, paymentMethod: "debit", accountId: "", cardId: "", recurrence: "none", ...over
@@ -42,22 +47,29 @@ describe("el formulario corto", () => {
     expect(store.addMovement(buildMovementInput(form({ categoryId: cat1, accountId: cuenta, quickCapture: true }), doc) as never)).toBe(true);
     const id = store.getSnapshot().document.movements[0]!.id;
     expect(store.editMovement(id, buildMovementInput(form({ categoryId: cat2, accountId: cuenta, description: "Taxi" }), store.getSnapshot().document) as never)).toBe(true);
-    expect(quickCaptureInbox(store.getSnapshot().document).map((m) => m.id)).toEqual([id]);
+    expect(quickCaptureInbox(sin(store, cat1, cat2)).map((m) => m.id)).toEqual([id]);
   });
 });
 
 describe("Por revisar", () => {
+  it("un gasto con todos sus datos no entra, aunque no lleve descripción", () => {
+    const { store, cuenta, cat1 } = nuevo();
+    expect(store.addMovement({ kind: "expense", amountMinor: 1_000, date: HOY, paymentMethod: "debit", accountId: cuenta, categoryId: cat1, behavior: "flexible", quickCapture: true } as never)).toBe(true);
+    expect(quickCaptureInbox(store.getSnapshot().document)).toHaveLength(0);
+    expect(quickCaptureInbox(sin(store, cat1))).toHaveLength(1);
+  });
+
   it("lista sólo lo rápido sin revisar; lo de antes no inunda la bandeja", () => {
     const { store, cuenta, cat1 } = nuevo();
     const base = { kind: "expense", amountMinor: 1_000, date: HOY, paymentMethod: "debit", accountId: cuenta, categoryId: cat1, behavior: "flexible" } as const;
     store.addMovement(base);
     store.addMovement({ ...base, quickCapture: true } as never);
     store.addMovement({ ...base, quickCapture: true, date: addDays(HOY, -1) } as never);
-    const bandeja = quickCaptureInbox(store.getSnapshot().document);
+    const bandeja = quickCaptureInbox(sin(store, cat1));
     expect(bandeja).toHaveLength(2);
     expect(bandeja[0]!.date).toBe(HOY);
     expect(store.markReviewed([bandeja[0]!.id])).toBe(true);
-    expect(quickCaptureInbox(store.getSnapshot().document)).toHaveLength(1);
+    expect(quickCaptureInbox(sin(store, cat1))).toHaveLength(1);
   });
 
   it("cambiar la categoría en otra parte la conserva en la bandeja", () => {
@@ -67,7 +79,7 @@ describe("Por revisar", () => {
     expect(store.recategorizeMovement(id, cat2)).toBe(true);
     const m = store.getSnapshot().document.movements.find((x) => x.id === id && x.deletedAt == null)!;
     expect(m).toMatchObject({ categoryId: cat2, quickCapture: true });
-    expect(quickCaptureInbox(store.getSnapshot().document)).toHaveLength(1);
+    expect(quickCaptureInbox(sin(store, cat1, cat2))).toHaveLength(1);
   });
 
   it("elegir la categoría desde la bandeja la confirma, en un solo deshacer", () => {
@@ -75,9 +87,9 @@ describe("Por revisar", () => {
     store.addMovement({ kind: "expense", amountMinor: 1_000, date: HOY, paymentMethod: "debit", accountId: cuenta, categoryId: cat1, behavior: "flexible", quickCapture: true } as never);
     const id = store.getSnapshot().document.movements[0]!.id;
     expect(store.recategorizeMovement(id, cat2, { review: true })).toBe(true);
-    expect(quickCaptureInbox(store.getSnapshot().document)).toHaveLength(0);
+    expect(quickCaptureInbox(sin(store, cat1))).toHaveLength(0);
     expect(store.undo()).toBe(true);
-    expect(quickCaptureInbox(store.getSnapshot().document)[0]).toMatchObject({ id, categoryId: cat1 });
+    expect(quickCaptureInbox(sin(store, cat1))[0]).toMatchObject({ id, categoryId: cat1 });
   });
 });
 

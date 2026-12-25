@@ -4169,12 +4169,16 @@ export const registrationPause = (doc: ProfileDocument, today = todayISO()): { l
 
 // ---- Inicio › Por revisar (registrar en tres toques, 2026-12-12) ---------------
 
-/** Lo que el formulario corto dejó para después: gastos con `quickCapture`
- *  que nadie dio por revisados, los más nuevos primero. */
-export const quickCaptureInbox = (doc: ProfileDocument): ExpenseMovement[] =>
-  liveMovements(doc)
+/** Los gastos del formulario corto que nadie dio por revisados y a los que les
+ *  falta un dato: una subcategoría que exista o de dónde salió el dinero. Sin
+ *  descripción no es un dato pendiente. Los más nuevos primero. */
+export const quickCaptureInbox = (doc: ProfileDocument): ExpenseMovement[] => {
+  const vigentes = new Set(doc.categories.filter(isLive).map((category) => category.id));
+  return liveMovements(doc)
     .filter((m): m is ExpenseMovement => m.kind === "expense" && m.quickCapture === true && m.reviewedAt == null)
+    .filter((m) => !vigentes.has(m.categoryId) || !(m.paymentMethod === "credit" ? m.cardId : m.accountId))
     .sort((a, b) => compareISO(b.date, a.date) || (b.time ?? "").localeCompare(a.time ?? "") || b.createdAt - a.createdAt);
+};
 
 /** Lo «sin registrar» de un punto de partida que todavía se puede repartir en
  *  gastos: la plata que salió de una cuenta (o la deuda que subió en una
