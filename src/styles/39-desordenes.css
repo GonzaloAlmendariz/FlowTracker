@@ -511,7 +511,7 @@ small.field-hint:not(#x) { color: var(--color-ink-muted); font: var(--weight-reg
 .avatar-zoom .loan-plan-slider.loan-plan-slider { appearance: none; height: var(--kit-touch-target); margin: calc(-1 * var(--space-2)) 0; padding: 0; background: none; cursor: pointer; }
 /* Oscuro: la fecha del depósito, sobre la placa de cada persona, no llegaba al contraste mínimo. */
 :root[data-theme="dark"] .house-abono-lines.house-abono-lines small { color: var(--color-ink-muted); }
-/* «Saldo más bajo»: la línea de hoy no cruza el texto. */
+/* «Saldo después de tus pagos»: la línea de hoy no cruza el texto. */
 .cycle-chart-lowest > rect { fill: var(--paper-solid, var(--color-surface-paper)); fill-opacity: .9; }
 /* Fila elegida en el reparto de un gráfico: con aire a los lados y esquinas como las demás. */
 :root:is([data-material], :not([data-material])) .share-layout .donut-legend-button.donut-legend-button[aria-pressed="true"] { width: calc(100% + 2 * var(--space-2)); margin-inline: calc(-1 * var(--space-2)); padding-inline: var(--space-2); border-radius: var(--radius-control); }

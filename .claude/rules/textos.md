@@ -39,6 +39,7 @@ de un banco: nombres cortos y exactos.
 | recurrente, flexible | fijo, variable |
 | ¿Qué sabes del costo? (rótulo) | Dato del costo |
 | laptop | computadora |
+| Saldo más bajo (en «Tu ciclo») | Saldo después de tus pagos |
 
 Cada acción tiene una sola palabra, y la pregunta usa la misma que el botón:
 

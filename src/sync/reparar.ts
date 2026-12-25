@@ -44,7 +44,7 @@ export function repararDocumento(doc: ProfileDocument): ProfileDocument {
   salida = prestamosEnSuMoneda(salida);
   salida = juntasQueCuadran(salida);
   salida = diasSinSuPago(salida);
-  return retirosQueCaben(referenciasVivas(salida));
+  return retirosQueCaben(referenciasVivas(cadaGastoUnaVez(salida)));
 }
 
 /** Una casa tiene UNA caja: es el ancla de lo que alguien adelanta, y las
@@ -196,6 +196,59 @@ function actosEnteros(doc: ProfileDocument): ProfileDocument {
     const mandaReposicion = gasto.fieldUpdatedAt ? mr > mg : reposicion.updatedAt > reposicion.createdAt;
     if (mandaReposicion && !gasto.splits?.length) cambios.set(gasto.id, conCambios(gasto, { amountMinor: reposicion.amountMinor }, t));
     else cambios.set(reposicion.id, conCambios(reposicion, { amountMinor: gasto.amountMinor }, t));
+  }
+  return cambios.size ? { ...doc, movements: doc.movements.map((m) => cambios.get(m.id) ?? m) } : doc;
+}
+
+/** Una fusión, o el pago de un gasto que pasó a la casa, ocupa el lugar de otros
+ *  gastos (`insteadOf`). Si en otro aparato se cambió uno de ellos a la vez, contaba
+ *  en los dos lados. Aquí cada uno queda en un solo lugar:
+ *   · lo que pasó a la casa o está en otra fusión gana: esta se deshace y vuelven
+ *     los gastos que solo ella tenía;
+ *   · el reembolso de un gasto fusionado pasa a la fusión. */
+function cadaGastoUnaVez(doc: ProfileDocument): ProfileDocument {
+  const conLugar = doc.movements.filter((m) => m.insteadOf?.length);
+  if (!conLugar.length) return doc;
+  const cambios = new Map<string, Movement>();
+  const originales = new Map(doc.movements.map((m) => [m.id, m]));
+  const hoy = (id: string) => cambios.get(id) ?? originales.get(id);
+  const estaVivo = (id: string) => { const m = hoy(id); return m != null && vivo(m); };
+  const poner = (m: Movement, campos: Partial<ExpenseMovement>, t: number) => cambios.set(m.id, conCambios(m, campos as Partial<Movement>, t));
+
+  const enLaCasa = new Set(conLugar.filter((m) => m.linkId && vivo(m)).flatMap((m) => m.insteadOf!));
+  const fusiones = conLugar.filter((m): m is ExpenseMovement => m.kind === "expense" && !m.linkId)
+    .sort((a, b) => b.insteadOf!.length - a.insteadOf!.length || porId(a, b));
+  const ocupados = new Set(enLaCasa);
+  for (const fusion of fusiones) {
+    if (!estaVivo(fusion.id)) continue;
+    const suyos = fusion.insteadOf!;
+    const cede = suyos.some((id) => ocupados.has(id));
+    if (cede) poner(hoy(fusion.id)!, { deletedAt: fusion.updatedAt + 1 }, fusion.updatedAt + 1);
+    for (const id of suyos) {
+      if (ocupados.has(id)) continue;
+      if (!cede) ocupados.add(id);
+      const m = hoy(id);
+      if (!m || vivo(m) === cede) continue;
+      const t = despuesDe(m, fusion);
+      poner(m, { deletedAt: cede ? undefined : t }, t);
+    }
+  }
+
+  /* Una fusión cuenta aunque esté eliminada, si a su vez pasó a la casa o a otra fusión. */
+  const ocupa = (id: string) => estaVivo(id) || ocupados.has(id);
+  for (const m of doc.movements) {
+    if (!vivo(m) || m.kind !== "expense" || !m.refundOf) continue;
+    let destino = m.refundOf;
+    for (let paso = 0; paso <= fusiones.length && !estaVivo(destino); paso += 1) {
+      const contiene = fusiones.find((fusion) => fusion.insteadOf!.includes(destino) && ocupa(fusion.id));
+      if (contiene) { destino = contiene.id; continue; }
+      const partes = (fusiones.find((fusion) => fusion.id === destino)?.insteadOf ?? []).flatMap((id) => { const uno = hoy(id); return uno && vivo(uno) ? [uno] : []; });
+      destino = partes.sort((a, b) => ("amountMinor" in b ? b.amountMinor : 0) - ("amountMinor" in a ? a.amountMinor : 0) || porId(a, b))[0]?.id ?? destino;
+      break;
+    }
+    const original = hoy(destino);
+    if (destino === m.refundOf || original?.kind !== "expense") continue;
+    poner(m, { refundOf: destino, categoryId: original.categoryId }, despuesDe(m, original));
   }
   return cambios.size ? { ...doc, movements: doc.movements.map((m) => cambios.get(m.id) ?? m) } : doc;
 }

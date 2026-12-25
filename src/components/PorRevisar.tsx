@@ -17,7 +17,8 @@ import type { ProfileDocument } from "../data/model";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { dayMonthMaybeYear } from "../data/format";
 import { todayISO } from "../data/dates";
-import { quickCaptureInbox, gapsToReview, type UnrecordedGap } from "../data/selectors";
+import { cardDebt, loanBalance, quickCaptureInbox, gapsToReview, type UnrecordedGap } from "../data/selectors";
+import { llegoTarde, type LlegoTarde } from "../data/llegoTarde";
 import type { DisplayCategory } from "../state/display";
 import { copyAttachments } from "../data/attachments";
 import { store } from "../state/useStore";
@@ -46,10 +47,11 @@ export function PorRevisar({ doc, categories, household, onEdit, onNotify }: {
   const today = todayISO();
   const items = useMemo(() => quickCaptureInbox(doc), [doc]);
   const gaps = useMemo(() => gapsToReview(doc), [doc]);
+  const late = useMemo(() => llegoTarde(doc), [doc]);
   const [open, setOpen] = useState(false);
   const [toHouse, setToHouse] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  if (!items.length && !gaps.length) return null;
+  if (!items.length && !gaps.length && !late.length) return null;
 
   const expenseCategories = categories.filter((category) => !category.isIncome);
   const categoryOptions = expenseCategories.map((category) => ({ value: category.id, label: category.name, emoji: category.emoji }));
@@ -130,10 +132,39 @@ export function PorRevisar({ doc, categories, household, onEdit, onNotify }: {
       )}
       {open && items.length > TOPE && <p className="field-note">{items.length - TOPE} pendientes más.</p>}
 
+      {late.map((item) => <LateRow key={`${item.id} ${item.currency}`} doc={doc} item={item} onDone={(message) => onNotify?.(message, true)} />)}
+
       {gaps.map((gap) => (
         <GapRow key={gap.id} gap={gap} today={today} options={categoryOptions} onDone={(message, undoable) => onNotify?.(message, undoable)} />
       ))}
     </section>
+  );
+}
+
+/** Un pago o una compra que otro aparato registró antes de «Empezar de nuevo» y subió
+ *  después. La deuda pudo escribirse ya con eso, así que se pregunta. */
+function LateRow({ doc, item, onDone }: { doc: ProfileDocument; item: LlegoTarde; onDone: (message: string) => void }) {
+  const [error, setError] = useState<string | null>(null);
+  const paid = item.changeMinor < 0;
+  const debt = item.kind === "card" ? cardDebt(doc, item.id, undefined, item.currency) : loanBalance(doc, item.id);
+  const money = (minor: number) => formatMoney(minor, item.currency);
+  const next = Math.max(0, debt + item.changeMinor);
+  const answer = (include: boolean) => {
+    if (store.answerLate(item, include)) onDone(include ? `Deuda de ${item.name}: ${money(next)}.` : `Deuda de ${item.name} sin cambios.`);
+    else setError(store.getSnapshot().notice?.message ?? "No se pudo guardar.");
+  };
+  return (
+    <div className="revisar-gap">
+      <p>
+        <strong>{paid ? `Pago de ${item.name} sin descontar` : `Compras con ${item.name} sin sumar`}, {money(Math.abs(item.changeMinor))}</strong>
+        <small>{item.movementIds.length > 1 ? "Se registraron" : "Se registró"} en otro aparato antes de empezar de nuevo. Deuda actual: {money(debt)}.</small>
+      </p>
+      {error && <small className="due-post-error" role="alert">{error}</small>}
+      <div className="revisar-actions">
+        <button type="button" className="button-secondary" onClick={() => answer(true)}>{paid ? "Descontar" : "Sumar"}</button>
+        <button type="button" className="button-secondary" onClick={() => answer(false)}>{paid ? "Ya descontado" : "Ya incluido"}</button>
+      </div>
+    </div>
   );
 }
 
