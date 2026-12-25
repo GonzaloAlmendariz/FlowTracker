@@ -26,6 +26,7 @@ import { Select } from "./Select";
 import { publishAviso } from "../account/session";
 import { SimulateSpend, type SimulateContext, type SimulateGroup } from "./SimulateSpend";
 import { HojaPie } from "./HojaPie";
+import { DebtsAside } from "./DebtsAside";
 
 const LINE_COLOR: Record<string, string | undefined> = { house: MARK_COLOR.house, card: MARK_COLOR.card, fixed: MARK_COLOR.fixed, free: MARK_COLOR.income, reserved: "var(--color-line-strong)" };
 
@@ -154,6 +155,7 @@ export function PersonalCycleTop({ view, groups = [], simulation, doc, house, on
             <div><dt>Compras con tarjeta para tu próximo sueldo</dt><dd>{m(view.uncoveredCardsMinor)}</dd></div>
           </dl>
         )}
+        {doc && <DebtsAside doc={doc} today={view.today} from={faltan > 0 ? "esta cifra" : FIGURES.disponible.label} />}
         <div className="house-actions">
           <button type="button" className="button-secondary" onClick={() => setSimulating(true)} aria-haspopup="dialog">Simular un gasto</button>
           {faltan === 0 && (view.path.length > 0 || view.laterCards.length > 0) && <button type="button" className="button-secondary" onClick={() => setShowingPath(true)} aria-haspopup="dialog">Ver pagos</button>}

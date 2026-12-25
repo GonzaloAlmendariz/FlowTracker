@@ -2,6 +2,7 @@
  * empezó a contar el día que se anotó: aquí se dice desde cuándo y cuánto. */
 import { useId, useState, type FormEvent } from "react";
 import type { ProfileDocument } from "../data/model";
+import { FIGURES } from "../data/figures";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { compareISO, todayISO } from "../data/dates";
 import { cardDebt, cardOpeningDebtForCurrency } from "../data/selectors";
@@ -12,7 +13,7 @@ import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { SwitchRow } from "./ProductPrimitives";
 import { HojaPie } from "./HojaPie";
 
-export interface OverdueDraft { on: boolean; since: string; amounts: Record<string, string> }
+export interface OverdueDraft { on: boolean; negotiating?: boolean; since: string; amounts: Record<string, string> }
 export const overdueDraft = (saved?: { dueOn: string; minorByCurrency: Record<string, number> }): OverdueDraft => ({
   on: saved != null,
   since: saved?.dueOn ?? "",
@@ -38,8 +39,8 @@ export const readOverdue = (draft: OverdueDraft, debts: Record<string, number>):
 };
 
 /** La parte vencida dentro de «Nueva tarjeta» y del formulario de préstamo. */
-export function OverdueFields({ label, debts, draft, onChange, error }: {
-  label: string; debts: Record<string, number>; draft: OverdueDraft; onChange: (draft: OverdueDraft) => void; error?: string;
+export function OverdueFields({ label, debts, draft, onChange, error, card = false }: {
+  label: string; debts: Record<string, number>; draft: OverdueDraft; onChange: (draft: OverdueDraft) => void; error?: string; /** En una tarjeta se puede decir que se está negociando. */ card?: boolean;
 }) {
   const id = useId();
   const lanes = Object.entries(debts).filter(([, debt]) => debt > 0);
@@ -58,6 +59,7 @@ export function OverdueFields({ label, debts, draft, onChange, error }: {
           ))}
         </div>
       )}
+      {draft.on && card && <SwitchRow label="En negociación" detail={`La deuda vencida no se resta de ${FIGURES.disponible.label}`} checked={Boolean(draft.negotiating)} onChange={(negotiating) => onChange({ ...draft, negotiating })} />}
       {draft.on && <FieldError id={id}>{error}</FieldError>}
     </div>
   );

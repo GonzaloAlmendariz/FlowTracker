@@ -17,7 +17,7 @@ const swatch = (color: string) => ({ "--parte": color }) as CSSProperties;
 
 const partNote = (part: DebtPart): string => {
   const date = withDate(dateLabel, part.date);
-  if (part.key === "vencido") return `desde el ${date}`;
+  if (part.key === "vencido") return `desde el ${date}${part.aside ? ", en negociación" : ""}`;
   if (part.amountMinor <= 0) return part.key === "luego" ? "sin cuotas pendientes" : part.key === "mes" ? "sin pagos" : "sin deuda";
   return part.key === "luego" ? `después del ${date}` : `se paga el ${date}`;
 };
@@ -55,6 +55,11 @@ export function CardDebt({ card }: { card: CardView }) {
 
 export function CardLine({ card }: { card: CardView }) {
   const over = (card.utilization ?? 0) > 1;
+  if (card.limitMinor <= 0) return (
+    <section className="deuda-linea" aria-label={`Línea de crédito de ${card.name}`}>
+      <header><h3>Línea de crédito</h3><span>Sin registrar</span></header>
+    </section>
+  );
   return (
     <section className="deuda-linea" aria-label={`Línea de crédito de ${card.name}`}>
       <header>
