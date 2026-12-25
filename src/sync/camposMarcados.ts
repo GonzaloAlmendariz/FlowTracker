@@ -21,7 +21,7 @@ import { SYNC_ARRAYS, type ProfileDocument, type SyncArrayKey, type Versioned } 
 
 export const TODO = "*";
 
-const DINERO = ["amountMinor", "amountToMinor", "splits", "owedMinor", "from", "to"];
+const DINERO = ["amountMinor", "amountToMinor", "splits", "owedMinor", "from", "to", "juntaDue", "juntaDeducts"];
 const MEDIO = ["paymentMethod", "accountId", "cardId", "cardCurrency", "installments", "paymentMedium", "instrumentId"];
 const SALDO = ["openingBalanceMinor", "openingAsOf", "checkpoints", "currency"];
 const LIMITE = ["budgetMinor", "budgetNext"];
@@ -48,23 +48,26 @@ const gruposDeTarjeta = new Map<string, string>([
 const gruposDePrestamo = new Map<string, string>([["openingOverdue", "openingBalanceMinor"], ["pastInstallments", "installmentMinor"],
   // La forma de pago va junta: una cuota mensual o días de pago, nunca una mezcla.
   ["dueDay", "installmentMinor"], ["firstDueOn", "installmentMinor"], ["variable", "installmentMinor"], ["installmentsOn", "installmentMinor"], ["schedule", "installmentMinor"], ["scheduleBaseMinor", "installmentMinor"]]);
+/* De una junta, la cuota con sus fechas y lo que ya había pasado describen lo mismo. */
+const gruposDeJunta = new Map<string, string>(["quotaMinor", "dates", "currency", "openingAsOf", "openingPaid", "openingPot"].map((campo) => [campo, "quotaMinor"] as const));
 /** Los puntos de partida de una cuenta, y también los estados de una tarjeta o un
  *  préstamo, son hechos con id propio: cada uno lleva su marca (`checkpoints/<id>`). Así se conservan los
  *  dos si cada aparato agregó uno, y quitar uno lo quita en los dos. */
 const HECHOS: ReadonlySet<string> = new Set(["checkpoints", "statements"]);
 const esTarjeta = (registro: object) => "closingDay" in registro;
 const esPrestamo = (registro: object) => "installmentMinor" in registro;
+const esJunta = (registro: object) => "quotaMinor" in registro;
 const esCuenta = (registro: object) => "openingBalanceMinor" in registro;
 const tieneHechos = (registro: object) => esTarjeta(registro) || esPrestamo(registro) || esCuenta(registro);
 const grupoComun = (campo: string): string => grupos.get(campo) ?? campo;
 const grupoDe = (campo: string, registro: object): string =>
-  (esTarjeta(registro) ? gruposDeTarjeta : esPrestamo(registro) ? gruposDePrestamo : undefined)?.get(campo) ?? grupoComun(campo);
+  (esTarjeta(registro) ? gruposDeTarjeta : esPrestamo(registro) ? gruposDePrestamo : esJunta(registro) ? gruposDeJunta : undefined)?.get(campo) ?? grupoComun(campo);
 
 /** Las colecciones que se funden por campo. Metas y bienes no: sus campos
  *  dependen unos de otros. Las tarjetas y los préstamos sí, porque una persona
  *  usa varios aparatos y una de las dos correcciones se perdía sin aviso. */
 const POR_CAMPO: ReadonlySet<string> = new Set<SyncArrayKey>([
-  "movements", "accounts", "creditCards", "loans", "categories", "categoryGroups", "recurringRules", "householdPlan", "householdAgreements"
+  "movements", "accounts", "creditCards", "loans", "categories", "categoryGroups", "recurringRules", "householdPlan", "householdAgreements", "juntas"
 ]);
 
 const SIN_CAMPO = new Set(["id", "updatedAt", "createdAt", "fieldUpdatedAt", "bornAt"]);

@@ -1,0 +1,67 @@
+/* 41 · Juntas (ADR-0017; Gonzalo, 2026-12-25).
+ *
+ * La tarjeta de Plan › Ahorro, el pozo por recibir y sus hojas. La cuota pagada
+ * va llena, la descontada en claro, la pendiente punteada y tu turno con un aro:
+ * se distinguen también sin color. */
+
+.junta-card { --meta: var(--color-data-transport); display: grid; gap: var(--space-4); min-width: 0; margin: 0; padding: var(--margen-tarjeta, var(--space-5)); }
+.junta-cuerpo { display: grid; gap: var(--space-4) var(--space-7); }
+.junta-lado { display: grid; align-content: space-between; gap: var(--space-4); min-width: 0; }
+.junta-acciones { display: flex; gap: var(--space-2); }
+.junta-acciones > button { flex: 1; justify-content: center; padding-inline: var(--space-2); }
+.junta-abrir { display: inline-flex; align-items: center; gap: var(--space-2); align-self: start; }
+.junta-abrir > svg { flex: none; color: var(--color-ink-muted); }
+@media (min-width: 761px) { .junta-cuerpo { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.junta-estado { align-self: start; flex: none; padding: var(--space-1) var(--space-2); border-radius: var(--radius-round); background: color-mix(in srgb, var(--color-ink-primary) 8%, transparent); color: var(--color-ink-primary); font: var(--weight-strong, 600) var(--text-foot)/1.25 var(--font-body); white-space: nowrap; }
+.junta-estado.is-late { background: color-mix(in srgb, var(--color-status-warning) 16%, var(--color-surface-paper)); color: color-mix(in srgb, var(--color-status-warning) 42%, var(--color-ink-primary)); }
+
+.junta-saldo { display: grid; gap: var(--space-1); }
+.junta-saldo > span { color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-note)/1.35 var(--font-body); }
+.junta-saldo > strong { font: var(--weight-strong, 600) var(--text-display)/1.1 var(--font-data); font-variant-numeric: tabular-nums; }
+.junta-detalle > .junta-saldo { justify-items: center; }
+
+.junta-cuotas { --junta: var(--color-data-transport); display: grid; gap: var(--space-3); min-width: 0; }
+.junta-cuotas > ol { display: grid; grid-template-columns: repeat(var(--por-fila), minmax(0, 1fr)); gap: var(--space-2) var(--space-1); max-height: 18rem; margin: 0; padding: 4px; overflow: hidden auto; list-style: none; }
+.junta-cuotas li { min-width: 0; }
+.junta-cuotas ol b { display: grid; place-items: center; min-height: var(--space-8); border: 1.5px solid transparent; border-radius: var(--radius-control); font: var(--weight-strong, 600) var(--text-note)/1 var(--font-data); font-variant-numeric: tabular-nums; }
+.junta-cuotas ol small { display: grid; justify-items: center; margin-top: var(--space-1); color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-foot)/1.25 var(--font-body); font-variant-numeric: tabular-nums; }
+.junta-cuotas ol small > i { font-style: normal; }
+.junta-cuotas .is-pagada { background: var(--junta); border-color: var(--junta); color: var(--color-surface-paper); }
+.junta-cuotas .is-descontada { background: color-mix(in srgb, var(--junta) 24%, var(--color-surface-paper)); border-color: var(--junta); color: var(--color-ink-primary); }
+.junta-cuotas .is-pendiente { background: color-mix(in srgb, var(--color-status-warning) 14%, var(--color-surface-paper)); border: 1.5px dashed var(--color-status-warning); color: color-mix(in srgb, var(--color-status-warning) 42%, var(--color-ink-primary)); }
+.junta-cuotas .is-por-venir { background: transparent; border-color: var(--color-line-strong); color: var(--color-ink-muted); }
+.junta-cuotas b.is-turn { outline: 2px solid var(--color-ink-primary); outline-offset: 1.5px; }
+
+.junta-leyenda { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-1) var(--space-3); margin: 0; padding: 0; list-style: none; color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-foot)/1.35 var(--font-body); }
+.junta-leyenda > li { display: inline-flex; align-items: center; gap: var(--space-1); }
+.junta-leyenda i { flex: none; width: var(--space-3); height: var(--space-3); border: 1.5px solid transparent; border-radius: var(--space-1); }
+.junta-leyenda i.is-turn { border: 2px solid var(--color-ink-primary); }
+
+/* Lo que todavía no llega va punteado, como el sueldo por confirmar. */
+.junta-por-recibir { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.junta-por-recibir > li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px dashed color-mix(in srgb, var(--color-ink-primary) 32%, transparent); border-radius: var(--radius-control); font: var(--weight-regular, 400) var(--text-note)/1.35 var(--font-body); }
+.junta-por-recibir span { display: grid; gap: 2px; min-width: 0; }
+.junta-por-recibir small { color: var(--color-ink-muted); font-size: var(--text-foot); }
+.junta-por-recibir b { flex: none; font: var(--weight-strong, 600) var(--text-note)/1.35 var(--font-data); font-variant-numeric: tabular-nums; }
+
+.junta-descuentos { display: grid; }
+.junta-descuentos > h3 { margin: 0 0 var(--space-1); font: var(--weight-strong, 600) var(--text-body)/1.3 var(--font-display); }
+.junta-descuentos > .switch-row { padding-block: var(--space-2); }
+.junta-descuentos > .switch-row + .switch-row { border-top: 1px solid var(--color-line-subtle); }
+.junta-detalle > .button-secondary { justify-content: center; }
+.junta-historial li > span { flex: 1; }
+
+/* «Nueva junta» al lado de «Nuevo ahorro». */
+.goals-nuevo { display: flex; flex-wrap: wrap; flex: none; gap: var(--space-2); max-width: 100%; }
+.goals-nuevo > button { display: inline-flex; align-items: center; gap: var(--space-2); }
+.fondos-otra { display: flex; justify-content: center; margin-top: calc(-1 * var(--space-4)); padding-bottom: var(--space-5); }
+.fondos-otra > button { display: inline-flex; align-items: center; gap: var(--space-2); }
+@media (max-width: 760px) { .goals-nuevo { width: 100%; } .goals-nuevo > button { flex: 1; justify-content: center; } }
+@media (min-width: 1101px) { .fondos.is-single > :is(.junta-card, .fondos-usados) { grid-column: 1 / -1; } }
+.junta-historial > ul > .junta-confirmar { display: block; border-top: 0; }
+
+/* Inicio › Resumen: la fila que queda sola toma todo el ancho. */
+@media (min-width: 761px) and (max-width: 1179px) { .home-digest-rows > li:nth-child(odd):last-child { grid-column: 1 / -1; } }
+@media (min-width: 1180px) { .home-digest-rows > li:nth-child(3n + 1):last-child:not(:nth-child(4)) { grid-column: 1 / -1; } }
+@media (min-width: 1180px) { .junta-card .junta-cuotas > ol { grid-template-columns: repeat(var(--por-fila-pc), minmax(0, 1fr)); } }

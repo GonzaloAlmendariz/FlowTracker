@@ -11,6 +11,7 @@ import { addDays } from "../data/dates";
 import { FIGURES, moneyLens } from "../data/figures";
 import { dayMonthLabel } from "../data/format";
 import { householdAsSpending } from "../data/houseSpending";
+import { juntaReading, juntasOf } from "../data/juntas";
 import type { ProfileDocument } from "../data/model";
 import { formatMoney } from "../data/money";
 import { PAYMENT_DAYS, categoryReading, comparisonHolds, debtReading, juntarMonedasDeTarjeta, notInPending, paymentsAhead } from "../data/readings";
@@ -23,7 +24,7 @@ import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { DetailSheet } from "./TaskPrimitives";
 import { Glifo } from "./Glifo";
 
-export type DigestId = "cuentas" | "gasto" | "movimientos" | "pagos" | "ahorro" | "deuda";
+export type DigestId = "cuentas" | "gasto" | "movimientos" | "pagos" | "ahorro" | "deuda" | "junta";
 
 interface DigestRow { id: DigestId; name: string; note: string; amounts: string[]; glyph: string; tone: string }
 
@@ -72,7 +73,7 @@ export function digestRows({ doc, spendDoc, monthKey, today, currency, transacti
   const next = payments[0];
   rows.push({
     id: "pagos", name: "Próximos pagos", glyph: "📅", tone: "var(--cat-leisure)",
-    note: next ? `${next.kind === "casa" ? "Casa" : next.label}, ${next.overdue ? "vencido" : dayMonthLabel(next.date)}${payments.length > 1 ? ` y ${payments.length - 1} más` : ""}` : `Ninguno hasta el ${dayMonthLabel(addDays(today, PAYMENT_DAYS))}`,
+    note: next ? `${next.kind === "casa" ? "Casa" : next.label}, ${next.overdue ? "vencido" : next.kind === "junta" && next.daysAway < 0 ? "pendiente" : dayMonthLabel(next.date)}${payments.length > 1 ? ` y ${payments.length - 1} más` : ""}` : `Ninguno hasta el ${dayMonthLabel(addDays(today, PAYMENT_DAYS))}`,
     amounts: next?.open ? ["Por definir"] : next ? [next, ...(next.otrasMonedas ?? [])].map((amount) => formatMoney(amount.amountMinor, amount.currency)) : []
   });
 
@@ -80,7 +81,21 @@ export function digestRows({ doc, spendDoc, monthKey, today, currency, transacti
 
   const debt = debtReading(doc, today);
   if (debt.byCurrency.length > 0) {
-    rows.push({ id: "deuda", name: "Deuda total", note: count(debt.cards + debt.loans, "deuda", "deudas"), glyph: "🏦", tone: "var(--cat-debt)", amounts: debt.byCurrency.map((entry) => formatMoney(entry.totalMinor, entry.currency)) });
+    rows.push({ id: "deuda", name: "Deuda total", note: count(debt.cards + debt.loans + debt.juntas, "deuda", "deudas"), glyph: "🏦", tone: "var(--cat-debt)", amounts: debt.byCurrency.map((entry) => formatMoney(entry.totalMinor, entry.currency)) });
+  }
+  /* Una junta cambia de lado al recibir el pozo: suma en el patrimonio o en la deuda. */
+  const juntas = juntasOf(doc).map((junta) => juntaReading(doc, junta.id, today)!).filter((reading) => reading.balanceMinor !== 0);
+  if (juntas.length > 0) {
+    const favor = juntas.filter((reading) => reading.balanceMinor > 0);
+    const owed = juntas.filter((reading) => reading.balanceMinor < 0);
+    const mine = favor.length > 0 ? favor : owed;
+    const sums = new Map<string, number>();
+    for (const reading of mine) sums.set(reading.junta.currency, (sums.get(reading.junta.currency) ?? 0) + Math.abs(reading.balanceMinor));
+    rows.push({
+      id: "junta", name: favor.length > 0 ? "A favor en juntas" : "Por pagar en juntas", glyph: "🤝", tone: "var(--cat-transport)",
+      note: favor.length > 0 && owed.length > 0 ? `${count(owed.length, "junta", "juntas")} por pagar` : juntas.length === 1 ? juntas[0]!.junta.name : count(juntas.length, "junta", "juntas"),
+      amounts: [...sums].map(([code, minor]) => formatMoney(minor, code))
+    });
   }
   return rows;
 }

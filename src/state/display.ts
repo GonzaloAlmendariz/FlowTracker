@@ -267,7 +267,7 @@ const newestFirst = (movements: readonly Movement[]): Movement[] => movements
 
 /** Cómo se llama un movimiento de dinero que no es gasto ni ingreso. */
 const transferName = (m: TransferMovement, toName: string): string =>
-  m.note?.trim() || (m.to.kind === "card" || m.to.kind === "loan" ? `Pago de ${toName}` : m.goalId ? "Ahorro" : "Transferencia");
+  m.note?.trim() || (m.to.kind === "card" || m.to.kind === "loan" || m.to.kind === "junta" ? `Pago de ${toName}` : m.goalId ? "Ahorro" : "Transferencia");
 
 export const displayTransactions = (doc: ProfileDocument, { transfers = false }: { transfers?: boolean } = {}): DisplayTx[] => {
   const catName = new Map(doc.categories.map((c) => [c.id, c.name]));
@@ -276,7 +276,8 @@ export const displayTransactions = (doc: ProfileDocument, { transfers = false }:
   const cardName = new Map(doc.creditCards.map((c) => [c.id, c.name]));
   const recurringRule = new Map(doc.recurringRules.filter((rule) => rule.deletedAt == null).map((rule) => [rule.id, rule]));
   const nameOf = (ref: LedgerRef): string => (ref.kind === "account" ? accName.get(ref.id) : ref.kind === "card" ? cardName.get(ref.id)
-    : ref.kind === "loan" ? (doc.loans ?? []).find((loan) => loan.id === ref.id)?.name : doc.savingsGoals.find((goal) => goal.id === ref.id)?.name) ?? "Otra cuenta";
+    : ref.kind === "loan" ? (doc.loans ?? []).find((loan) => loan.id === ref.id)?.name
+    : ref.kind === "junta" ? doc.juntas?.find((junta) => junta.id === ref.id)?.name : doc.savingsGoals.find((goal) => goal.id === ref.id)?.name) ?? "Otra cuenta";
   const refundedOf = new Map<string, Minor>();
   for (const m of doc.movements) if (m.deletedAt == null && m.kind === "expense" && m.refundOf) refundedOf.set(m.refundOf, (refundedOf.get(m.refundOf) ?? 0) + m.amountMinor);
   const refundedName = new Map(refundedOf.size ? doc.movements.flatMap((m) => m.kind === "expense" && refundedOf.has(m.id) ? [[m.id, m.note?.trim() || catName.get(m.categoryId)] as const] : []) : []);

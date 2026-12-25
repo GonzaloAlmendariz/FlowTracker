@@ -26,7 +26,8 @@ import {
   availableReal
 } from "../selectors";
 import { SCHEMA_VERSION, type Loan, type Movement, type ProfileDocument } from "../model";
-import { T0 } from "./helpers";
+import { account, emptyDoc, T0 } from "./helpers";
+import { juntaBalance, juntaDates, juntaReading, juntaTotals } from "../juntas";
 import { debtCalendar } from "../../state/debtCalendar";
 import { categoryReading, debtReading } from "../readings";
 import { startedOver } from "../../state/startOver";
@@ -176,7 +177,7 @@ function buildScenario(seed: number): Scenario {
       categories,
       categoryGroups: [],
       recurringRules: [],
-  householdPlan: [], householdAgreements: [], categoryRules: [], assets: [], movementComments: [], refundNotices: [],
+  householdPlan: [], householdAgreements: [], categoryRules: [], assets: [], movementComments: [], refundNotices: [], juntas: [],
       preferences: { motion: true, compact: false, startDayOfMonth: 1, updatedAt: T0 },
       meta: { updatedAt: T0, schemaVersion: SCHEMA_VERSION }
     },
@@ -511,6 +512,40 @@ describe("accounting invariants over 200 generated scenarios", () => {
       };
       expect(nuevo.movements.every((movement) => movement.deletedAt != null), `seed ${seed}`).toBe(true);
       expect(leer(nuevo), `seed ${seed}`).toEqual(leer({ ...doc, movements: doc.movements.filter((movement) => movement.date <= today) }));
+    }
+  });
+});
+
+describe("juntas", () => {
+  it("pagar una cuota y recibir el pozo no cambian el patrimonio, y al final el saldo es cero", () => {
+    for (let seed = 0; seed < 200; seed++) {
+      const rand = rng(seed + 9_000);
+      const int = (min: number, max: number) => min + Math.floor(rand() * (max - min + 1));
+      const quotaMinor = int(1, 90_000);
+      const dates = juntaDates([int(1, 15), int(16, 31)], "2026-01-01", `2026-0${int(2, 6)}-28`);
+      const turnOn = rand() < 0.8 ? dates[int(0, dates.length - 1)] : undefined;
+      const junta = { id: "j", name: "j", currency: "PEN", quotaMinor, dates, turnOn, openingAsOf: "2026-01-01", colorRole: "savings" as const, iconKey: "goal" as const, updatedAt: T0 };
+      const deducts = dates.filter((date) => date === turnOn || rand() < 0.2);
+      const paid = dates.filter((date) => !deducts.includes(date));
+      const move = (id: string, over: object) => ({ kind: "transfer" as const, id, createdAt: T0, updatedAt: T0, ...over }) as Movement;
+      const doc: ProfileDocument = {
+        ...emptyDoc({ accounts: [account("a", "PEN", 500_000)], juntas: [junta] }),
+        movements: [
+          ...paid.map((date, i) => move(`c${i}`, { amountMinor: quotaMinor, date, juntaDue: date, from: { kind: "account", id: "a" }, to: { kind: "junta", id: "j" } })),
+          ...(paid.length ? [move("pozo", { amountMinor: quotaMinor * paid.length, date: turnOn ?? dates.at(-1)!, juntaDeducts: deducts, from: { kind: "junta", id: "j" }, to: { kind: "account", id: "a" } })] : [])
+        ]
+      };
+      for (const asOf of dates) {
+        expect(netWorthByCurrency(doc, asOf).PEN, `seed ${seed}`).toBe(500_000);
+        const { favorMinor, owedMinor } = juntaTotals(doc, "PEN", asOf);
+        expect(favorMinor - owedMinor).toBe(juntaBalance(doc, "j", asOf));
+        expect(debtReading(doc, asOf).byCurrency[0]?.juntasMinor ?? 0).toBe(owedMinor);
+        const reading = juntaReading(doc, "j", asOf)!;
+        /* Lo aportado más lo que falta recibir y lo que falta pagar siempre cierra. */
+        const pending = reading.cuotas.reduce((sum, cuota) => sum + cuota.pendingMinor, 0);
+        expect(reading.balanceMinor).toBe(reading.potLeftMinor - pending);
+      }
+      expect(juntaBalance(doc, "j", "2026-12-31"), `seed ${seed}`).toBe(0);
     }
   });
 });

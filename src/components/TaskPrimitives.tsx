@@ -165,7 +165,8 @@ const KIND_LABEL: Record<UpcomingPayment["kind"], string> = {
   tarjeta: "Estado de cuenta",
   prestamo: "Pago de préstamo",
   recurrente: "Gasto fijo",
-  casa: "Gasto fijo"
+  casa: "Gasto fijo",
+  junta: "Junta"
 };
 
 export const whenLabel = (daysAway: number, overdue: boolean): string =>
@@ -175,7 +176,9 @@ export const whenLabel = (daysAway: number, overdue: boolean): string =>
     : `en ${daysAway} días`;
 
 export function PaymentRow({ payment, onOpen, badge }: { payment: UpcomingPayment; onOpen: () => void; badge?: IssuerBadgeProps }) {
-  const late = payment.overdue || payment.daysAway < 0;
+  /* Una cuota de junta pasada de fecha está pendiente: el grupo no cobra mora. */
+  const waiting = payment.kind === "junta" && payment.daysAway < 0;
+  const late = !waiting && (payment.overdue || payment.daysAway < 0);
   return (
     <li className="task-row-item">
       <button type="button" className={`task-row payment-row ${late ? "is-late" : ""} ${badge ? "has-badge" : ""}`.trim()} onClick={onOpen}>
@@ -183,7 +186,7 @@ export function PaymentRow({ payment, onOpen, badge }: { payment: UpcomingPaymen
           <strong>{dayMonthLabel(payment.date)}</strong>
           {/* En el riel de 56 px cabe una palabra; lo vencido dice «vencido» ahí
               y el «hace N días» baja junto al tipo, donde hay ancho. */}
-          <small className={late ? "tone-bad" : undefined}>{late && <IconWarning size={12} aria-hidden="true" />}{late ? "vencido" : whenLabel(payment.daysAway, payment.overdue)}</small>
+          <small className={late ? "tone-bad" : undefined}>{late && <IconWarning size={12} aria-hidden="true" />}{waiting ? "pendiente" : late ? "vencido" : whenLabel(payment.daysAway, payment.overdue)}</small>
         </span>
         {badge && <IssuerBadge {...badge} />}
         <span className="task-row-name">{payment.label}<small>{payment.estimated ? "Cuota estimada" : KIND_LABEL[payment.kind]}{late ? ` · ${whenLabel(payment.daysAway, payment.overdue)}` : ""}</small></span>
@@ -242,7 +245,11 @@ export function DebtBands({ debts, onOpen, openLabel = "Ver deudas" }: { debts: 
     ["Próximo mes", juntar((debt) => debt.nextMonthMinor)],
     ["Más adelante", juntar((debt) => debt.laterMinor)]
   ];
-  const prestamos = debts.filter((debt) => debt.loansMinor > 0).map((debt) => formatMoney(debt.loansMinor, debt.currency)).join(" y ");
+  const incluye = [["loansMinor", "en préstamos"], ["juntasMinor", "en juntas"]] as const;
+  const partes = incluye.flatMap(([key, label]) => {
+    const con = debts.filter((debt) => debt[key] > 0).map((debt) => formatMoney(debt[key], debt.currency));
+    return con.length ? [`${con.join(" y ")} ${label}`] : [];
+  });
   return (
     <button type="button" className="debt-band is-multi" onClick={onOpen}>
       <span className="task-block-label">Deuda total</span>
@@ -252,7 +259,7 @@ export function DebtBands({ debts, onOpen, openLabel = "Ver deudas" }: { debts: 
       <span className="debt-band-parts">
         {parts.map(([label, value]) => <span key={label}><small>{label}</small><strong>{value}</strong></span>)}
       </span>
-      {prestamos && <span className="ref-line tone-neutral">Incluye {prestamos} en préstamos</span>}
+      {partes.length > 0 && <span className="ref-line tone-neutral">Incluye {partes.join(", ")}</span>}
       <span className="task-block-open" aria-hidden="true">{openLabel} <IconOpen size={14} /></span>
     </button>
   );
@@ -274,7 +281,7 @@ export function DebtBand({ debt, onOpen, openLabel = "Ver deudas" }: { debt: Deb
           <span key={label}><small>{label}</small><strong>{formatMoney(minor, debt.currency)}</strong></span>
         ))}
       </span>
-      {debt.loansMinor > 0 && <span className="ref-line tone-neutral">Incluye {formatMoney(debt.loansMinor, debt.currency)} en préstamos</span>}
+      {debt.loansMinor + debt.juntasMinor > 0 && <span className="ref-line tone-neutral">Incluye {[...(debt.loansMinor > 0 ? [`${formatMoney(debt.loansMinor, debt.currency)} en préstamos`] : []), ...(debt.juntasMinor > 0 ? [`${formatMoney(debt.juntasMinor, debt.currency)} en juntas`] : [])].join(" y ")}</span>}
       <span className="task-block-open" aria-hidden="true">{openLabel} <IconOpen size={14} /></span>
     </button>
   );

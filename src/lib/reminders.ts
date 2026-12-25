@@ -16,6 +16,7 @@ import { formatMoney } from "../data/money";
 import { dayMonthLabel } from "../data/format";
 import type { ProfileDocument } from "../data/model";
 import { cardCurrencies, knownCashForecast, loanDueLabel, loanSchedule, upcomingDues, type KnownCashEvent } from "../data/selectors";
+import { juntasOf } from "../data/juntas";
 import { paydayOutlook } from "../data/outlook";
 import { currentCycleKey, limitLevel, limitMessage, limitUses } from "../data/limits";
 
@@ -49,8 +50,8 @@ export const buildReminders = (
   const forecast = knownCashForecast(doc, today, horizonDays, currency, extraEvents);
   /* Las deudas en otra moneda se avisan igual (DEU-21): la proyección es de una
      sola, y una tarjeta en dólares no aparecía ni vencida. */
-  const isLoanDue = (event: KnownCashEvent) => event.id.startsWith("loan:");
-  const otherCurrencies = [...new Set([...doc.creditCards.filter((card) => card.deletedAt == null).flatMap(cardCurrencies), ...(doc.loans ?? []).filter((loan) => loan.deletedAt == null).map((loan) => loan.currency)])].filter((one) => one !== currency);
+  const isLoanDue = (event: KnownCashEvent) => event.id.startsWith("loan:") || event.id.startsWith("junta:");
+  const otherCurrencies = [...new Set([...doc.creditCards.filter((card) => card.deletedAt == null).flatMap(cardCurrencies), ...(doc.loans ?? []).filter((loan) => loan.deletedAt == null).map((loan) => loan.currency), ...juntasOf(doc).map((junta) => junta.currency)])].filter((one) => one !== currency);
   const debtEvents = [
     ...forecast.events.map((event) => ({ event, lane: currency })),
     ...otherCurrencies.flatMap((lane) => knownCashForecast(doc, today, horizonDays, lane, []).events
@@ -91,7 +92,8 @@ export const buildReminders = (
       });
       continue;
     }
-    if (event.overdue) continue;
+    // Una cuota de junta pendiente ya se avisó en su fecha.
+    if (event.overdue || (event.id.startsWith("junta:") && event.dueOn)) continue;
     if (event.kind !== "cardDue" && event.kind !== "houseContribution" && !isLoanDue(event)) continue;
     if (event.kind === "houseContribution" && leadDays < 0) continue;
     const when = event.kind !== "houseContribution" ? addDays(event.date, -1) : ahead(event.date);

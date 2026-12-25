@@ -26,8 +26,10 @@ import { Select } from "./Select";
 import { publishAviso } from "../account/session";
 import { SimulateSpend, type SimulateContext, type SimulateGroup } from "./SimulateSpend";
 import { HojaPie } from "./HojaPie";
+import { juntaPotsAhead } from "../data/juntas";
+import { JuntaPotsAhead } from "./Juntas";
 
-const LINE_COLOR: Record<string, string | undefined> = { house: MARK_COLOR.house, card: MARK_COLOR.card, fixed: MARK_COLOR.fixed, free: MARK_COLOR.income, reserved: "var(--color-line-strong)" };
+const LINE_COLOR: Record<string, string | undefined> = { house: MARK_COLOR.house, card: MARK_COLOR.card, fixed: MARK_COLOR.fixed, free: MARK_COLOR.income, reserved: "var(--color-line-strong)", junta: "var(--color-data-transport)" };
 
 const pct = (part: number, whole: number) => (whole > 0 ? Math.max(0, Math.min(100, (part / whole) * 100)) : 0);
 
@@ -48,7 +50,9 @@ export interface HomeHouseActions {
 /** Hasta cuántos pagos de tarjeta van cada uno en su fila; con más, van juntos. */
 const CARD_ROWS = 3;
 
-export interface AvailableLine { id: string; kind: "cuentas" | "ingresos" | "card" | "house" | "fixed" | "reserved"; label: string; amountMinor: number; sign: 1 | -1; when?: string }
+export interface AvailableLine { id: string; kind: "cuentas" | "ingresos" | "card" | "house" | "fixed" | "junta" | "reserved"; label: string; amountMinor: number; sign: 1 | -1; when?: string }
+
+const esCuotaDeJunta = (row: { id: string }) => row.id.startsWith("junta:");
 
 /** De lo que hay en las cuentas a lo disponible, línea por línea. La suma
  *  cierra siempre: lo que no alcanza a cubrir el dinero de hoy va aparte.
@@ -59,11 +63,13 @@ export const availableLines = (view: PersonalCycleView): AvailableLine[] => {
   const outgoing = [...view.path.filter((row) => row.sign < 0), ...later];
   const line = (id: string, kind: AvailableLine["kind"], label: string, rows: typeof outgoing) => {
     const dates = rows.map((row) => row.date).sort();
-    const late = rows.filter((row) => row.overdue).length;
-    const upcoming = rows.filter((row) => !row.overdue).map((row) => row.date).sort();
+    /* Una cuota de junta pasada de fecha conserva su `dueOn`: pendiente, como el aporte. */
+    const isLate = (row: (typeof rows)[number]) => row.overdue || (kind === "junta" && row.dueOn != null);
+    const late = rows.filter(isLate).length;
+    const upcoming = rows.filter((row) => !isLate(row)).map((row) => row.date).sort();
     const range = upcoming.length === 0 ? "" : upcoming[0] === upcoming.at(-1) ? dayMonthLabel(upcoming[0]) : `${dayMonthLabel(upcoming[0])} al ${dayMonthLabel(upcoming.at(-1)!)}`;
     /* Un aporte pasado de fecha está pendiente, no vencido: no es una deuda. */
-    const lateLabel = kind === "house" ? `Pendiente del ${dayMonthLabel(rows.find((row) => row.overdue)?.dueOn ?? dates[0] ?? "")}` : "Vencido";
+    const lateLabel = kind === "house" || kind === "junta" ? `Pendiente del ${dayMonthLabel(rows.find(isLate)?.dueOn ?? dates[0] ?? "")}` : "Vencido";
     return {
       id, kind, label, amountMinor: rows.reduce((sum, row) => sum + row.amountMinor, 0), sign: -1 as const, first: dates[0] ?? "",
       when: late === 0 ? range : range ? `${lateLabel} y ${range}` : lateLabel
@@ -73,7 +79,8 @@ export const availableLines = (view: PersonalCycleView): AvailableLine[] => {
   const byDate = [
     ...(cards.length > CARD_ROWS ? [line("card", "card", "Compras con tarjeta por pagar", cards)] : cards.map((row) => line(row.id, "card", row.label.replace(/ \(vencido\)$/, ""), [row]))),
     line("house", "house", "Aporte a la casa", outgoing.filter((row) => row.kind === "house")),
-    line("fixed", "fixed", "Gastos fijos y préstamos", outgoing.filter((row) => row.kind === "fixed"))
+    line("fixed", "fixed", "Gastos fijos y préstamos", outgoing.filter((row) => row.kind === "fixed" && !esCuotaDeJunta(row))),
+    line("junta", "junta", "Cuotas de junta", outgoing.filter(esCuotaDeJunta))
   ].filter((row) => row.amountMinor > 0).sort((a, b) => a.first.localeCompare(b.first)).map(({ first: _first, ...row }) => row);
   const out = byDate.reduce((sum, row) => sum + row.amountMinor, 0);
   const reserved = view.laterCardsMinor > 0 ? 0 : view.reservedMinor;
@@ -101,6 +108,8 @@ export function PersonalCycleTop({ view, groups = [], simulation, doc, house, on
   const comprometido = view.slices.filter((slice) => slice.kind !== "free").reduce((sum, slice) => sum + slice.amountMinor, 0);
   const faltan = view.shortfallMinor ?? 0;
   const salary = view.salaryToConfirm;
+  /* El pozo de una junta no suma en lo disponible hasta que se registra. */
+  const pots = doc ? juntaPotsAhead(doc, view.today).filter((reading) => reading.junta.currency === view.currency && (reading.junta.turnOn ?? "9999") <= view.untilDate) : [];
   const path = <MoneyPath view={view} onlyOneCurrency={Boolean(doc?.accounts.some((account) => account.deletedAt == null && !account.archived && account.currency !== view.currency))} house={house}
     onDeclare={(part) => { setShowingPath(false); setDeclaring(part); }} onTakeOut={(row) => { setShowingPath(false); setTakingOut(row); }} onDeposit={(row) => { setShowingPath(false); setDepositing(row); }} />;
 
@@ -149,6 +158,7 @@ export function PersonalCycleTop({ view, groups = [], simulation, doc, house, on
         {[...(salary ? [salary] : []), ...view.incomeToConfirm].map((row) => (
           <IncomeCard key={`${row.ruleId}:${row.dueOn}`} view={view} row={row} withSalary={row === salary && faltan === 0} onNotify={onNotify} onReview={onReviewIncome} />
         ))}
+        {pots.length > 0 && <JuntaPotsAhead readings={pots} />}
         {view.uncoveredCardsMinor > 0 && (
           <dl className="available-lines is-uncovered">
             <div><dt>Compras con tarjeta para tu próximo sueldo</dt><dd>{m(view.uncoveredCardsMinor)}</dd></div>
@@ -229,6 +239,7 @@ function IncomeCard({ view, row, withSalary, onNotify, onReview }: { view: Perso
  *  «Diplomado UX») se leían como la misma fila repetida (revisión, 12-dic). */
 export function pathDateLabel(row: Pick<PathRow, "date" | "overdue" | "dueOn"> & Partial<Pick<PathRow, "kind">>, today: string): string[] {
   if (row.overdue) return [row.kind === "house" ? "Pendiente" : "Atrasado", dayMonthLabel(row.dueOn ?? row.date)];
+  if (row.dueOn) return ["Pendiente", dayMonthLabel(row.dueOn)];
   return [row.date === today ? "Hoy" : dayMonthLabel(row.date)];
 }
 

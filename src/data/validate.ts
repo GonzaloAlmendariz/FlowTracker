@@ -6,7 +6,8 @@
 // lets the importer QUARANTINE bad rows instead of dropping them silently.
 
 import { formatMoney, isPositiveMinor, isValidMinor } from "./money";
-import { compareISO, isValidISODate } from "./dates";
+import { compareISO, isValidISODate, todayISO } from "./dates";
+import { juntaReading } from "./juntas";
 import { absorbedBy, accountBalance, availableReal, cardCurrencies, cardDebt, checkpointAt, goalReserved, ledgerCurrency, loanBalance, type Checkpoint } from "./selectors";
 import type {
   ExpenseMovement,
@@ -63,7 +64,8 @@ const conConservados = (doc: ProfileDocument, preservados?: ReadonlySet<string>)
     categories: doc.categories.map(vigente),
     incomeSources: doc.incomeSources.map(vigente),
     savingsGoals: doc.savingsGoals.map(vigente),
-    loans: doc.loans?.map(vigente)
+    loans: doc.loans?.map(vigente),
+    juntas: doc.juntas?.map(vigente)
   };
 };
 
@@ -115,7 +117,34 @@ const refExists = (doc: ProfileDocument, ref: { kind: string; id: string; profil
   if (ref.kind === "card") return allowHistorical ? doc.creditCards.some((item) => item.id === ref.id) : !!liveCard(doc, ref.id);
   if (ref.kind === "savings") return allowHistorical ? doc.savingsGoals.some((item) => item.id === ref.id) : !!liveGoal(doc, ref.id);
   if (ref.kind === "loan") return allowHistorical ? (doc.loans ?? []).some((item) => item.id === ref.id) : !!liveLoan(doc, ref.id);
+  if (ref.kind === "junta") return (doc.juntas ?? []).some((item) => item.id === ref.id && (allowHistorical || item.deletedAt == null));
   return false;
+};
+
+/* La otra punta de una junta es siempre una cuenta de este perfil. Los topes se
+   miran sólo al registrar: dos aparatos pueden haber anotado la misma cuota, y un
+   libro que ya pasó de uno se sigue leyendo. */
+const juntaErrors = (input: TransferInput, doc: ProfileDocument, others: () => ProfileDocument, enforce: boolean): string[] => {
+  const paying = input.to.kind === "junta";
+  const [leg, other] = paying ? [input.to, input.from] : [input.from, input.to];
+  if (other.kind !== "account" || (other.profileId != null && other.profileId !== doc.profileId)) return ["Las cuotas y el pozo de una junta usan una cuenta tuya."];
+  if (!enforce) return [];
+  const reading = juntaReading(others(), leg.id, input.date, true);
+  if (!reading) return [];
+  const { junta } = reading;
+  if (ledgerCurrency(doc, other) !== junta.currency) return ["La cuenta y la junta deben estar en la misma moneda."];
+  if (compareISO(input.date, todayISO()) > 0) return ["La fecha no puede ser futura."];
+  if (junta.closedOn) return [`${junta.name} está cerrada.`];
+  if (paying) {
+    const cuota = reading.cuotas.find((one) => one.date === input.juntaDue);
+    if (!cuota) return ["Selecciona la cuota que se paga."];
+    if (cuota.pendingMinor === 0) return [`La cuota ${cuota.number} ya está ${cuota.state}.`];
+    return input.amountMinor > cuota.pendingMinor ? [`El monto supera el saldo de la cuota: ${formatMoney(cuota.pendingMinor, junta.currency)}.`] : [];
+  }
+  const deducts = [...new Set(input.juntaDeducts ?? [])].map((date) => reading.cuotas.find((one) => one.date === date));
+  if (deducts.some((cuota) => !cuota || cuota.pendingMinor === 0)) return ["Una de las cuotas descontadas ya está cubierta."];
+  const total = input.amountMinor + deducts.reduce((sum, cuota) => sum + cuota!.pendingMinor, 0);
+  return total > reading.potLeftMinor ? [`El monto supera el saldo del pozo: ${formatMoney(reading.potLeftMinor, junta.currency)}.`] : [];
 };
 
 // Validate a movement input against the current document. Errors are user-facing (es-PE).
@@ -235,6 +264,7 @@ export function validateMovement(input: MovementInput, docEntero: ProfileDocumen
         errors.push("El monto recibido no puede superar la deuda del préstamo.");
       }
     }
+    if (input.from.kind === "junta" || input.to.kind === "junta") errors.push(...juntaErrors(input, doc, aggregateDoc, context.enforceCurrentFunds !== false));
     const fromCur = ledgerCurrency(doc, input.from);
     const toCur = ledgerCurrency(doc, input.to);
     if (fromCur && toCur && fromCur !== toCur) {

@@ -7,6 +7,8 @@
  *
  * «Próximos» muestra el sueldo de los ciclos que vienen contra lo que ya tiene
  * dueño: la parte de la casa (con las cuotas de la lavadora) y los fijos. */
+import { juntaPotsAhead } from "../data/juntas";
+import { JuntaPotsAhead } from "./Juntas";
 import { useMemo, useState, type FormEvent } from "react";
 import { dayMonthLabel, dayMonthMaybeYear, monthName as fullMonthName } from "../data/format";
 import type { ProfileDocument, RecurringRule } from "../data/model";
@@ -411,6 +413,8 @@ export function PlanUpcoming({ rows, currency, startDay, doc, onNotify }: {
     </div>
   );
   const selected = rows.find((row) => row.cycle === open);
+  /* El pozo de una junta no entra en el saldo previsto hasta registrarlo: va aparte. */
+  const pots = doc ? juntaPotsAhead(doc, todayISO()) : [];
   /* Sin un ingreso previsto no hay saldo que calcular, pero los pagos sí se
      conocen: cada mes dice cuánto pide, y no inventa lo que quedaría. */
   const paymentsOnly = rows.every((row) => row.salaryMinor === 0 && !row.fixedIncomeMinor);
@@ -487,6 +491,13 @@ export function PlanUpcoming({ rows, currency, startDay, doc, onNotify }: {
           {!paymentsOnly && rows.some((row) => free(row) < 0) && <span><i className="plan-falta-chip" />Saldo negativo</span>}
         </span>
       </section>
+
+      {pots.length > 0 && (
+        <section className="house-card plan-por-recibir" aria-label="Por recibir">
+          <div className="house-section-head"><h2>Por recibir</h2></div>
+          <JuntaPotsAhead readings={pots} named />
+        </section>
+      )}
 
       <DetailSheet open={Boolean(selected)} title={selected ? monthName(selected.cycle, startDay, "long").replace(/^./, (c) => c.toUpperCase()) : ""} onClose={() => setOpen(null)}>
         {selected && (() => {

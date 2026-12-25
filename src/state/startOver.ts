@@ -6,7 +6,8 @@
  * app calcula hoy; los saldos de las cuentas quedan por escribir y los pide la
  * guía. La casa es otro libro y no se toca. */
 import { addDays, addMonths, compareISO, monthKeyOf } from "../data/dates";
-import type { CreditCard, Loan, OpeningInstallmentPlan, ProfileDocument, RecurringRule } from "../data/model";
+import { juntaReading } from "../data/juntas";
+import type { CreditCard, Junta, Loan, OpeningInstallmentPlan, ProfileDocument, RecurringRule } from "../data/model";
 import type { Minor } from "../data/money";
 import { recurringOccurrenceDates } from "../data/recurrenceSchedule";
 import {
@@ -112,6 +113,14 @@ function anchoredLoan(doc: ProfileDocument, loan: Loan, today: string, t: number
   };
 }
 
+/** Las cuotas pagadas y lo recibido del pozo pasan a los datos con que se registró. */
+function anchoredJunta(doc: ProfileDocument, junta: Junta, today: string, t: number): Junta {
+  const reading = juntaReading(doc, junta.id, today)!;
+  const openingPaid = reading.cuotas.filter((cuota) => cuota.paidMinor > 0).map((cuota) => ({ date: cuota.date, amountMinor: cuota.paidMinor }));
+  const deducts = reading.cuotas.filter((cuota) => cuota.deductedMinor > 0).map((cuota) => cuota.date);
+  return { ...junta, openingAsOf: today, openingPaid, ...(reading.receivedOn ? { openingPot: { on: reading.receivedOn, amountMinor: reading.receivedMinor, deducts } } : {}), updatedAt: t };
+}
+
 /** Los fijos cuentan desde hoy: lo anterior no queda como vencido, y lo que ya
  *  se pagó por adelantado no se vuelve a pedir. */
 function fromToday(doc: ProfileDocument, rule: RecurringRule, today: string, t: number): RecurringRule {
@@ -138,6 +147,7 @@ export function startedOver(doc: ProfileDocument, today: string, t: number, uid:
       // cero: la guía no la muestra y su saldo se sumaba al que la persona escribe.
       ? { ...account, openingBalanceMinor: asked.has(account.id) || account.archived ? 0 : accountBalance(hoy, account.id, today), openingAsOf: today, checkpoints: [], updatedAt: t }
       : account)),
+    juntas: (doc.juntas ?? []).map((junta) => (isLive(junta) ? anchoredJunta(hoy, junta, today, t) : junta)),
     recurringRules: doc.recurringRules.map((rule) => fromToday(hoy, rule, today, t)),
     movements: doc.movements.map((movement) => (movement.deletedAt == null ? { ...movement, deletedAt: t, updatedAt: t } : movement)),
     preferences: { ...doc.preferences, firstSteps: "pending", fieldUpdatedAt: { ...doc.preferences.fieldUpdatedAt, firstSteps: t }, updatedAt: t }
