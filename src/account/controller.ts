@@ -324,6 +324,9 @@ class AccountController {
 
   // ---- el buzón de Atajos (ADR-0012) ----
 
+  /** La sesión de este aparato, o nada si no hay cuenta. */
+  sessionToken(): string | undefined { return this.session?.token; }
+
   private tokenDeSesion(): string {
     const sesion = this.session;
     if (!sesion) throw new Error("Primero entra a tu cuenta.");

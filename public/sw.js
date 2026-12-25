@@ -186,6 +186,16 @@ self.addEventListener("periodicsync", (event) => {
   if (event.tag === "flowtracker-reminders") event.waitUntil(deliverReminders().catch(() => {}));
 });
 
+/* Avisos que manda el servidor (ADR-0015). Siempre se muestra algo: si no, el
+   iPhone retira el permiso. */
+self.addEventListener("push", (event) => {
+  let aviso = {};
+  try { aviso = event.data.json().notification || {}; } catch { /* llegó sin texto legible */ }
+  event.waitUntil(self.registration.showNotification(aviso.title || "FlowTracker", {
+    body: aviso.body || "Hay un aviso por revisar.", tag: aviso.tag, lang: "es-PE", icon: "/icons/ft-192.png", data: { url: aviso.navigate || "/" }
+  }));
+});
+
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const url = (event.notification.data && event.notification.data.url) || "/";

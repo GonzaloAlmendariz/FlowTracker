@@ -145,6 +145,7 @@ import {
   type RouteId
 } from "./navigation";
 import { AVISO_EVENT, peekAviso, takeAviso, takeInvitationToken } from "./account/session";
+import { avisosPorServidor, useAvisosDelServidor } from "./account/avisos";
 import { useBuzonDeAtajos } from "./account/buzon";
 import { reminderItems, reminderMessage } from "./lib/dueReminder";
 import { alertAmount, debtAlerts, markAlertsSeen, unseenAlerts, type DebtAlert } from "./state/debtAlerts";
@@ -317,6 +318,7 @@ export default function App() {
   /* Avisos: con cada cambio del libro (y al encenderlos) se recalcula la agenda
      y se entrega lo que ya toca. Sólo en un libro personal: la casa no cobra
      sueldo ni tiene tarjetas propias. */
+  useAvisosDelServidor();
   const [reminderTick, setReminderTick] = useState(0);
   useEffect(() => {
     const bump = () => setReminderTick((n) => n + 1);
@@ -329,7 +331,9 @@ export default function App() {
     const active = snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId);
     if (active?.kind === "shared") return;
     const today = todayISO();
-    void syncReminders(buildReminders(doc, today, "PEN", householdCashEvents, doc.preferences.dueReminderDays ?? 3), today);
+    const reminders = buildReminders(doc, today, "PEN", householdCashEvents, doc.preferences.dueReminderDays ?? 3);
+    // Los pagos los avisa el servidor: aquí queda sólo lo demás, para no repetirlos.
+    void syncReminders(avisosPorServidor() ? reminders.filter((reminder) => !reminder.pago) : reminders, today);
   }, [doc, householdCashEvents, reminderTick, snapshot.registry]);
   const householdCategoryOptions = useMemo(
     () => (sharedProfileForCategories ? displayCategories({ ...doc, categories: store.householdCategories(sharedProfileForCategories) }) : undefined),
@@ -457,8 +461,7 @@ export default function App() {
   const isLoading = queryState === "loading";
   /* Ajustes › Avisos: al abrir la app, UNA vez, si un gasto fijo o el abono a
      la casa vence dentro de lo pedido (o quedó sin registrar), un aviso lo
-     dice. No hay notificaciones del sistema en una app web: el aviso llega
-     cuando la abres, que es cuando puedes hacer algo con él. */
+     dice. Con la app cerrada avisa el servidor, a quien lo activó (ADR-0015). */
   const reminderShown = useRef(false);
   const navigateRef = useRef<(id: RouteId, tab?: string) => void>(() => {});
   /* Los pagos por vencer de hoy, y el aviso corto que espera a que se cierren. */

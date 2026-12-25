@@ -27,7 +27,7 @@ que indique de qué cuenta salió. Las personas con quienes se comparte se llama
   servidor de cuentas, como el resto de ese libro.
 - La lista es opcional en el esquema: los libros guardados no se reescriben y no cambia
   `SCHEMA_VERSION`. Los dos teléfonos necesitan esta versión para ver el aviso.
-- Se ve dentro de la app. No llega como notificación del iPhone.
+- Se ve dentro de la app y, desde ADR-0015, llega también como notificación a quien las activó.
 - Si se corrige el monto sin señal mientras la otra persona acepta el anterior, el gasto de esa
   persona conserva el monto que aceptó.
 - Corregir o eliminar un reembolso ya aceptado no toca el libro de la otra persona.

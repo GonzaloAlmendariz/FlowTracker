@@ -150,7 +150,7 @@ async function recoverVault(request, env, store, lookupId) {
   return jsonResponse(request, env, encontrado);
 }
 
-export async function handleSyncRequest(request, env, store) {
+export async function handleSyncRequest(request, env, store, ctx) {
   try {
     const url = new URL(request.url);
     if (!isSyncPath(url.pathname)) return null;
@@ -170,7 +170,7 @@ export async function handleSyncRequest(request, env, store) {
     /* Las cuentas (ADR-0010) cuelgan del mismo prefijo y del mismo CORS. Se
        resuelven antes que los workspaces porque no comparten nada con ellos:
        ni capability, ni ruta, ni modelo de confianza. */
-    const deCuenta = await handleAccountRoute(request, env, store, parts);
+    const deCuenta = await handleAccountRoute(request, env, store, parts, ctx);
     if (deCuenta) return deCuenta;
     /* El atajo del iPhone escribe en el buzón con su propia clave (ADR-0012). */
     const delAtajo = await handleCaptureRoute(request, env, store, parts);

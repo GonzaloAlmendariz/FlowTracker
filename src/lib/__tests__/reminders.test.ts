@@ -2,7 +2,7 @@
 // día de un gasto fijo (y al día siguiente si sigue sin registrar), el día del
 // sueldo, y hoy mismo si lo comprometido no alcanza antes del sueldo.
 import { describe, expect, it } from "vitest";
-import { buildReminders } from "../reminders";
+import { agendaDeAvisos, buildReminders } from "../reminders";
 import { account, card, emptyDoc, expense } from "../../data/__tests__/helpers";
 import type { RecurringRule } from "../../data/model";
 import { upcomingDues, type KnownCashEvent } from "../../data/selectors";
@@ -35,6 +35,15 @@ describe("buildReminders", () => {
   it("avisa el gasto fijo con la anticipación elegida y pregunta por el sueldo el día que llega", () => {
     expect(byId("due:luz")).toMatchObject({ date: "2026-09-27", title: "Luz: vence el 28 set." });
     expect(byId("income:sueldo")).toMatchObject({ date: "2026-09-30", title: "Sueldo: ingreso por confirmar" });
+  });
+
+  it("al servidor van sólo los pagos, con nombre y fechas y sin montos", () => {
+    const agenda = agendaDeAvisos(doc, "2026-09-24", [{ ...abono, label: "Aporte a La casa (estimado)" }], 1);
+    expect(agenda.find((aviso) => aviso.id.startsWith("due:luz"))).toEqual({ id: "due:luz:2026-09-28", date: "2026-09-27", label: "Luz", dueOn: "2026-09-28" });
+    expect(agenda.find((aviso) => aviso.id.startsWith("house:"))).toMatchObject({ label: "Aporte a La casa", dueOn: "2026-09-30" });
+    expect(agenda.some((aviso) => /income|shortfall|limite/.test(aviso.id))).toBe(false);
+    for (const aviso of agenda) expect(Object.keys(aviso).sort()).toEqual(["date", "dueOn", "id", "label"]);
+    expect(agendaDeAvisos(doc, "2026-09-24", [abono], -1)).toEqual([]);
   });
 
   it("un gasto fijo atrasado se avisa hoy", () => {

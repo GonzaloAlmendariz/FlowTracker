@@ -18,6 +18,7 @@
 
 import type { ResumenDelMes } from "../data/captures";
 import type { Profile, ProfileDocument, Registry } from "../data/model";
+import type { AvisoDePago } from "../lib/reminders";
 import { mergeDocuments } from "../sync/merge";
 import { translateHouseholdPeople, type PersonMap } from "../sync/household/people";
 import { deviceOwnerId } from "../data/ownership";
@@ -534,3 +535,17 @@ export const setCaptureSummary = (token: string, resumen: ResumenDelMes) =>
 export const fetchCaptures = (token: string) => pedir<unknown>("/captures", {}, token);
 export const discardCapture = (token: string, id: string) =>
   pedir<void>(`/captures/${encodeURIComponent(id)}/delete`, { method: "POST" }, token);
+
+// ---- avisos con la app cerrada (ADR-0015) ------------------------------------------
+
+export interface AparatoConAvisos { endpoint: string; p256dh: string; auth: string }
+
+export const fetchPushKey = (token: string) => pedir<{ publicKey: string }>("/push", {}, token);
+/** `confirm`: manda en el momento un aviso que confirma que todo funciona. */
+export const registerPush = (token: string, aparato: AparatoConAvisos, confirm = false) =>
+  pedir<void>("/push", { method: "POST", body: JSON.stringify({ ...aparato, confirm }) }, token);
+export const deletePush = (token: string, endpoint: string) =>
+  pedir<void>("/push/delete", { method: "POST", body: JSON.stringify({ endpoint }) }, token);
+/** `stored: false`: ningún aparato de la cuenta tiene avisos y no se guardó. */
+export const pushAgenda = (token: string, items: AvisoDePago[]) =>
+  pedir<{ stored: boolean }>("/push/agenda", { method: "POST", body: JSON.stringify({ items }) }, token);

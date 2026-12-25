@@ -35,6 +35,9 @@ const ACCOUNT_ACTIONS = [
   ["POST", /^\/sessions\/revoke-others$/],
   ["GET", /^\/sessions$/],
   ["GET", /^\/revisions$/],
+  // Los avisos (ADR-0015). Aquí se usa la lista de pagos: pagar en la computadora retira el aviso del iPhone.
+  ["GET", /^\/push$/],
+  ["POST", /^\/push(\/(delete|agenda))?$/],
   ["GET", new RegExp(`^/copies/${ID}(/\\d{4}-\\d{2}-\\d{2})?$`)],
   ["DELETE", new RegExp(`^/sessions/${ID}$`)],
   ["POST", /^\/me\/delete$/],

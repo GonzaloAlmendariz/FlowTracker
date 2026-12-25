@@ -1,5 +1,6 @@
 // FlowTracker application Worker. Sync routes store only opaque E2E-encrypted
 // envelopes in D1; all other routes preserve the existing static SPA behavior.
+import { CRON_DE_AVISOS, avisarPagosDelDia } from "./relay/avisos.js";
 import { D1RelayStore } from "./relay/d1-store.js";
 import { handleSyncRequest, isSyncPath } from "./relay/protocol.js";
 import securityHeaderSource from "./security-headers.json";
@@ -29,7 +30,7 @@ const withSecurityHeaders = (response) => {
 };
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (isSyncPath(url.pathname)) {
       if (!env.SYNC_DB) {
@@ -44,7 +45,7 @@ export default {
       const database = typeof env.SYNC_DB.withSession === "function"
         ? env.SYNC_DB.withSession("first-primary")
         : env.SYNC_DB;
-      return handleSyncRequest(request, env, new D1RelayStore(database));
+      return handleSyncRequest(request, env, new D1RelayStore(database), ctx);
     }
 
     const response = await env.ASSETS.fetch(request);
@@ -55,12 +56,14 @@ export default {
     return withSecurityHeaders(await env.ASSETS.fetch(new Request(new URL("/index.html", request.url), request)));
   },
 
-  /* Limpieza diaria (`triggers.crons` en wrangler.jsonc): sesiones, enlaces y
-     códigos vencidos, y cuentas que nadie confirmó en una semana. */
+  /* Dos tareas diarias (`triggers.crons` en wrangler.jsonc). A las 9:00 a. m. de
+     Lima, el aviso de los pagos por vencer. De madrugada, la limpieza: sesiones,
+     enlaces y códigos vencidos, y cuentas que nadie confirmó en una semana. */
   async scheduled(event, env, ctx) {
     if (!env.SYNC_DB) return;
     const almacen = new D1RelayStore(env.SYNC_DB);
     const ahora = event.scheduledTime ?? Date.now();
+    if (event.cron === CRON_DE_AVISOS) { ctx.waitUntil(avisarPagosDelDia(almacen, ahora)); return; }
     // Por separado: que falle una no puede dejar a la otra sin correr.
     ctx.waitUntil(almacen.purgeExpired(ahora));
     ctx.waitUntil(almacen.purgeCopies(ahora));
