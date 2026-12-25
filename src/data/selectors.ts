@@ -3991,6 +3991,43 @@ export const unrecordedGaps = (doc: ProfileDocument): UnrecordedGap[] => {
   return out.sort((a, b) => compareISO(b.date, a.date));
 };
 
+/** Desde qué diferencia vale la pena buscar el movimiento que falta. Una menor se
+ *  guarda y no se pregunta más (Gonzalo, 2026-12-25: «hay que ser un poquito más
+ *  laxos con eso y permitir ajustes»). */
+const MAYOR_AJUSTE: Record<string, Minor> = { PEN: 5_000, USD: 1_500 };
+export const isLargeAdjustment = (minor: Minor, currency: string): boolean => Math.abs(minor) >= (MAYOR_AJUSTE[currency] ?? 5_000);
+
+/** Las diferencias que Inicio propone repartir. Ni las pequeñas ni las de quien
+ *  vuelve después de semanas sin registrar: retomar no deja una tarea. */
+export const gapsToReview = (doc: ProfileDocument): UnrecordedGap[] => {
+  const live = liveMovements(doc);
+  return unrecordedGaps(doc).filter((gap) => {
+    if (!isLargeAdjustment(gap.amountMinor, gap.currency)) return false;
+    const owner = gap.kind === "account" ? accountById(doc, gap.entityId) : cardById(doc, gap.entityId);
+    const cp = owner?.checkpoints?.find((one) => one.id === gap.checkpointId);
+    if (!cp) return false;
+    let last: string | undefined;
+    for (const m of live) if (compareISO(m.date, cp.date) <= 0 && (m.createdAt ?? 0) <= cp.at && (!last || compareISO(m.date, last) > 0)) last = m.date;
+    return last != null && daysBetween(last, cp.date) < PAUSE_DAYS;
+  });
+};
+
+/** Los ajustes de saldo de un ciclo, en una moneda: cuánto movieron en conjunto lo
+ *  que se dispone menos lo que se debe. No son gasto ni ingreso. Pasar dinero entre
+ *  cuentas propias sin registrarlo deja dos ajustes que se compensan. */
+export const balanceAdjustments = memoByDoc((doc: ProfileDocument, monthKey: string, currency: string): { count: number; netMinor: Minor } => {
+  const { startDate, endDate } = financialMonthRange(monthKey, doc.preferences.startDayOfMonth ?? 1);
+  let count = 0, netMinor = 0;
+  const add = (points: readonly { id: string; adjust?: true }[] | undefined, view: { id: string; date: string; gapMinor: Minor }, sign: 1 | -1) => {
+    if (view.gapMinor === 0 || compareISO(view.date, startDate) < 0 || compareISO(view.date, endDate) > 0 || !points?.some((cp) => cp.id === view.id && cp.adjust)) return;
+    count += 1;
+    netMinor += sign * view.gapMinor;
+  };
+  for (const account of doc.accounts) if (isLive(account) && account.currency === currency) for (const view of accountCheckpointViews(doc, account.id)) add(account.checkpoints, view, 1);
+  for (const card of doc.creditCards) if (isLive(card)) for (const view of cardCheckpointViews(doc, card.id)) if (view.currency === currency) add(card.checkpoints, view, -1);
+  return { count, netMinor };
+});
+
 /** Cuántos días ANTES de su fecha puede llegar lo que confirma una fecha
  *  mensual o anual. El sueldo del 30 que cae el 28 —o el viernes 27 porque el
  *  30 es domingo— es el caso de todos los meses, y con el ciclo empezando el 30

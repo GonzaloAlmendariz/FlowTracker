@@ -67,7 +67,8 @@ export function anchoredDebts(doc: ProfileDocument, debts: Debts, today: string,
   return {
     creditCards: retaken.creditCards.map((card) => {
       if (!isLive(card)) return card;
-      const point = sortedCheckpoints(card.checkpoints).at(-1)!;
+      // La deuda con que se empieza no corrige ninguna anterior: no es un ajuste.
+      const { adjust: _adjust, ...point } = sortedCheckpoints(card.checkpoints).at(-1)!;
       /* Las cuotas no pueden sumar más que la deuda escrita: se dejan de contar
          las del final, que son las que el banco cobra últimas. */
       const openingInstallments = cardCurrencies(card).flatMap((currency) => {

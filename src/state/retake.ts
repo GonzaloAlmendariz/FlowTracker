@@ -76,7 +76,8 @@ export function retakenDocument(doc: ProfileDocument, input: RetakeInput, date: 
           id: checkpointId, date, at: t,
           debtMinorByCurrency: { ...entry.debtMinorByCurrency },
           statementMinorByCurrency: entry.statementMinorByCurrency ? { ...entry.statementMinorByCurrency } : undefined,
-          overdue: cardOverdueKept(doc, card, date, entry)
+          overdue: cardOverdueKept(doc, card, date, entry),
+          adjust: true as const
         }],
         ...(plans.length ? { openingInstallments: [...(card.openingInstallments ?? []), ...plans] } : {}),
         updatedAt: t

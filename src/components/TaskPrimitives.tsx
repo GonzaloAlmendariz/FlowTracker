@@ -288,13 +288,16 @@ const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), selec
  * escritorio (§V3.17.5). Un solo scroller —su cuerpo—, foco atrapado, Esc y
  * «atrás» cierran, y el foco vuelve a quien lo abrió. El hash propio lo pone
  * el enrutador (fase F3); esta pieza sólo sabe abrirse y cerrarse. */
-export function DetailSheet({ open, title, onClose, action, wide = false, live = false, children }: {
+export function DetailSheet({ open, title, onClose, action, wide = false, live = false, focusField = false, children }: {
   open: boolean;
   /** Con dos columnas de contenido: en iPad y PC la hoja es más ancha. */
   wide?: boolean;
   /** Lo que se escribe se aplica al momento o es solo una consulta (filtros,
    *  simular un gasto): cerrar no pierde nada y no se pregunta. */
   live?: boolean;
+  /** Abre con el primer campo listo para escribir, no en el título. Solo
+   *  para una hoja de un dato. */
+  focusField?: boolean;
   title: string;
   onClose: () => void;
   action?: ReactNode;
@@ -350,7 +353,10 @@ export function DetailSheet({ open, title, onClose, action, wide = false, live =
   useEffect(() => {
     if (!open) return;
     const previous = returnTo.current;
-    const frame = requestAnimationFrame(() => headingRef.current?.focus());
+    /* En el acto, dentro del toque que abrió la hoja: así el iPhone muestra el
+       teclado. Si venía de otra hoja, ésa acaba de devolver el foco a su botón. */
+    if (focusField) panelRef.current?.querySelector("input")?.focus();
+    const frame = requestAnimationFrame(() => { if (!focusField || !panelRef.current?.contains(document.activeElement)) headingRef.current?.focus(); });
     const { overflow } = document.body.style;
     document.body.style.overflow = "hidden";
     const onKey = (event: KeyboardEvent) => {
