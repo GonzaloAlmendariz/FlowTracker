@@ -7,7 +7,7 @@ import type { Category, CategoryGroup, Movement, PaidWith, ProfileDocument, Recu
 import { addDays, compareISO } from "../data/dates";
 import { HOUSE_GROUP_ID } from "../data/groupPlan";
 import { recurringOccurrenceDates } from "../data/recurrenceSchedule";
-import { categoryLimitOn, DUES_LOOKBACK_DAYS, isUndatedRule, partialPayments, recurrenceMatches } from "../data/selectors";
+import { categoryLimitOn, DUES_LOOKBACK_DAYS, duesFloor, isUndatedRule, partialPayments, recurrenceMatches } from "../data/selectors";
 import { validateDocumentIntegrity, validateProfileAccountHolders } from "../data/validate";
 
 
@@ -293,7 +293,7 @@ export function editRecurringRule(doc: ProfileDocument, id: string, patch: Parti
   const changes = MATCHING_FIELDS.some((field) => before[field] !== after[field]);
   const tied = new Set<string>();
   if (changes && before.deletedAt == null && !isUndatedRule(before)) {
-    const floor = addDays(today, -DUES_LOOKBACK_DAYS);
+    const floor = duesFloor(today, before.type);
     const dates = recurringOccurrenceDates(before, addDays(today, 31)).filter((date) => compareISO(date, floor) >= 0);
     /* Sólo los que calzan por concepto: uno que coincide apenas en monto y fecha
        puede ser otra cosa, y atarlo lo volvería un error permanente. */

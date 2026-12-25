@@ -42,7 +42,7 @@ import {
   confirmedRecurrenceDates,
   isUndatedRule,
   skippedBy,
-  DUES_LOOKBACK_DAYS,
+  duesFloor,
   type HouseholdCyclePlan,
   type HouseholdPlanReading,
   type KnownCashEvent
@@ -818,7 +818,7 @@ export interface HouseUpcoming { fromDate: string; toDate: string; openingMinor:
 const pagosEntreCiclos = (doc: ProfileDocument, views: HouseCycle[], current: string, asOf: string, commonId?: string): { overdue: { view: HouseCycle; partida: Partida }[]; stillDue: Set<string> } => {
   const dates = new Map(doc.movements.filter(isLive).map((m) => [m.id, m.date]));
   const openedOn = doc.accounts.find((account) => account.id === commonId)?.openingAsOf;
-  const floor = [addDays(asOf, -DUES_LOOKBACK_DAYS), doc.preferences.householdFreshStartOn, openedOn].filter((date): date is string => Boolean(date)).sort(compareISO).at(-1)!;
+  const floor = [duesFloor(asOf), doc.preferences.householdFreshStartOn, openedOn].filter((date): date is string => Boolean(date)).sort(compareISO).at(-1)!;
   const overdue: { view: HouseCycle; partida: Partida }[] = [];
   const stillDue = new Set<string>();
   const past = views.filter((view) => view.cycle < current && doc.movements.some((m) => isLive(m) && isWithinRange(m.date, view.range)
@@ -867,7 +867,7 @@ export const houseUpcoming = (doc: ProfileDocument, members: string[], asOf = to
   const rows: HouseUpcomingRow[] = [];
   const current = financialMonthKeyOf(asOf, startDay);
   const views: HouseCycle[] = [];
-  for (let cycle = financialMonthKeyOf(addDays(asOf, -DUES_LOOKBACK_DAYS), startDay); ;) {
+  for (let cycle = financialMonthKeyOf(duesFloor(asOf), startDay); ;) {
     const view = houseCycle(doc, cycle, members, asOf, currency);
     if (compareISO(view.range.startDate, toDate) > 0) break;
     views.push(view);
