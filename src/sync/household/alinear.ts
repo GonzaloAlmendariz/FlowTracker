@@ -10,10 +10,10 @@
  * mismo que habrías visto si lo hubieran hecho aquí. Sólo mira piernas tuyas
  * que ya apuntan a esa casa, y nunca inventa una que no estaba. */
 import type { ExpenseMovement, Movement, ProfileDocument } from "../../data/model";
-import { copiarCampos, marcaDeCampo, marcasDe } from "../camposMarcados";
+import { conCambios, copiarCampos, marcaDeCampo, marcasDe } from "../camposMarcados";
 
 export interface CambioDeLaCasa {
-  tipo: "borrado" | "repuesto" | "corregido";
+  tipo: "borrado" | "repuesto" | "corregido" | "devuelto";
   etiqueta: string;
   antesMinor: number;
   ahoraMinor: number;
@@ -33,6 +33,23 @@ const vivo = (m: { deletedAt?: number }) => m.deletedAt == null;
 const apuntaALaCasa = (m: Movement, casaId: string): boolean =>
   m.kind === "transfer" ? m.from.profileId === casaId || m.to.profileId === casaId
     : m.kind === "expense" && (m.advanceFor === casaId || m.forHousehold?.profileId === casaId);
+
+/** Un gasto tuyo pasó a la casa en un aparato y en otro se le registró un
+ *  reembolso: al juntarse vuelve a tu libro (`reparar.ts`), y con la casa contaría
+ *  dos veces. Un gasto con reembolso no puede pasar a la casa, así que sale de ella. */
+export function gastosQueVuelven(personal: ProfileDocument, casa: ProfileDocument): { personal: ProfileDocument; casa: ProfileDocument; cambios: CambioDeLaCasa[] } | undefined {
+  const aqui = new Set(personal.movements.filter(vivo).map((m) => m.id));
+  const enLaCasa = new Set(casa.movements.filter(vivo).map((m) => m.linkId));
+  const piernas = personal.movements.filter((m) => vivo(m) && m.linkId && enLaCasa.has(m.linkId) && apuntaALaCasa(m, casa.profileId) && m.insteadOf?.some((id) => aqui.has(id)));
+  if (!piernas.length) return undefined;
+  const actos = new Set(piernas.map((m) => m.linkId));
+  const sinEllos = (doc: ProfileDocument): ProfileDocument => ({ ...doc, movements: doc.movements.map((m) =>
+    vivo(m) && m.linkId && actos.has(m.linkId) ? conCambios(m, { deletedAt: m.updatedAt + 1 }, m.updatedAt + 1) : m) });
+  return {
+    personal: sinEllos(personal), casa: sinEllos(casa),
+    cambios: piernas.map((m) => ({ tipo: "devuelto", etiqueta: m.note?.trim() || m.forHousehold?.categoryLabel || "un gasto", antesMinor: m.amountMinor, ahoraMinor: m.amountMinor, currency: monedaDe(personal, m) }))
+  };
+}
 
 export function alinearConLaCasa(personal: ProfileDocument, casa: ProfileDocument): { document: ProfileDocument; cambios: CambioDeLaCasa[] } {
   const actos = new Map<string, Movement[]>();

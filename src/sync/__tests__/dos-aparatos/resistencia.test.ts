@@ -2,6 +2,8 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { montarBanco, montarCasa, vivos, type Aparato } from "./banco";
 import { accountBalance, goalReserved } from "../../../data/selectors";
+import { MemoryAdapter } from "../../../data/repository";
+import { FlowStore } from "../../../state/store";
 import type { ExpenseMovement, Movement } from "../../../data/model";
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
@@ -146,4 +148,37 @@ it("un gasto que pasa a la casa conserva su alta y anota cuándo entró", async 
   const enLaCasa = vivos(libro(ana, casa).movements).find((m) => m.kind === "expense") as ExpenseMovement;
   expect(enLaCasa.createdAt).toBe(createdAt);
   expect(enLaCasa.inHouseSince).toBeGreaterThan(createdAt);
+});
+
+/* Lo que llegó de otro aparato no está en la foto de «Deshacer»: el libro quedaba
+   inválido hasta la siguiente sincronización, y su respaldo no se podía restaurar. */
+const seRestaura = (x: Aparato, banco: Awaited<ReturnType<typeof montar>>["banco"]) =>
+  Boolean(new FlowStore(new MemoryAdapter()).restoreFile(JSON.parse(JSON.stringify(banco.leer(x, () => x.store.exportEverything())))));
+
+it("deshacer un cambio de categoría se lleva el reembolso que registró el otro aparato", async () => {
+  const { banco, ana, pc, libro, gasto, llamado, juntar } = await montar();
+  await gasto(ana, 10_000, "Cena");
+  await juntar();
+  const { id } = llamado(ana, "Cena");
+  await banco.en(ana, () => { expect(ana.store.recategorizeMovements([id], vivos(libro(ana).categories)[3]!.id)).toBeTruthy(); });
+  banco.reloj.avanzar();
+  await banco.en(pc, () => { expect(pc.store.registerRefund(id, { accountId: "sueldo-Gonzalo", amountMinor: 1_000, date: DIA })).toBe(true); });
+  await juntar();
+  await banco.en(ana, () => { expect(ana.store.undo()).toBe(true); });
+  const [de, ...otras] = vivos(libro(ana).movements).map((m) => m.kind === "expense" && m.categoryId);
+  expect(otras).toEqual([de]);
+  expect(seRestaura(ana, banco)).toBe(true);
+});
+
+it("deshacer un aporte que el otro aparato ya retiró deja el ahorro en cero", async () => {
+  const { banco, ana, pc, libro, juntar } = await montar();
+  await banco.en(ana, () => { expect(ana.store.upsertGoal({ id: "viaje", name: "Viaje", currency: "PEN", funding: "earmark", targetAmountMinor: 200_000, backingAccountId: "ahorros-Gonzalo" })).toBe(true); });
+  banco.reloj.avanzar();
+  await banco.en(ana, () => { expect(ana.store.allocateSavings("viaje", 10_000, DIA)).toBe(true); });
+  await juntar();
+  await banco.en(pc, () => { expect(pc.store.withdrawSavings("viaje", 8_000, { accountId: "ahorros-Gonzalo", date: DIA, purchase: false })).toBe(true); });
+  await juntar();
+  await banco.en(ana, () => { expect(ana.store.undo()).toBe(true); });
+  expect(goalReserved(libro(ana), "viaje")).toBe(0);
+  expect(seRestaura(ana, banco)).toBe(true);
 });

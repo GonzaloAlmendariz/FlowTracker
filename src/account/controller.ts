@@ -14,6 +14,7 @@
  * permite registrar en el metro sin señal, y ADR-0010 lo mantiene explícito.
  */
 
+import { ahora as horaComun } from "../lib/reloj";
 import { marcarAparatoConocido } from "./device";
 import { listReceivedInvitations, type InvitacionRecibida } from "./session";
 import { store } from "../state/useStore";
@@ -627,7 +628,7 @@ class AccountController {
       /* Una casa a la que entraste por invitación llega con los nombres del
          libro; se traduce a los de este aparato ANTES de fundir. */
       const entrantes = remoto.documents.map((d) => (d.sharedFrom ? { ...d, document: translateSharedIn(d.document, perfilDe(d.profileId), "local") } : d));
-      const ahora = Date.now();
+      const ahora = horaComun();
       const fundidos = mergeRemoteIntoLocal(locales, entrantes, ahora);
       const enServidor = new Map(entrantes.map((d) => [d.profileId, { updatedAt: d.updatedAt, contenido: contenidoCompartido(conMarcasAcotadas(d.document, ahora)) }]));
       /* Lo que el servidor tiene HOY, no lo que tuvo alguna vez: una revisión

@@ -66,8 +66,10 @@ import { formatMoney, type Minor } from "../data/money";
 import { capturaDelGasto, idParaAnotar } from "../data/captures";
 import { dayMonthLabel, dayMonthMaybeYear, sinPuntoFinal } from "../data/format";
 import { contenidoCompartido, mergeDocuments } from "../sync/merge";
+import { ahora } from "../lib/reloj";
 import { marcarCambios } from "../sync/camposMarcados";
-import { alinearConLaCasa, type CambioDeLaCasa } from "../sync/household/alinear";
+import { repararDocumento } from "../sync/reparar";
+import { alinearConLaCasa, gastosQueVuelven, type CambioDeLaCasa } from "../sync/household/alinear";
 import { EMERGENCY_BACKUP_SCHEMA, type EmergencyBackup } from "../data/emergencyBackup";
 import { idDerivado } from "../data/derivedId";
 import { houseSaldo, type SaldoDestino } from "../data/houseSaldo";
@@ -98,6 +100,7 @@ import {
   tombstone
 } from "./storeRules";
 import { recortar } from "../lib/letras";
+import { conLoQueLlegoTarde, llegoTarde, type LlegoTarde } from "../data/llegoTarde";
 
 export interface StoreNotice {
   kind: "quota" | "quarantine" | "blocked" | "info";
@@ -111,7 +114,7 @@ export interface StoreSnapshot {
   canUndo: boolean;
 }
 
-const now = () => Date.now();
+const now = ahora;
 
 const CASA_CERRADA = "Ya no formas parte de esta casa: solo puedes ver lo registrado. Para volver necesitas otra invitación.";
 /* ~48 KB de `data:` URL: una foto cuadrada de 128 px en JPEG cabe de sobra, y
@@ -789,11 +792,14 @@ export class FlowStore {
     /* Con marca sólo en lo que vuelve atrás: deshacer mi cambio de categoría no
        pisa el monto que la otra persona corrigió mientras tanto. */
     const actual = this.snapshot.document;
-    const prev = this.fundirConDisco(marcarCambios(actual, invertirHacia(actual, foto, t)));
+    /* Lo que llegó de otro aparato después del acto no está en la foto: un
+       reembolso, un retiro. Se cuadra igual que al sincronizar; si no, el libro
+       queda inválido y su respaldo no se puede restaurar. */
+    const prev = repararDocumento(this.fundirConDisco(marcarCambios(actual, invertirHacia(actual, foto, t))));
     const fotoCompanera = this.undoCompanions.at(-1);
     const actualCompanero = fotoCompanera ? this.repo.loadProfile(fotoCompanera.profileId) : null;
     const companion = fotoCompanera
-      ? marcarCambios(actualCompanero ?? fotoCompanera, invertirHacia(actualCompanero ?? fotoCompanera, fotoCompanera, t)) : undefined;
+      ? repararDocumento(marcarCambios(actualCompanero ?? fotoCompanera, invertirHacia(actualCompanero ?? fotoCompanera, fotoCompanera, t))) : undefined;
     const write = this.repo.saveProfile(prev);
     if (!write.ok) return this.reportWriteFailure(write);
     /* El otro libro del mismo acto. Si su escritura falla se revierte la
@@ -1492,6 +1498,10 @@ export class FlowStore {
       return this.reject("Este gasto tiene una devolución registrada. Elimina la devolución antes de pasarlo a la casa.", "blocked");
     }
 
+    if (input.replaces && privateBase?.movements.some((m) => m.id === input.replaces!.movementId && m.kind === "expense" && m.juntaFeeOf)) {
+      return this.reject("Este descuento es parte de un pozo y no puede pasar a la casa.", "blocked");
+    }
+
     const instrument = input.instrument;
     if (privateBase && cashBox) {
       const source = instrument.method === "debit"
@@ -1521,7 +1531,9 @@ export class FlowStore {
        devolución es de ahora: con la fecha del gasto, un punto de partida la absorbía. */
     const stamp = <T extends object>(movement: T, pierna: "gasto" | "repone" | "pago" | "devuelve"): Movement =>
       ({ ...movement, id: idDe(pierna), linkId, createdAt: pierna === "devuelve" ? t : input.replaces?.createdAt ?? t, updatedAt: t,
-        ...(pierna === "gasto" && input.replaces ? { inHouseSince: t } : {}) } as unknown as Movement);
+        ...(pierna === "gasto" && input.replaces ? { inHouseSince: t } : {}),
+        // Solo en el libro propio: la casa no necesita saber qué gasto era.
+        ...(pierna === "pago" && input.replaces ? { insteadOf: [input.replaces.movementId] } : {}) } as unknown as Movement);
 
     // Resolved from the PAYER's own book, which is the only place the medium has a
     // name. With that book absent — her phone recording what he paid — there is no
@@ -2237,7 +2249,7 @@ export class FlowStore {
     if (!check.ok) { this.reject(check.errors[0]); return null; }
     const usados = new Set(doc.movements.map((m) => m.id));
     const id = idDerivado("fus", expenses.map((m) => m.id), (candidato) => usados.has(candidato));
-    return this.commit({ ...doc, movements: [{ ...input, id, createdAt, updatedAt: stamp } as Movement, ...rest] })
+    return this.commit({ ...doc, movements: [{ ...input, id, insteadOf: expenses.map((m) => m.id).sort(), createdAt, updatedAt: stamp } as Movement, ...rest] })
       ? { merged: expenses.length, id }
       : null;
   }
@@ -2314,7 +2326,6 @@ export class FlowStore {
     const m = doc.movements.find((candidate) => candidate.id === movementId && candidate.deletedAt == null);
     if (!m || m.kind !== "expense") return this.reject("Ese gasto ya no está.");
     if (isHouseAdvanceLeg(doc, m) || m.advanceFor || m.forHousehold) return this.reject("Ese gasto ya es de la casa.");
-    if (m.juntaFeeOf) return this.reject("Este descuento es parte de un pozo y no puede pasar a la casa.", "blocked");
     if (m.splits?.length || m.refundOf || m.reimbursable) return this.reject("Este gasto está repartido o por cobrar. Regístralo de nuevo como gasto de la casa.", "blocked");
     const ok = this.addHouseholdAdvance({
       sharedProfileId: input.sharedProfileId,
@@ -2656,6 +2667,14 @@ export class FlowStore {
     if (usada) return this.reject(usada, "blocked");
     if (accountInUse(doc, id)) return this.reject("La cuenta tiene movimientos y se conserva archivada.", "blocked");
     return this.commit({ ...doc, accounts: tombstone(doc.accounts, id) });
+  }
+
+  /** La respuesta sobre un pago o una compra que llegó después de «Empezar de nuevo». */
+  answerLate(item: Pick<LlegoTarde, "kind" | "id" | "currency">, include: boolean): boolean {
+    const doc = this.snapshot.document;
+    const late = llegoTarde(doc).find((one) => one.kind === item.kind && one.id === item.id && one.currency === item.currency);
+    if (!late) return this.reject("Ese movimiento ya se revisó.");
+    return this.commit(conLoQueLlegoTarde(doc, late, include, now()));
   }
 
   /* Retomar desde hoy (2026-12-12). Declara el saldo de una o varias cuentas
@@ -4173,6 +4192,12 @@ export class FlowStore {
       const personal = this.documentOf(mio);
       const libro = this.documentOf(casa.id);
       if (!personal || !libro) continue;
+      const vuelta = gastosQueVuelven(personal, libro);
+      if (vuelta && this.adoptRemoteDocument(casa.id, { ...vuelta.casa, meta: { ...vuelta.casa.meta, updatedAt: now() } })
+        && this.adoptRemoteDocument(mio, { ...vuelta.personal, meta: { ...vuelta.personal.meta, updatedAt: now() } })) {
+        out.push({ house: casa.name.trim() || "la casa", cambios: vuelta.cambios });
+        continue;
+      }
       const { document, cambios } = alinearConLaCasa(personal, libro);
       if (document === personal) continue;
       // Con marca nueva: es un cambio de este aparato y tiene que subir.
