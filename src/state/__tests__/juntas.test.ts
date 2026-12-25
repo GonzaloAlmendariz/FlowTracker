@@ -277,7 +277,7 @@ describe("dos aparatos", () => {
   });
 });
 
-describe("la devolución de un descuento del pozo", () => {
+describe("el descuento de un pozo", () => {
   const conDevolucion = () => {
     const una = abrir();
     una.pagar(FECHAS[0]!);
@@ -288,7 +288,7 @@ describe("la devolución de un descuento del pozo", () => {
     const devolucion = una.doc().movements.find((m) => m.kind === "expense" && m.refundOf)!;
     return { ...una, descuento, recibo, devolucion };
   };
-  it("detiene la eliminación del pozo hasta que se elimina", () => {
+  it("su devolución detiene la eliminación del pozo hasta que se elimina", () => {
     const { s, doc, motivo, recibo, devolucion } = conDevolucion();
     expect(s.removeMovement(recibo.id)).toBe(false);
     expect(motivo()).toContain("Elimina primero su devolución");
@@ -306,5 +306,17 @@ describe("la devolución de un descuento del pozo", () => {
     guardado.write(`flowtracker.v3.profile.${sinPozo.profileId}`, JSON.stringify(sinPozo));
     const s = new FlowStore(guardado);
     expect(s.removeMovement(descuento.id)).toBe(true);
+  });
+  it("el descuento no se fusiona ni pasa a la casa: el pozo dejaría de encontrarlo", () => {
+    const una = abrir();
+    una.pagar(FECHAS[0]!);
+    una.pozo("2027-03-15", { receivedMinor: 100_000, feeMinor: 5_000 });
+    const descuento = una.doc().movements.find((m) => m.kind === "expense" && m.juntaFeeOf)!;
+    una.s.addMovement({ kind: "expense", amountMinor: 1_000, date: "2027-03-15", paymentMethod: "debit", accountId: "bcp", categoryId: una.doc().categories[0]!.id, behavior: "flexible" });
+    const otro = una.doc().movements.find((m) => m.kind === "expense" && !m.juntaFeeOf)!;
+    expect(una.s.mergeMovements([descuento.id, otro.id])).toBeNull();
+    expect(una.motivo()).toContain("parte de un pozo");
+    expect(una.s.moveExpenseToHousehold(descuento.id, { sharedProfileId: "casa", sharedCategoryId: "x" })).toBe(false);
+    expect(una.motivo()).toContain("parte de un pozo");
   });
 });

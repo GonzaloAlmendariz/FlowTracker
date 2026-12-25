@@ -2190,8 +2190,8 @@ export class FlowStore {
       if (m.kind !== "expense") { this.reject("Solo se fusionan gastos."); return null; }
       if (m.paymentMethod !== "debit" || !m.accountId) { this.reject("Solo se fusionan gastos pagados desde una cuenta, no con tarjeta."); return null; }
       if (m.linkId || m.advanceFor || m.forHousehold || m.paidBy || m.installments || m.recurringRuleId || m.householdSpread
-        || (m.splits?.length ?? 0) > 0 || m.refundOf || m.reimbursable || refunded.has(m.id)) {
-        this.reject(`"${m.note?.trim() || "Un gasto"}" no se puede fusionar. Es de la casa, en cuotas, fijo, repartido o por cobrar.`);
+        || (m.splits?.length ?? 0) > 0 || m.refundOf || m.reimbursable || m.juntaFeeOf || refunded.has(m.id)) {
+        this.reject(`"${m.note?.trim() || "Un gasto"}" no se puede fusionar. Es de la casa, en cuotas, fijo, repartido, por cobrar o parte de un pozo.`);
         return null;
       }
       expenses.push(m);
@@ -2314,6 +2314,7 @@ export class FlowStore {
     const m = doc.movements.find((candidate) => candidate.id === movementId && candidate.deletedAt == null);
     if (!m || m.kind !== "expense") return this.reject("Ese gasto ya no está.");
     if (isHouseAdvanceLeg(doc, m) || m.advanceFor || m.forHousehold) return this.reject("Ese gasto ya es de la casa.");
+    if (m.juntaFeeOf) return this.reject("Este descuento es parte de un pozo y no puede pasar a la casa.", "blocked");
     if (m.splits?.length || m.refundOf || m.reimbursable) return this.reject("Este gasto está repartido o por cobrar. Regístralo de nuevo como gasto de la casa.", "blocked");
     const ok = this.addHouseholdAdvance({
       sharedProfileId: input.sharedProfileId,
