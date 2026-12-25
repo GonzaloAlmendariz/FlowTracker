@@ -168,6 +168,7 @@ describe("el acto en la app", () => {
     expect(store.upsertAccount({ name: "Cuenta común", currency: "PEN", kind: "bank", openingBalanceMinor: 165_040, openingAsOf: "2026-09-23", holderProfileIds: [personal] })).toBe(true);
     const comun = store.getSnapshot().document.accounts.find((a) => a.deletedAt == null && a.name === "Cuenta común")!;
     expect(store.retakeFrom({ accounts: [{ id: comun.id, balanceMinor: 54_020 }] })).toBe(true);
+    expect(store.getSnapshot().document.accounts.find((a) => a.id === comun.id)!.checkpoints!.at(-1)!.adjust).toBe(true);
     expect(accountBalance(store.getSnapshot().document, comun.id)).toBe(54_020);
     expect(store.retakeFrom({ cards: [{ id: "cualquiera", debtMinorByCurrency: { PEN: 1 } }] })).toBe(false);
     expect(store.getSnapshot().notice?.message).toMatch(/casa/);

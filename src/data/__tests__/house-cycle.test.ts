@@ -261,6 +261,15 @@ describe("una cuota con reparto propio se devuelve, no se descuenta", () => {
     expect(gonzalo.owedBackMinor).toBe(20003);
   });
 
+  it("ajustar el saldo de la cuenta común no da por saldadas las cuotas pendientes", () => {
+    const base = casa([cama]);
+    const con = (extra: object) => ({ ...base, accounts: base.accounts.map((account) => account.id === "comun"
+      ? { ...account, checkpoints: [{ id: "cp", date: "2026-12-12", at: now, balanceMinor: 54020, ...extra }] } : account) } as ProfileDocument);
+    const pendiente = (doc: ProfileDocument) => houseCycle(doc, "2026-12", members, "2026-12-20").members.find((row) => row.profileId === G)!.owedBackPendingMinor;
+    expect(pendiente(con({ adjust: true }))).toBe(pendiente(base));
+    expect(pendiente(con({}))).toBeLessThan(pendiente(base));
+  });
+
   it("una cuota sin reparto propio se sigue descontando entera", () => {
     const lavadora = adelanto("lav", 72000, "2026-10-26", "servicios", G, { householdSpread: { count: 3, startCycle: "2026-11" }, note: "Lavadora" });
     const gonzalo = houseCycle(casa([lavadora], tope), "2026-12", members, "2026-12-12").members.find((row) => row.profileId === G)!;
