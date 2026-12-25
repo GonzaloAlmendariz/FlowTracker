@@ -140,7 +140,7 @@ interface TransactionDialogProps {
 /** Opción de la lista de gastos por devolver que no apunta a ninguno. */
 const SIN_GASTO = "sin-gasto";
 
-export interface TransferForm { amountMinor: number; amountToMinor?: number; fromId: string; toId: string; date: string; time?: string; note?: string; /** El gasto de la casa que se devuelve. */ returnOf?: string }
+export interface TransferForm { amountMinor: number; amountToMinor?: number; fromId: string; toId: string; date: string; time?: string; note?: string; /** El gasto de la casa que se devuelve. */ returnOf?: string; /** El saldo guardado ese día ya la incluye. Ausente: no se preguntó. */ inBalance?: boolean }
 
 /** `accountId` ausente: vuelve a la tarjeta con que se pagó. */
 export interface RefundForm { movementId: string; accountId?: string; amountMinor: number; date: string; time?: string; note?: string; /** Quién lo devolvió. */ refundBy?: string; /** El contacto a quien se le avisa. */ noticeTo?: string; /** El gasto de la casa que devuelve la cuenta común. */ returnOf?: string }
@@ -161,15 +161,17 @@ const FORMAS_A_LA_VISTA = 5;
 /** Lo que tarda en leerse el gasto después de la última tecla. */
 const REPOSO_MS = 350;
 
-/** El saldo guardado ese día en la cuenta de donde sale el gasto, si hay algo que
+/** El saldo guardado ese día en las cuentas del movimiento, si hay algo que
  *  preguntar. Desde la casa se busca en el perfil de quien usa este aparato. */
-const saldoDelDia = (accountId: string, date: string, movementId?: string): { at: number; yaDicho: boolean } | undefined => {
+const saldoDelDia = (accountIds: readonly string[], date: string, movementId?: string): { at: number; yaDicho: boolean } | undefined => {
   const { document: abierto, registry } = store.getSnapshot();
-  const book = esMedioPropio(accountId) ? store.documentOf(deviceOwnerId(registry) ?? "") : abierto;
   const previo = movementId ? abierto.movements.find((movement) => movement.id === movementId) : undefined;
-  if (!book || (previo && previo.kind !== "expense")) return undefined;
-  const saved = savedAccountFor(book, idDelMedioPropio(accountId), date, previo && !previo.inBalance ? previo.createdAt : undefined);
-  return saved?.sameDay ? { at: saved.at, yaDicho: previo?.inBalance === true } : undefined;
+  const horas = accountIds.flatMap((accountId) => {
+    const book = esMedioPropio(accountId) ? store.documentOf(deviceOwnerId(registry) ?? "") : abierto;
+    const saved = book && savedAccountFor(book, idDelMedioPropio(accountId), date, previo && !previo.inBalance ? previo.createdAt : undefined);
+    return saved?.sameDay ? [saved.at] : [];
+  });
+  return horas.length ? { at: Math.max(...horas), yaDicho: previo?.inBalance === true } : undefined;
 };
 
 export interface MovementDraft {
@@ -922,10 +924,12 @@ function TransactionDialogBody({ leaving: closing = false, vez, draft, open, cat
   // Venir elegida vale lo mismo que tocarla: también trae su medio (Efectivo).
   const medioElegido = medioAlGuardar(instrumentId, unicaForma && !paymentChosen ? choices[0] : undefined);
   const paymentMissing = paymentRow && !paymentChosen && !unicaForma;
-  /* Con el saldo de la cuenta guardado ese mismo día, un gasto anterior a él ya
-     está descontado (T-111). Solo se ofrece si pudo ocurrir antes: la hora puesta
+  /* Con el saldo de la cuenta guardado ese mismo día, un movimiento anterior a él
+     ya está contado (T-111). Solo se ofrece si pudo ocurrir antes: la hora puesta
      sola no lo dice, la que elige la persona sí. Es opcional y no pide un paso. */
-  const guardado = open && type === "expense" && !transferOn && !refundOn && paymentMethod === "debit" && !paymentMissing ? saldoDelDia(selectedAccountId, date, initialMovement?.id) : undefined;
+  const cuentasDelMovimiento = refundOn || asContribution ? [] : transferOn ? [fromId, toId]
+    : type === "income" ? [selectedAccountId] : paymentMethod === "debit" ? [selectedAccountId] : [];
+  const guardado = open && (transferOn || !paymentMissing) ? saldoDelDia(cuentasDelMovimiento, date, initialMovement?.id) : undefined;
   const horaDicha = time && !timeProposed && time !== initialMovement?.time ? time : undefined;
   const pudoIncluirse = guardado != null && (!horaDicha || horaDicha <= horaDelSaldo(guardado.at));
   const enElSaldo = pudoIncluirse && (incluido ?? (horaDicha != null || guardado.yaDicho));
@@ -1161,7 +1165,7 @@ function TransactionDialogBody({ leaving: closing = false, vez, draft, open, cat
       if (!date) faltas.date = "Elige una fecha.";
       setErrors(faltas);
       if (Object.keys(faltas).length) { focusFirstInvalid(formRef.current); return; }
-      const failure = onSubmitTransfer!({ amountMinor: minor!, amountToMinor: received ?? undefined, fromId, toId, date, time: time || undefined, note: description.trim() || undefined, returnOf: devuelto?.linkId });
+      const failure = onSubmitTransfer!({ amountMinor: minor!, amountToMinor: received ?? undefined, fromId, toId, date, time: enElSaldo && !horaDicha ? undefined : time || undefined, ...(guardado ? { inBalance: enElSaldo } : {}), note: description.trim() || undefined, returnOf: devuelto?.linkId });
       if (failure) { setSubmissionError(failure); window.requestAnimationFrame(() => submissionErrorRef.current?.focus()); return; }
       setErrors({}); setSubmissionError(null);
       setSaved(true);
@@ -1776,6 +1780,7 @@ function TransactionDialogBody({ leaving: closing = false, vez, draft, open, cat
             <DateField value={date} onChange={cambiarFecha} ariaLabel="Fecha del movimiento" invalid={Boolean(errors.date)} describedBy={errors.date ? `${titleId}-date-error` : undefined} />
             <FieldError id={`${titleId}-date-error`}>{errors.date}</FieldError>
           </div>}
+          {!fechaCorta && transferOn && filaDelSaldo}
           {!transferOn && <>
           <div className="field es-media is-extra">
             <span>Hora <small>opcional</small></span>

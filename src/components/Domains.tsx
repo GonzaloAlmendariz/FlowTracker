@@ -704,6 +704,7 @@ function MoveMoneyForm({ doc, onDone }: { doc: ProfileDocument; onDone: () => vo
   const [errors, setErrors] = useState<{ to?: string; amount?: string; amountTo?: string }>({});
   const fromAccount = accounts.find((account) => account.id === from);
   const toAccount = accounts.find((account) => account.id === to);
+  const enSaldo = useEnElSaldo(store.getSnapshot().document, [from, to], todayISO());
   const crossCurrency = Boolean(fromAccount && toAccount && fromAccount.currency !== toAccount.currency);
   const cambio = crossCurrency ? tipoDeCambioResultante(
     { minor: parseMoneyToMinor(amount, fromAccount!.currency), currency: fromAccount!.currency },
@@ -724,7 +725,7 @@ function MoveMoneyForm({ doc, onDone }: { doc: ProfileDocument; onDone: () => vo
       return;
     }
     const validMinor = minor ?? 0;
-    const saved = store.addMovement({ kind: "transfer", amountMinor: validMinor, amountToMinor: receivedMinor ?? undefined, date: todayISO(), from: { kind: "account", id: from }, to: { kind: "account", id: to } });
+    const saved = store.addMovement({ kind: "transfer", amountMinor: validMinor, amountToMinor: receivedMinor ?? undefined, date: todayISO(), from: { kind: "account", id: from }, to: { kind: "account", id: to }, ...(enSaldo.inBalance ? { inBalance: true } : {}) });
     if (!saved) {
       setErrors({ amount: store.getSnapshot().notice?.message ?? "No se pudo registrar la transferencia." });
       return;
@@ -740,6 +741,7 @@ function MoveMoneyForm({ doc, onDone }: { doc: ProfileDocument; onDone: () => vo
       <label className={`field ${errors.to ? "is-error" : ""}`}><span>Cuenta de destino</span><Select value={to} onChange={(value) => { setTo(value); setErrors((current) => ({ ...current, to: undefined })); }} ariaLabel="Hacia" options={accountSelectOptions(accounts)} invalid={Boolean(errors.to)} describedBy={errors.to ? `${formId}-to-error` : undefined} /><FieldError id={`${formId}-to-error`}>{errors.to}</FieldError></label>
       <label className={`field ${errors.amount ? "is-error" : ""}`}><span>Monto enviado</span><span className="input-affix"><b>{simboloDeMoneda(fromAccount?.currency ?? "PEN")}</b><input inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setErrors((current) => ({ ...current, amount: undefined })); }} placeholder="0.00" aria-invalid={Boolean(errors.amount)} aria-describedby={errors.amount ? `${formId}-amount-error` : undefined} /></span><FieldError id={`${formId}-amount-error`}>{errors.amount}</FieldError></label>
       {crossCurrency && <label className={`field ${errors.amountTo ? "is-error" : ""}`}><span>Monto recibido ({toAccount?.currency})</span><span className="input-affix"><b>{simboloDeMoneda(toAccount?.currency ?? "PEN")}</b><input inputMode="decimal" value={amountTo} onChange={(e) => { setAmountTo(e.target.value); setErrors((current) => ({ ...current, amountTo: undefined })); }} placeholder="0.00" aria-invalid={Boolean(errors.amountTo)} aria-describedby={errors.amountTo ? `${formId}-received-error` : undefined} /></span>{cambio && <small className="field-hint">{cambio}</small>}<FieldError id={`${formId}-received-error`}>{errors.amountTo}</FieldError></label>}
+      {enSaldo.campo}
       <HojaPie><button className="button-primary" type="submit">Transferir</button></HojaPie>
     </form>
   );

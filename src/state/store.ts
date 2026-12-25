@@ -1396,7 +1396,7 @@ export class FlowStore {
    *  `amountMinor` overrides the rule's when the real bill came in different, which is
    *  the ordinary case for water and electricity. */
   /** `partial`: es sólo una parte y el resto queda pendiente en la misma fecha. */
-  postRecurrence(input: { ruleId: string; date: string; amountMinor?: Minor; partial?: boolean }): boolean {
+  postRecurrence(input: { ruleId: string; date: string; amountMinor?: Minor; partial?: boolean; /** El saldo guardado ese día en la cuenta ya lo incluye. */ inBalance?: boolean }): boolean {
     const doc = this.snapshot.document;
     const rule = doc.recurringRules.find((candidate) => candidate.id === input.ruleId && candidate.deletedAt == null);
     if (!rule) return this.reject(yaNoExiste("Esa regla"));
@@ -1455,7 +1455,7 @@ export class FlowStore {
       : inParts && !input.partial && amountMinor < dueAmountOf(doc, rule)(input.date) ? { skippedDates: add(rule.skippedDates) } : undefined;
     return this.commit({
       ...doc,
-      movements: [{ ...movement, id, createdAt: t, updatedAt: t } as unknown as Movement, ...doc.movements],
+      movements: [{ ...movement, ...(input.inBalance ? { inBalance: true } : {}), id, createdAt: t, updatedAt: t } as unknown as Movement, ...doc.movements],
       ...(parts ? { recurringRules: doc.recurringRules.map((candidate) => (candidate.id === rule.id ? { ...candidate, ...parts, updatedAt: t } : candidate)) } : {})
     });
   }

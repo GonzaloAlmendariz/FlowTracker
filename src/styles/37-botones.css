@@ -103,6 +103,7 @@
 .confirmar-fila > b { flex: none; font: 600 var(--text-body)/1.3 var(--font-body); font-variant-numeric: tabular-nums; }
 .confirmar-acciones { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }
 .confirmar-acciones > button { white-space: nowrap; }
+.confirmar-saldo { flex: 1 0 100%; }
 .confirmar-monto { flex: 0 0 calc(var(--space-10) * 2); margin: 0; }
 :root:root:root .confirmar-monto :is(.input-affix, input) { height: var(--control-alto); min-height: 0; padding-block: 0; }
 .confirmar-monto input { width: 100%; min-width: 0; }

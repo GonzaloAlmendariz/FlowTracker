@@ -3,7 +3,7 @@ import { useId, useRef, useState } from "react";
 import { parseMoneyToMinor } from "../data/money";
 import type { DisplayCategory, DisplayTx } from "../state/display";
 import { ProgressTrack } from "./ProgressTrack";
-import { SectionHeading } from "./ProductPrimitives";
+import { SectionHeading, SwitchRow } from "./ProductPrimitives";
 import { IconConfirmed, IconEdit } from "../visual-kit/icons";
 import { TransactionList } from "./TransactionList";
 
@@ -391,6 +391,8 @@ export interface DueRow {
   estimate?: boolean;
   /** La fecha que se confirma, para dibujar su hoja de calendario. */
   day?: string;
+  /** El saldo de su cuenta se guardó ese mismo día: el nombre de la cuenta y la hora. */
+  savedBalance?: { account: string; detail: string };
 }
 
 // What is about to fall due, and what passed with nothing recorded. The voice is
@@ -429,7 +431,7 @@ export function UpcomingDues({ rows, ariaLabel, title, active = true, onOpen, on
   /** Records the due and returns nothing, or returns why it could not — the amount
    *  did not parse, or the store refused it. The message belongs beside the field
    *  that produced it, not in a notice somewhere else on the page. */
-  onPost?: (ruleId: string, amount: string, partial?: boolean) => string | undefined;
+  onPost?: (ruleId: string, amount: string, partial?: boolean, inBalance?: boolean) => string | undefined;
   /** Da la fecha por cerrada sin registrar gasto («no tocaba», «se pagó por
    *  fuera»). Mismo contrato que `onPost`: nada, o por qué no se pudo. */
   onSkip?: (ruleId: string) => string | undefined;
@@ -444,6 +446,8 @@ export function UpcomingDues({ rows, ariaLabel, title, active = true, onOpen, on
   /* Registrar menos de lo previsto pregunta antes: ¿es una parte o ya está? */
   const [asking, setAsking] = useState<string | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
+  /* El fijo que la persona dijo ya incluido en el saldo de ese día. */
+  const [included, setIncluded] = useState<string | null>(null);
   const listId = useId();
   const postedAt = useRef(-Infinity);
   if (rows.length === 0) return null;
@@ -461,7 +465,7 @@ export function UpcomingDues({ rows, ariaLabel, title, active = true, onOpen, on
     /* Al registrar u omitir, la fila siguiente sube y queda bajo el mismo dedo: un
        doble toque alcanzaría dos pagos distintos. */
     if (!onPost || performance.now() - postedAt.current < DOUBLE_TAP_MS) return;
-    const failure = onPost(row.id, draftOf(row), partial);
+    const failure = onPost(row.id, draftOf(row), partial, row.savedBalance != null && included === `${row.id} ${row.day}`);
     setAsking(null);
     if (failure) { fail(row, failure); return; }
     postedAt.current = performance.now();
@@ -503,6 +507,8 @@ export function UpcomingDues({ rows, ariaLabel, title, active = true, onOpen, on
                 : <button type="button" className="round-button" aria-label={`${postLabel}: ${row.label}, ${row.amountLabel}`} title={postLabel} onClick={() => post(row)}><IconConfirmed size={18} /></button>)}
               {isOpen && (
                 <div className="confirmar-acciones" id={`${listId}-${row.id}`}>
+                  {canPost && row.savedBalance && <div className="confirmar-saldo"><SwitchRow className="retake-check" checked={included === `${row.id} ${row.day}`} onChange={(on) => setIncluded(on ? `${row.id} ${row.day}` : null)}
+                    label={`Incluido en el saldo de ${row.savedBalance.account}`} detail={row.savedBalance.detail} /></div>}
                   {/* The amount is editable because a rule states what REPEATS, not what
                       was charged. Posting the expected figure when the bill came in
                       higher would put a number nobody saw into the ledger. */}

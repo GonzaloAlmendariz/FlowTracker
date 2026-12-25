@@ -26,6 +26,7 @@ import { IconOpen } from "../visual-kit/icons";
 import { CycleClosePanel, type cycleClose } from "./HouseholdPlan";
 import { Glifo } from "./Glifo";
 import { primeraLetra } from "../lib/letras";
+import { useEnElSaldo } from "./EnElSaldo";
 import { HojaPie } from "./HojaPie";
 
 /** Quien vive en la casa, con lo que este aparato sabe de él: su foto, si es
@@ -332,6 +333,9 @@ export function HouseholdSummary(props: HouseholdSummaryProps) {
 function PostDue({ due, currency, onDone }: { due: HouseholdDueRow; currency: string; onDone: () => void }) {
   const [amount, setAmount] = useState((due.amountMinor / 100).toFixed(2));
   const [error, setError] = useState<string>();
+  const book = store.getSnapshot().document;
+  const rule = book.recurringRules.find((one) => one.id === due.id);
+  const enSaldo = useEnElSaldo(book, rule?.paymentMethod === "debit" ? rule.accountId ?? "" : "", due.dueOn);
   return (
     <section className="cost-detail">
       <dl className="cost-figures">
@@ -343,7 +347,7 @@ function PostDue({ due, currency, onDone }: { due: HouseholdDueRow; currency: st
           event.preventDefault();
           const minor = parseMoneyToMinor(amount, currency);
           if (!minor || minor <= 0) { setError("Escribe un monto mayor que cero."); return; }
-          if (!store.postRecurrence({ ruleId: due.id, date: due.dueOn, amountMinor: minor })) { setError(store.getSnapshot().notice?.message ?? "No se pudo registrar el gasto."); return; }
+          if (!store.postRecurrence({ ruleId: due.id, date: due.dueOn, amountMinor: minor, inBalance: enSaldo.inBalance })) { setError(store.getSnapshot().notice?.message ?? "No se pudo registrar el gasto."); return; }
           onDone();
         }}>
           {/* El monto se puede cambiar: el gasto fijo dice lo que se REPITE, no lo
@@ -353,6 +357,7 @@ function PostDue({ due, currency, onDone }: { due: HouseholdDueRow; currency: st
             <span className="input-affix"><b>{simboloDeMoneda(currency)}</b><input inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setError(undefined); }} aria-invalid={Boolean(error)} /></span>
             <FieldError id={`due-${due.id}-error`}>{error}</FieldError>
           </label>
+          {enSaldo.campo}
           <HojaPie><button type="submit" className="button-primary">Registrar este gasto</button></HojaPie>
         </form>
       ) : <p className="detail-note">Para registrarlo desde aquí, el gasto fijo necesita su subcategoría y su medio de pago (en Acuerdos).</p>}

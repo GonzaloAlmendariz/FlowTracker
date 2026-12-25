@@ -97,4 +97,32 @@ describe("incluido en el saldo guardado", () => {
     expect(s.editMovement(id, buildMovementInput({ ...form, inBalance: false }, doc(s), id) as MovementInput)).toBe(true);
     expect(saldo(s)).toBe(148_000);
   });
+
+  it("un ingreso y una transferencia incluidos no mueven la cuenta ajustada, y sí la otra", () => {
+    const s = libro();
+    const sourceId = doc(s).incomeSources.find((one) => !one.deletedAt)!.id;
+    const form = { type: "income", description: "Venta", amount: "80", categoryId: sourceId, behavior: "flexible", date: HOY, paymentMethod: "debit", accountId: "sueldo", cardId: "", recurrence: "none" } as MovementForm;
+    expect(s.addMovement(buildMovementInput({ ...form, inBalance: true }, doc(s)) as MovementInput)).toBe(true);
+    expect(saldo(s)).toBe(150_000);
+    const id = doc(s).movements[0]!.id;
+    expect(s.editMovement(id, buildMovementInput({ ...form, inBalance: false }, doc(s), id) as MovementInput)).toBe(true);
+    expect(saldo(s)).toBe(158_000);
+    expect(s.undo()).toBe(true);
+
+    s.upsertAccount({ id: "ahorro", name: "Ahorro", currency: "PEN", openingBalanceMinor: 10_000, openingAsOf: "2026-06-01" });
+    const mover = { kind: "transfer", amountMinor: 5_000, date: HOY, from: { kind: "account", id: "sueldo" }, to: { kind: "account", id: "ahorro" } } as const;
+    expect(s.addMovement({ ...mover, inBalance: true })).toBe(true);
+    expect([saldo(s), accountBalance(doc(s), "ahorro", HOY)]).toEqual([150_000, 15_000]);
+    const traslado = doc(s).movements[0]!.id;
+    expect(s.editMovement(traslado, { ...mover, inBalance: undefined })).toBe(true);
+    expect([saldo(s), accountBalance(doc(s), "ahorro", HOY)]).toEqual([145_000, 15_000]);
+  });
+
+  it.each([["expense", true, 150_000], ["expense", false, 140_000], ["income", true, 150_000], ["income", false, 160_000]] as const)("un fijo de ese día (%s), incluido %s", (type, inBalance, queda) => {
+    const s = libro();
+    const base = { id: "fijo", label: "Fijo", type, amountMinor: 10_000, cadence: "monthly", dueDay: 25, startDate: "2026-12-01", accountId: "sueldo" } as const;
+    expect(s.upsertRecurringRule((type === "income" ? { ...base, sourceId: doc(s).incomeSources.find((one) => !one.deletedAt)!.id } : { ...base, behavior: "fixed", paymentMethod: "debit", categoryId: doc(s).categories.find((one) => !one.deletedAt)!.id }) as never)).toBe(true);
+    expect(s.postRecurrence({ ruleId: "fijo", date: HOY, amountMinor: 10_000, inBalance })).toBe(true);
+    expect(saldo(s)).toBe(queda);
+  });
 });

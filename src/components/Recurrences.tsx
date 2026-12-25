@@ -23,7 +23,9 @@ import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { DomainPanel, PanelEmpty, PanelHeading } from "./ProductPrimitives";
 import { UpcomingDues } from "./OverviewPrimitives";
 import { DayTile, PartialBar, toneOfState } from "./FixedPieces";
-import { dayMonthMaybeYear } from "../data/format";
+import { dayMonthLabel, dayMonthMaybeYear } from "../data/format";
+import { horaDe } from "../lib/cuando";
+import { savedAccountFor } from "../state/savedBalance";
 import { remindersEnabled } from "../lib/reminders";
 import { conMoneda } from "../state/paymentChoices";
 import { HojaPie } from "./HojaPie";
@@ -76,13 +78,13 @@ export function DuesBlock({ doc, type, daysAhead = 7, onlyDue = false, onNotify,
       footnote={onlyDue || type === "income" ? "" : remindersEnabled()
         ? "Los avisos con la app cerrada están activos en este aparato."
         : "Los avisos con la app cerrada se activan en Ajustes › Avisos."}
-      onPost={(ruleId, amount, partial) => {
+      onPost={(ruleId, amount, partial, inBalance) => {
         const due = dues.find((candidate) => candidate.ruleId === ruleId);
         if (!due) return "Ese vencimiento ya no está en la lista.";
         const rule = rules.find((candidate) => candidate.id === ruleId);
         const minor = parseMoneyToMinor(amount, (rule && ruleCurrency(doc, rule)) ?? "PEN");
         if (!minor || minor <= 0) return "Escribe un monto mayor que cero.";
-        if (store.postRecurrence({ ruleId, date: due.dueOn, amountMinor: minor, partial })) {
+        if (store.postRecurrence({ ruleId, date: due.dueOn, amountMinor: minor, partial, inBalance })) {
           onNotify?.(type === "income" ? `${due.label}: cobro registrado.` : `${due.label}: ${partial ? "parte registrada" : "gasto registrado"}.`);
           return undefined;
         }
@@ -110,7 +112,9 @@ export function DuesBlock({ doc, type, daysAhead = 7, onlyDue = false, onNotify,
       rows={dues.slice(0, limit ?? dues.length).map((due) => {
         const rule = rules.find((candidate) => candidate.id === due.ruleId);
         const currency = (rule && ruleCurrency(doc, rule)) ?? "PEN";
+        const saved = rule?.accountId && rule.paymentMethod !== "credit" ? savedAccountFor(doc, rule.accountId, due.dueOn) : undefined;
         return {
+          savedBalance: saved?.sameDay ? { account: saved.name, detail: `Saldo guardado el ${dayMonthLabel(saved.date)}, ${horaDe(saved.at)}` } : undefined,
           id: due.ruleId,
           label: due.label,
           amountLabel: formatMoney(due.amountMinor, currency),

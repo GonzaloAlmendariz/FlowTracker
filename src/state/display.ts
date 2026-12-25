@@ -714,7 +714,7 @@ export const buildMovementInput = (form: MovementForm, doc: ProfileDocument, edi
   const medium = form.medium || undefined;
   if (form.type === "income") {
     if (!form.accountId) return { error: "Elige la cuenta de destino." };
-    return { kind: "income", amountMinor, date: form.date, time, note, accountId: form.accountId, sourceId: form.categoryId, paymentMedium: medium, instrumentId: form.instrumentId || undefined, incomeKind: form.incomeKind, extraordinary: form.extraordinary || undefined, tags };
+    return { kind: "income", amountMinor, date: form.date, time, note, accountId: form.accountId, sourceId: form.categoryId, paymentMedium: medium, instrumentId: form.instrumentId || undefined, incomeKind: form.incomeKind, extraordinary: form.extraordinary || undefined, tags, ...("inBalance" in form ? { inBalance: form.inBalance || undefined } : {}) };
   }
   if (form.paymentMethod === "credit") {
     if (!form.cardId) return { error: "Elige la tarjeta de crédito." };

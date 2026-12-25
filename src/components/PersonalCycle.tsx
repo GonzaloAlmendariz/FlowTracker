@@ -235,8 +235,10 @@ function IncomeCard({ view, row, withSalary, onNotify, onReview }: { view: Perso
   const salary = withSalary ? view.salaryToConfirm : undefined;
   const until = `Hasta el ${dayMonthLabel(view.untilDate)}`;
   const rest = salary ? salary.withMinor - (view.openingMinor - salary.dueNowMinor + salary.amountMinor - salary.laterMinor) : 0;
+  const book = store.getSnapshot().document;
+  const enSaldo = useEnElSaldo(book, book.recurringRules.find((rule) => rule.id === row.ruleId)?.accountId ?? "", row.dueOn);
   const post = () => {
-    if (store.postRecurrence({ ruleId: row.ruleId, date: row.dueOn, amountMinor: row.amountMinor })) onNotify?.(`${row.label}: cobro registrado.`);
+    if (store.postRecurrence({ ruleId: row.ruleId, date: row.dueOn, amountMinor: row.amountMinor, inBalance: enSaldo.inBalance })) onNotify?.(`${row.label}: cobro registrado.`);
     else setError(store.getSnapshot().notice?.message ?? "No se pudo registrar el cobro.");
   };
   return (
@@ -247,6 +249,7 @@ function IncomeCard({ view, row, withSalary, onNotify, onReview }: { view: Perso
         {salary && rest !== 0 && <div><dt><span>{rest > 0 ? "Otros ingresos previstos" : "Reservado para pagos posteriores"}</span></dt><dd>{rest > 0 ? "+" : "−"}{m(Math.abs(rest))}</dd></div>}
         {salary && <div className="is-total"><dt><span>{salary.withMinor < 0 ? "Faltante con el sueldo" : "Disponible con el sueldo"}</span></dt><dd>{m(Math.abs(salary.withMinor))}</dd></div>}
       </dl>
+      {enSaldo.campo}
       <div className="income-to-confirm-actions">
         <button type="button" className="button-primary" onClick={post}>Registrar ingreso</button>
         {onReview && <button type="button" className="button-secondary" onClick={onReview} aria-haspopup="dialog">Otras opciones</button>}
