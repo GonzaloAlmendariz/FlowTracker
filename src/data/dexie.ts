@@ -26,7 +26,9 @@ const OWNED_PREFIX = /^(flow-catcher|flowtracker)\./; // our persistence keys on
    boot, and left the bearer token on disk after «no recordar». They stay out, and any
    row an earlier build mirrored is purged on hydrate. */
 const NEVER_MIRRORED = /^flowtracker\.v3\.account(\.|$)/;
-const OWNED = { test: (key: string) => OWNED_PREFIX.test(key) && !NEVER_MIRRORED.test(key) };
+const OWNED = { test: (key: string) => OWNED_PREFIX.test(key) && !NEVER_MIRRORED.test(key) && key !== CLAVE_ESPEJO_POR_VACIAR };
+/** El libro se borró de este aparato a propósito y el espejo puede conservarlo. */
+export const CLAVE_ESPEJO_POR_VACIAR = "flowtracker.espejo-por-vaciar";
 const pendingByKey = new Map<string, Promise<void>>();
 
 // Keep writes for one key ordered. IndexedDB requests can otherwise complete out of
@@ -82,6 +84,12 @@ const leerEspejo = async (): Promise<KV[] | null> => {
 // localStorage from Dexie, then seed Dexie with any owned localStorage keys it lacks.
 export async function hydrateFromDexie(): Promise<void> {
   try {
+    if (localStorage.getItem(CLAVE_ESPEJO_POR_VACIAR) != null) {
+      /* Nada de lo que haya en el espejo se repone. La marca se va cuando quedó
+         vacío; lo que se guarde desde aquí entra después, en su orden. */
+      void db.kv.clear().then(() => localStorage.removeItem(CLAVE_ESPEJO_POR_VACIAR)).catch(() => {});
+      return;
+    }
     const all = await leerEspejo();
     if (!all) return;
     /* Lo que se escribe en el espejo desde aquí no se espera: también se puede
