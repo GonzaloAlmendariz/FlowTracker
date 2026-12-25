@@ -167,4 +167,6 @@ the app shows how much is paid and how much is pending. Scheduled days are an op
   Once a month's amount is known, paying less is a partial payment too.
 - `paidBy` names the payment that defined an amount. Deleting that payment leaves the day *Por definir* or the
   month estimated again, restoring it defines it again, and editing it changes the amount (`withPaymentsDefined`).
-- All fields are optional and `SCHEMA_VERSION` stays at 3. They sync in one group with the installment.
+- All fields are optional and `SCHEMA_VERSION` stays at 3. The way of paying syncs as one group, but
+  each due day and each known month carries its own mark, and `scheduleBaseMinor` follows whoever scheduled
+  the days: a payment on one device and a new day on another are both kept.

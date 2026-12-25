@@ -11,7 +11,9 @@
  *   · uno borra una categoría que el otro acaba de usar en un fijo: el libro no
  *     pasa la revisión y ese aparato deja de sincronizar para siempre;
  *   · los dos retiran lo mismo de un ahorro, o uno adelanta el fin de un fijo y
- *     el otro retrasa su inicio: tampoco pasa la revisión.
+ *     el otro retrasa su inicio: tampoco pasa la revisión;
+ *   · uno elimina el pago que definió el monto de un día y el otro cambia ese
+ *     préstamo: el día queda con el monto de un pago que ya no está.
  *
  * Reglas de este archivo:
  *   1. Lo mismo entra, lo mismo sale, venga en el orden que venga: los dos
@@ -21,7 +23,7 @@
  *   3. Si no hay nada que arreglar devuelve EL MISMO documento. */
 import type { Account, ExpenseMovement, HouseholdAgreement, HouseholdPlanLine, Movement, ProfileDocument, SavingsAllocation, TransferMovement, Versioned } from "../data/model";
 import { monthKeyOf } from "../data/dates";
-import { goalReserved } from "../data/selectors";
+import { absorbedBy, checkpointAt, goalReserved } from "../data/selectors";
 import { conCambios, marcaDeCampo } from "./camposMarcados";
 
 const vivo = (registro: { deletedAt?: number }) => registro.deletedAt == null;
@@ -38,6 +40,7 @@ export function repararDocumento(doc: ProfileDocument): ProfileDocument {
   salida = actosEnteros(salida);
   salida = fijosQueEmpiezanAntesDeTerminar(salida);
   salida = prestamosEnSuMoneda(salida);
+  salida = diasSinSuPago(salida);
   return retirosQueCaben(referenciasVivas(salida));
 }
 
@@ -292,4 +295,26 @@ function retirosQueCaben(doc: ProfileDocument): ProfileDocument {
   if (!fuera.size) return doc;
   const retirar = <T extends Versioned>(fila: T): T => fuera.has(fila.id) && vivo(fila) ? conCambios(fila, { deletedAt: fila.updatedAt + 1 } as Partial<T>, fila.updatedAt + 1) : fila;
   return { ...doc, movements: doc.movements.map(retirar), savingsAllocations: doc.savingsAllocations.map((a: SavingsAllocation) => retirar(a)) };
+}
+
+/** Un día «Por definir» toma el monto de su pago. Sin ese pago vuelve a estar por
+ *  definir, salvo que un ajuste posterior del saldo ya lo contara. */
+function diasSinSuPago(doc: ProfileDocument): ProfileDocument {
+  let tocado = false;
+  const loans = doc.loans?.map((loan) => {
+    if (!vivo(loan)) return loan;
+    const punto = checkpointAt(loan.checkpoints);
+    const sinPago = (dia: { open?: true; paidBy?: string }) => {
+      const pago = dia.paidBy && !dia.open ? doc.movements.find((m) => m.id === dia.paidBy) : undefined;
+      return Boolean(pago && !vivo(pago) && !(punto && absorbedBy(pago, punto)));
+    };
+    if (!loan.schedule?.some(sinPago) && !loan.installmentsOn?.some(sinPago)) return loan;
+    tocado = true;
+    const abierto = <T extends { open?: true; paidBy?: string }>(dia: T): T => (sinPago(dia) ? { ...dia, open: true } : dia);
+    return conCambios(loan, {
+      ...(loan.schedule ? { schedule: loan.schedule.map(abierto) } : {}),
+      ...(loan.installmentsOn ? { installmentsOn: loan.installmentsOn.map(abierto) } : {})
+    }, loan.updatedAt + 1);
+  });
+  return tocado ? { ...doc, loans } : doc;
 }
