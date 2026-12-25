@@ -708,7 +708,7 @@ export class PersonalSyncController {
     }
     if (config.role !== "desktop") throw new Error("La sincronización se retira desde la computadora que la creó.");
     if (navigator.onLine === false) {
-      throw new Error("Conéctate a Internet para borrar la copia del servidor.");
+      throw new Error("Conéctate a Internet para eliminar la copia del servidor.");
     }
 
     await this.refresh("syncing", "Desconectando el teléfono");
@@ -716,7 +716,7 @@ export class PersonalSyncController {
       await new CloudflareD1Transport(config.relayUrl, config.capabilities).deleteRemote();
     } catch (error) {
       if (!(error instanceof RelayHttpError && error.status === 404)) {
-        const message = error instanceof Error ? error.message : "No se pudo borrar la copia del servidor.";
+        const message = error instanceof Error ? error.message : "No se pudo eliminar la copia del servidor.";
         await this.refresh("error", `${message} La conexión se conserva.`);
         throw error;
       }

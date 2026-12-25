@@ -1195,11 +1195,11 @@ export class FlowStore {
     if (!activeIsShared && !other) return this.reject("La casa no está en este aparato.");
     const legs = [...active.movements, ...(other?.movements ?? [])].filter((m) => m.linkId === linkId && m.deletedAt == null);
     if (legs.some((m) => m.kind === "expense" && (m.installments || m.householdSpread || (m.splits?.length ?? 0) > 0))) {
-      return this.reject("Este gasto de la casa está en cuotas o repartido. Bórralo y regístralo de nuevo.");
+      return this.reject("Este gasto de la casa está en cuotas o repartido. Elimínalo y regístralo de nuevo.");
     }
     const returnedMinor = this.houseReturnsOf(active, linkId).reduce((total, m) => total + m.amountMinor, 0);
     if (returnedMinor > input.amountMinor) {
-      return this.reject(`La casa ya devolvió ${formatMoney(returnedMinor, this.snapshot.registry.profiles.find((p) => p.id === active.profileId)?.currency ?? "PEN")} de este gasto. Retira primero esa devolución.`, "blocked");
+      return this.reject(`La casa ya devolvió ${formatMoney(returnedMinor, this.snapshot.registry.profiles.find((p) => p.id === active.profileId)?.currency ?? "PEN")} de este gasto. Elimina primero esa devolución.`, "blocked");
     }
     const t = now();
     const note = input.note?.trim() || undefined;
@@ -1894,7 +1894,7 @@ export class FlowStore {
      * entero y registrarlo de nuevo sí es un camino completo, y desde `4e802ff`
      * funciona en los dos libros. */
     if (existing.linkId && input.amountMinor !== existing.amountMinor) {
-      return this.reject("Este gasto está en tu perfil y en la casa. Bórralo y regístralo con el monto correcto.", "blocked");
+      return this.reject("Este gasto está en tu perfil y en la casa. Elimínalo y regístralo con el monto correcto.", "blocked");
     }
     const prospectiveDocument = { ...doc, movements: devolucionesConSuGasto(doc.movements.map((candidate) => (candidate.id === id ? movement : candidate)), new Set([id]), now()) };
     const dependentRefunds = prospectiveDocument.movements.filter((candidate) => candidate.deletedAt == null && candidate.kind === "expense" && candidate.refundOf === id);
@@ -2040,7 +2040,7 @@ export class FlowStore {
     const comments = doc.movementComments ?? [];
     const current = comments.find((comment) => comment.id === id && comment.deletedAt == null);
     if (!current) return this.reject("Ese comentario ya no existe.");
-    if (current.authorProfileId !== author) return this.reject("Solo quien escribió un comentario puede borrarlo.");
+    if (current.authorProfileId !== author) return this.reject("Solo quien escribió un comentario puede eliminarlo.");
     return this.commit({ ...doc, movementComments: tombstone(comments, id) });
   }
 
@@ -2146,7 +2146,7 @@ export class FlowStore {
       return { ...m, deletedAt: stamp, updatedAt: stamp };
     });
     if (changed === 0) {
-      this.reject("Los gastos de la casa o con reembolsos se retiran uno por uno.", "blocked");
+      this.reject("Los gastos de la casa o con reembolsos se eliminan uno por uno.", "blocked");
       return null;
     }
     return this.commit({ ...doc, movements }) ? { changed, skipped } : null;
@@ -2439,7 +2439,7 @@ export class FlowStore {
     const devoluciones = [...doc.movements.filter((movement) => movement.deletedAt == null && movement.kind === "expense" && movement.refundOf === id), ...this.houseReturnsOf(doc, target?.linkId)];
     if (devoluciones.length) {
       const [primera] = devoluciones;
-      return this.reject(`Retira primero ${devoluciones.length === 1 ? "su devolución" : `sus ${devoluciones.length} devoluciones`}: "${primera!.note?.trim() || "Devolución"}", del ${devoluciones.length > 1 ? `${dayMonthLabel(primera!.date)}, y las demás` : sinPuntoFinal(dayMonthLabel(primera!.date))}.`, "blocked");
+      return this.reject(`Elimina primero ${devoluciones.length === 1 ? "su devolución" : `sus ${devoluciones.length} devoluciones`}: "${primera!.note?.trim() || "Devolución"}", del ${devoluciones.length > 1 ? `${dayMonthLabel(primera!.date)}, y las demás` : sinPuntoFinal(dayMonthLabel(primera!.date))}.`, "blocked");
     }
 
     /* Un adelanto de la casa NO es un movimiento: son tres piernas que describen un
@@ -3397,7 +3397,7 @@ export class FlowStore {
     const goal = doc.savingsGoals.find((candidate) => candidate.id === id && candidate.deletedAt == null);
     if (!goal) return false;
     const reservedMinor = goalReserved(doc, id);
-    if (reservedMinor < 0) return this.reject("El saldo del ahorro no coincide con sus movimientos y no se puede retirar.", "blocked");
+    if (reservedMinor < 0) return this.reject("El saldo del ahorro no coincide con sus movimientos y no se puede eliminar.", "blocked");
 
     let savingsAllocations = doc.savingsAllocations;
     let movements = doc.movements;
@@ -3418,7 +3418,7 @@ export class FlowStore {
         if (!options.forceUntraceable) return this.reject("No se puede identificar la cuenta de destino del aporte.", "blocked");
         return this.commit(
           { ...doc, savingsGoals: tombstone(doc.savingsGoals, id) },
-          { notice: { kind: "info", message: `${goal.name} se retiró. Su saldo anterior no tenía cuenta de origen y no se devolvió.` } }
+          { notice: { kind: "info", message: `${goal.name} se eliminó. Su saldo anterior no tenía cuenta de origen y no se devolvió.` } }
         );
       }
       const t = now();
@@ -3427,7 +3427,7 @@ export class FlowStore {
         id: uid("mov"),
         amountMinor,
         date: todayISO(),
-        note: `Devolución al retirar ahorro: ${goal.name}`,
+        note: `Devolución al eliminar ahorro: ${goal.name}`,
         from: { kind: "savings", id },
         to: { kind: "account", id: accountId },
         goalId: id,

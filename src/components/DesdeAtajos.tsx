@@ -444,7 +444,7 @@ function FilaDeAtajo({ doc, casa, alcance, anteriores, captura, propuesta, elecc
           )}
         </div>
       )}
-      {borrado && <p className="llego-nota">{`Se borra sin anotar ${borrado === today ? "hoy" : `el ${dayMonthMaybeYear(borrado, today)}`}`.replace(/\.?$/, ".")}</p>}
+      {borrado && <p className="llego-nota">{`Se descarta sin anotar ${borrado === today ? "hoy" : `el ${dayMonthMaybeYear(borrado, today)}`}`.replace(/\.?$/, ".")}</p>}
 
       {!abierta && falta && respuestas.length > 0 && (
         <div className="llego-respuestas" role="group" aria-label={falta === "que" ? nombreDeLaPregunta : nombreDeLaCuenta}>

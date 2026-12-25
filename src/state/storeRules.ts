@@ -211,7 +211,7 @@ export function dependientesVivos(doc: ProfileDocument, que: { account?: string;
   ];
   if (!partes.length) return undefined;
   const lista = partes.length > 3 ? `${partes.slice(0, 3).join(", ")} y ${partes.length - 3} más` : partes.join(", ");
-  return `En uso por ${lista}. Cámbialos o bórralos primero.`;
+  return `En uso por ${lista}. Cámbialos o retíralos primero.`;
 }
 
 export function categoryInUse(doc: ProfileDocument, categoryId: string): boolean {

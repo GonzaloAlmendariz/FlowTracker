@@ -1305,7 +1305,7 @@ function CreditCardRow({ doc, card, paying, onPaying: setPaying, onNotify }: { d
     /* El aviso general sale en la página, detrás de esta hoja: en el teléfono no
        se veía y el botón parecía no hacer nada. El motivo se dice aquí. */
     if (!removed) {
-      setRemovalError(store.getSnapshot().notice?.message ?? "No se pudo borrar la tarjeta.");
+      setRemovalError(store.getSnapshot().notice?.message ?? "No se pudo retirar la tarjeta.");
       store.clearNotice();
     }
     window.requestAnimationFrame(() => document.getElementById(removed ? "new-card" : `delete-card-${card.id}`)?.focus());
@@ -1485,16 +1485,16 @@ function CreditCardRow({ doc, card, paying, onPaying: setPaying, onNotify }: { d
               setMenuOpen(false); setCustomizing(true);
             }}><IconTheme aria-hidden="true" /><span><strong>Personalizar</strong><small>Color, deuda inicial y cuotas anteriores</small></span></button>
             {missingCurrency && <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setAddingCurrency(true); }}><IconAdd aria-hidden="true" /><span><strong>Habilitar {missingCurrency}</strong><small>Consumos en otra moneda, con su propia deuda</small></span></button>}
-            <button id={`delete-card-${card.id}`} type="button" className="drawer-row is-danger" aria-describedby={removalError ? `delete-card-${card.id}-error` : undefined} onClick={() => { setRemovalError(undefined); setConfirmingRemoval(true); }}><IconDelete aria-hidden="true" /><span><strong>Borrar tarjeta</strong><small>Solo con deuda cero. El historial se conserva</small></span></button>
+            <button id={`delete-card-${card.id}`} type="button" className="drawer-row is-danger" aria-describedby={removalError ? `delete-card-${card.id}-error` : undefined} onClick={() => { setRemovalError(undefined); setConfirmingRemoval(true); }}><IconDelete aria-hidden="true" /><span><strong>Retirar tarjeta</strong><small>Solo con deuda cero. El historial se conserva</small></span></button>
             <FieldError id={`delete-card-${card.id}-error`}>{removalError}</FieldError>
           </section>
         </nav>
       {confirmingRemoval && (
         <InlineDeleteConfirmation
-          ariaLabel={`Confirmar eliminación de ${card.name}`}
-          title="¿Borrar esta tarjeta?"
+          ariaLabel={`Confirmar retiro de ${card.name}`}
+          title="¿Retirar esta tarjeta?"
           detail="Requiere deuda cero. Los movimientos se conservan."
-          confirmLabel="Borrar tarjeta"
+          confirmLabel="Retirar tarjeta"
           onCancel={cancelCardRemoval}
           onConfirm={confirmCardRemoval}
         />

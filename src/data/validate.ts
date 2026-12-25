@@ -185,7 +185,7 @@ export function validateMovement(input: MovementInput, docEntero: ProfileDocumen
     if (input.owedMinor != null && (!Number.isInteger(input.owedMinor) || input.owedMinor <= 0)) errors.push("La parte por cobrar debe ser mayor que cero.");
     if (input.refundOf) {
       const original = doc.movements.find((movement): movement is ExpenseMovement => movement.id === input.refundOf && movement.deletedAt == null && movement.kind === "expense");
-      if (!original) errors.push("El gasto original del reembolso no existe o fue retirado.");
+      if (!original) errors.push("El gasto original del reembolso no existe o fue eliminado.");
       else {
         if (original.id === context.movementId) errors.push("Un movimiento no puede reembolsarse a sí mismo.");
         if (original.refundOf) errors.push("Un reembolso corresponde a un gasto, no a otro reembolso.");

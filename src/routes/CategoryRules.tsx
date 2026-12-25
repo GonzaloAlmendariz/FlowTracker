@@ -106,7 +106,7 @@ export function CategoryRulesPanel({ doc, onNotify }: { doc: ProfileDocument; on
                         </button>
                       )}
                       <button type="button" className="row-action" aria-label={`Editar la regla "${rule.match}"`} onClick={() => editar(rule)}><IconEdit /></button>
-                      <button type="button" className="row-action danger" aria-label={`Borrar la regla "${rule.match}"`} onClick={() => { if (!store.removeCategoryRule(rule.id)) return; if (editingId === rule.id) cerrar(); onNotify(`Regla "${rule.match}" borrada.`, true); }}>
+                      <button type="button" className="row-action danger" aria-label={`Retirar la regla "${rule.match}"`} onClick={() => { if (!store.removeCategoryRule(rule.id)) return; if (editingId === rule.id) cerrar(); onNotify(`Regla "${rule.match}" retirada.`, true); }}>
                         <IconDelete />
                       </button>
                     </div>

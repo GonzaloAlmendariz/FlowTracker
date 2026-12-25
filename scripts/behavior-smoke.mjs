@@ -1877,7 +1877,7 @@ try {
   await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Eliminar Compra corregida automatizada");
   record("movement-delete-cancel", await deleteTrigger.count() === 1 && await deleteTrigger.evaluate((node) => node === document.activeElement), "Cancelar preserva el dato y devuelve el foco al disparador.");
   await deleteTrigger.click();
-  await page.getByRole("button", { name: "Confirmar eliminación" }).click();
+  await page.getByRole("button", { name: "Eliminar", exact: true }).click();
   await page.getByRole("status").filter({ hasText: "Movimiento eliminado" }).waitFor();
   await page.waitForFunction(() => document.activeElement !== document.body && Boolean(document.querySelector("main")?.contains(document.activeElement)));
   const deleted = await readActive();

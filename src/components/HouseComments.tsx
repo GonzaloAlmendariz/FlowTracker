@@ -105,13 +105,13 @@ export function CommentThread({ movementId, comments }: { movementId: string; co
                     )
                     : <p className="house-comment-text">{comment.text}</p>}
                   {mine && editingId !== comment.id && (deletingId === comment.id
-                    ? <InlineDeleteConfirmation ariaLabel="Confirmar que se borra el comentario" title="¿Borrar este comentario?"
-                        detail="Se borra también en el teléfono de la otra persona." confirmLabel="Borrar"
-                        onCancel={() => setDeletingId(null)} onConfirm={() => { if (store.removeMovementComment(comment.id)) setDeletingId(null); else return motivoDelRechazo("No se pudo borrar el comentario."); }} />
+                    ? <InlineDeleteConfirmation ariaLabel="Confirmar eliminación del comentario" title="¿Eliminar este comentario?"
+                        detail="Se elimina también en el teléfono de la otra persona." confirmLabel="Eliminar"
+                        onCancel={() => setDeletingId(null)} onConfirm={() => { if (store.removeMovementComment(comment.id)) setDeletingId(null); else return motivoDelRechazo("No se pudo eliminar el comentario."); }} />
                     : (
                       <div className="house-comment-tools">
                         <button type="button" className="button-secondary" onClick={() => { setDeletingId(null); setEditText(comment.text); setEditingId(comment.id); }}>Editar</button>
-                        <button type="button" className="button-secondary" onClick={() => setDeletingId(comment.id)}>Borrar</button>
+                        <button type="button" className="button-secondary" onClick={() => setDeletingId(comment.id)}>Eliminar</button>
                       </div>
                     ))}
                 </li>

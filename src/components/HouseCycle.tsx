@@ -1429,12 +1429,12 @@ function AporteForm({ movementId, profileId, currency, onDone }: { movementId: s
       </div>
       <FieldError id={`${formId}-error`}>{error}</FieldError>
       {confirmDelete ? (
-        <InlineDeleteConfirmation ariaLabel="Confirmar borrado del aporte" title="¿Borrar este aporte?" detail="Sale de la casa y de tu perfil personal."
-          confirmLabel="Borrar aporte" onCancel={() => setConfirmDelete(false)}
-          onConfirm={() => { if (store.removeMovement(movementId)) onDone(); else setError(store.getSnapshot().notice?.message ?? "No se pudo borrar el aporte."); }} />
+        <InlineDeleteConfirmation ariaLabel="Confirmar eliminación del aporte" title="¿Eliminar este aporte?" detail="Sale de la casa y de tu perfil personal."
+          confirmLabel="Eliminar" onCancel={() => setConfirmDelete(false)}
+          onConfirm={() => { if (store.removeMovement(movementId)) onDone(); else setError(store.getSnapshot().notice?.message ?? "No se pudo eliminar el aporte."); }} />
       ) : (
         <>
-          <div className="house-actions"><button type="button" className="button-danger" onClick={() => setConfirmDelete(true)}>Borrar aporte</button></div>
+          <div className="house-actions"><button type="button" className="button-danger" onClick={() => setConfirmDelete(true)}>Eliminar aporte</button></div>
           <HojaPie><button className="button-primary" type="submit">Guardar</button></HojaPie>
         </>
       )}

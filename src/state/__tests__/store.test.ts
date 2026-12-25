@@ -271,7 +271,7 @@ describe("store integrity guards", () => {
     expect(goalReserved(doc, goalId)).toBe(0);
     expect(accountBalance(doc, "acc-bank")).toBe(100_000);
     expect(doc.movements[0]).toMatchObject({ kind: "transfer", amountMinor: 30_000, from: { kind: "savings", id: goalId }, to: { kind: "account", id: "acc-bank" } });
-    expect(doc.movements[0].note).toContain("Devolución al retirar ahorro");
+    expect(doc.movements[0].note).toContain("Devolución al eliminar ahorro");
   });
 
   it("requires an explicit force flag to retire an old backed balance without provenance", () => {
