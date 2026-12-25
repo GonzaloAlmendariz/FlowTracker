@@ -4216,11 +4216,12 @@ export class FlowStore {
       return this.commit(prepared.document, { pushUndo: false, remote: true, ...(registry ? { registry } : {}) });
     }
     const previo = this.repo.loadProfile(profileId);
-    if (!this.repo.saveProfile(prepared.document).ok) return this.reject("No se pudieron guardar los datos de tu cuenta.");
+    const guardado = this.repo.saveProfile(prepared.document);
+    if (!guardado.ok) return guardado.quota ? this.reportWriteFailure(guardado) : this.reject("No se pudieron guardar los datos de tu cuenta.");
     if (previo) this.absorberEnFotos(previo, prepared.document);
     if (registry) {
       const write = this.repo.saveRegistry(registry);
-      if (!write.ok) return this.reject("No se pudo guardar la lista de perfiles de tu cuenta.");
+      if (!write.ok) return write.quota ? this.reportWriteFailure(write) : this.reject("No se pudo guardar la lista de perfiles de tu cuenta.");
       /* El registro que llega dice cuál es el perfil activo, y casi nunca es el
          que este aparato abrió solo: un navegador estrenado arranca con SU
          perfil sembrado. Hay que abrir el que el registro nombra en el mismo
