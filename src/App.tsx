@@ -1,6 +1,6 @@
 import { settingsLabel } from "./routes/SettingsIndex";
 import { flushSync } from "react-dom";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useInsertionEffect, useMemo, useRef, useState } from "react";
 import {
   IconBalance,
   IconCard,
@@ -163,6 +163,7 @@ import { LabDataTools } from "./routes/LabDataTools";
 import { FluidezMeter } from "./components/FluidezMeter";
 import { GlassAutoSlot } from "./components/GlassAutoSlot";
 import { VISTA_PREVIA, VISTA_PREVIA_RAMA } from "./lib/preview";
+import { anchoDeBarra } from "./lib/raiz";
 import { conTransicion } from "./lib/transicionPestana";
 
 const routeIcons: Record<RouteId, typeof IconOverview> = {
@@ -592,10 +593,12 @@ export default function App() {
     }
   }), [esTableta]);
 
-  useEffect(() => { document.documentElement.dataset.motion = motion ? "on" : "off"; }, [motion]);
-  useEffect(() => { document.documentElement.dataset.density = compact ? "compact" : "comfortable"; }, [compact]);
+  /* Antes de medir nada: escribir en <html> después de medir obliga a recalcular
+     toda la página otra vez (ver lib/raiz.ts). */
+  useInsertionEffect(() => { document.documentElement.dataset.motion = motion ? "on" : "off"; }, [motion]);
+  useInsertionEffect(() => { document.documentElement.dataset.density = compact ? "compact" : "comfortable"; }, [compact]);
+  useInsertionEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
     /* Para que la próxima apertura ya empiece en este tema (public/apertura.js). */
     try { localStorage.setItem("flowtracker.tema", theme); } catch { /* sin almacenamiento */ }
     /* La franja de la barra de estado. Instalada en la pantalla de inicio, el
@@ -707,11 +710,7 @@ export default function App() {
      barra de desplazamiento ocupa sitio (Windows, Mac con ratón). Se mide con
      una caja de prueba para no depender de qué ruta está montada. */
   useEffect(() => {
-    const prueba = document.createElement("div");
-    prueba.style.cssText = "position:absolute;visibility:hidden;width:100px;height:100px;overflow:auto;scrollbar-gutter:stable";
-    document.body.append(prueba);
-    document.documentElement.style.setProperty("--barra-ancho", `${prueba.offsetWidth - prueba.clientWidth}px`);
-    prueba.remove();
+    document.documentElement.style.setProperty("--barra-ancho", `${anchoDeBarra()}px`);
   }, []);
 
   useEffect(() => {
@@ -802,7 +801,25 @@ export default function App() {
      un cambio de sección, y si no se puede abrir, se dice. */
   const openProfile = useCallback((id: string) => {
     let opened = false;
-    conTransicion(() => { flushSync(() => { opened = store.switchProfile(id); }); });
+    conTransicion(() => flushSync(() => {
+      opened = store.switchProfile(id);
+      if (!opened) return;
+      /* La ruta que no existe en ese perfil cambia en el MISMO dibujo. Si se
+         corrige después, se dibuja dos veces la pantalla. */
+      const { registry } = store.getSnapshot();
+      const compartido = registry.profiles.find((profile) => profile.id === registry.activeProfileId)?.kind === "shared";
+      const actual = parseNavigationHash(window.location.hash).route;
+      const destino = compartido
+        ? (isSharedDestination(actual) ? null : SHARED_HOME)
+        : (SHARED_PROFILE_ROUTES.includes(actual) ? "overview" as const : null);
+      if (!destino) return;
+      const location = parseNavigationHash(serializeNavigation(destino, tabMemory.current[destino]));
+      window.history.replaceState(null, "", location.canonicalHash);
+      setLabHash(location.canonicalHash);
+      setRoute(location.route);
+      setSubTab(location.subTab);
+      tabMemory.current[location.route] = location.subTab;
+    }));
     if (!opened) setToast({ message: store.getSnapshot().notice?.message ?? "No se pudo abrir ese perfil.", tone: "error" });
   }, []);
 
