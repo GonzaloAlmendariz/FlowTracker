@@ -41,7 +41,8 @@ export interface ProfileSelectionHubProps {
 export interface ProfilesInstrumentProps {
   profiles: readonly ProfileInstrumentItem[];
   activeProfileId: string;
-  onCreate: (name: string, kind: ProfileInstrumentItem["kind"], linkedProfileIds?: string[]) => boolean;
+  /** El id del perfil creado, o `null` si no se pudo. */
+  onCreate: (name: string, kind: ProfileInstrumentItem["kind"], linkedProfileIds?: string[]) => string | null;
   onSwitch: (profileId: string) => boolean;
   onRename: (profileId: string, name: string) => boolean;
   /** `undefined` quita la foto. Vive sólo en este aparato. */

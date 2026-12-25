@@ -332,3 +332,7 @@ export function clearPlanAmounts(doc: ProfileDocument, t: number): ProfileDocume
     categories: doc.categories.map((category) => clear(category, category.groupId !== HOUSE_GROUP_ID))
   };
 }
+
+/** Un medio de pago con movimientos no se retira: dejaría sin nombre lo ya registrado. */
+export const instrumentInUse = (doc: ProfileDocument, id: string): boolean =>
+  doc.movements.some((m) => m.deletedAt == null && m.kind !== "transfer" && m.instrumentId === id);

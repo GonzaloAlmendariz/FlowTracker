@@ -9,7 +9,7 @@ import type { ProfileDocument } from "../data/model";
 import { exponentOf, formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { addDays, compareISO, todayISO } from "../data/dates";
 import { withDate } from "../data/format";
-import { cardDueForClose, cardLastClose, cardStatementOf, statementGap, statementTotalAt } from "../data/selectors";
+import { cardDueForClose, cardCloseOf, cardLastClose, cardStatementOf, statementGap, statementTotalAt } from "../data/selectors";
 import { dateLabel } from "../state/display";
 import { store } from "../state/useStore";
 import type { CardView } from "../state/views";
@@ -40,7 +40,7 @@ const asText = (minor: number | undefined, currency: string) => {
 };
 const inWords = (currency: string) => currency === "PEN" ? "en soles" : currency === "USD" ? "en dólares" : `en ${currency}`;
 
-export function CardStatementForm({ doc, card, initialClose, onDone }: { doc: ProfileDocument; card: CardView; initialClose?: string; onDone: (message: string) => void }) {
+export function CardStatementForm({ doc, card, initialClose, onDone, onAdjust }: { doc: ProfileDocument; card: CardView; initialClose?: string; onDone: (message: string) => void; /** Sin un estado cerrado, lo que sí se puede corregir. */ onAdjust?: () => void }) {
   const formId = useId();
   const today = todayISO();
   const source = doc.creditCards.find((candidate) => candidate.id === card.id)!;
@@ -61,7 +61,12 @@ export function CardStatementForm({ doc, card, initialClose, onDone }: { doc: Pr
   const [error, setError] = useState<string>();
   const saved = closeOn ? cardStatementOf(source, closeOn) : undefined;
 
-  if (!closeOn) return <p className="card-ledger-empty">Sin estados de cuenta cerrados desde que registraste esta tarjeta.</p>;
+  if (!closeOn) return (
+    <div className="hoja-tarjeta">
+      <p className="detail-note">Sin estados de cuenta cerrados desde que registraste esta tarjeta. El {withDate(dateLabel, cardCloseOf(source, today))} cierra el próximo.</p>
+      {onAdjust && <HojaPie><button type="button" className="button-primary" onClick={onAdjust}>Ajustar deuda a hoy</button></HojaPie>}
+    </div>
+  );
 
   const change = (field: "totals" | "minimums", currency: string, value: string) => { setDraft((current) => ({ ...current, [field]: { ...current[field], [currency]: value } })); setError(undefined); };
   /* Contra qué se compara: lo que la app calculaba, sin el gasto que creó una

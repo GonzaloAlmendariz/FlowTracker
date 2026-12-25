@@ -121,7 +121,7 @@ import { upcomingCycles } from "./data/upcomingCycles";
 import { bookWithExpense, afterExpense, type PlannedExpense } from "./data/afterExpense";
 import { claveDeCompra, comprasDeLaCasa, efectoEnCasa, franjaDelGasto, type GastoEnCurso } from "./data/franja";
 import { limitMessage, limitsCrossed, limitUses } from "./data/limits";
-import { deviceOwnerId, houseOf } from "./data/ownership";
+import { contactsOf, deviceOwnerId, houseOf, sameName } from "./data/ownership";
 import { debtReading } from "./data/readings";
 import { mustChooseProfile } from "./data/startProfile";
 import { activeChoice, profileChoices } from "./state/profileChoices";
@@ -959,7 +959,7 @@ export default function App() {
     const input = buildMovementInput(form, doc, editing?.id);
     if ("error" in input) return input.error;
     const revisado = Boolean(editing && completando);
-    const ok = guardarDesdeLaHoja(() => editing ? store.editMovement(editing.id, revisado && input.kind === "expense" ? { ...input, reviewedAt: Date.now() } : input) : store.addMovement(input, { returnedTo: form.returnedTo }), () => {
+    const ok = guardarDesdeLaHoja(() => editing ? store.editMovement(editing.id, revisado && input.kind === "expense" ? { ...input, reviewedAt: Date.now() } : input) : store.addMovement(input, { returnedTo: form.returnedTo, noticeTo: form.returnNoticeTo }), () => {
       /* El aviso del 80 %: se dice al cruzarlo, no cada vez. */
       const saved = store.getSnapshot().document;
       const crossed = personalActive && form.type === "expense" ? limitsCrossed(limits, limitUses(saved.preferences.combinedCurrencyView !== false && saved.preferences.manualFxRate ? convertDocumentTo(saved, "PEN") ?? saved : saved, "PEN", todayISO()))[0] : undefined;
@@ -1220,9 +1220,8 @@ export default function App() {
   const libroDeLaCasa = ownHousehold && personalActive ? store.documentOf(ownHousehold.id) : undefined;
   const casaParaSimular = ownHousehold && libroDeLaCasa ? { doc: libroDeLaCasa, me: doc.profileId, members: ownHousehold.members } : undefined;
   /* Quién puede devolver un reembolso: los contactos, con quienes se comparte la casa, y a quien ya se le cobró. */
-  const contacts = personalActive ? (snapshot.registry.profiles.find((profile) => profile.id === ownHousehold?.id)?.linkedProfileIds ?? [])
-    .flatMap((id) => { const profile = id === doc.profileId ? undefined : snapshot.registry.profiles.find((candidate) => candidate.id === id); return profile?.name.trim() ? [{ id, name: profile.name.trim() }] : []; }) : [];
-  const refundPeople = personalActive ? { contacts, others: receivableNames.filter((name) => !contacts.some((contact) => contact.name.toLocaleLowerCase("es-PE") === name.toLocaleLowerCase("es-PE"))) } : undefined;
+  const contacts = personalActive ? contactsOf(snapshot.registry, doc.profileId) : [];
+  const refundPeople = personalActive ? { contacts, others: receivableNames.filter((name) => !contacts.some((contact) => sameName(contact.name, name))) } : undefined;
 
   const householdMembers = (() => {
     const active = snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId);

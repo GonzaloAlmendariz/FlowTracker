@@ -105,6 +105,8 @@ export interface DisplayTx {
    *  si es entre dos cuentas tuyas, lo que hace falta para corregirla. */
   transferTo?: string;
   transferEdit?: { fromId: string; toId: string; amountToMinor?: Minor; currencyTo: string };
+  /** Un pago con intereses o comisiones registrados en el mismo acto: se eliminan juntos. */
+  withCharge?: boolean;
   behavior?: "fixed" | "flexible";
   categoryId: string; // expense category id, or income source id
   /** Su nombre aunque esté archivada: las listas sólo conocen las vigentes (U2). */
@@ -286,6 +288,7 @@ export const displayTransactions = memoLibro((doc: ProfileDocument, { transfers 
   const houseReturned = new Map<string, Minor>();
   for (const m of doc.movements) if (m.deletedAt == null && m.kind === "transfer" && m.returnOf) houseReturned.set(m.returnOf, (houseReturned.get(m.returnOf) ?? 0) + (m.amountToMinor ?? m.amountMinor));
   const houseExpense = new Map(houseReturned.size ? doc.movements.flatMap((m) => m.linkId && houseReturned.has(m.linkId) && m.kind !== "income" && m.forHousehold ? [[m.linkId, { name: m.note?.trim() || m.forHousehold.categoryLabel, label: m.forHousehold.categoryLabel, emoji: m.forHousehold.categoryEmoji }] as const] : []) : []);
+  const charged = new Set(doc.movements.flatMap((m) => m.deletedAt == null && m.kind === "expense" && m.chargeOf ? [m.chargeOf] : []));
   const out: DisplayTx[] = [];
   for (const m of newestFirst(doc.movements)) {
     if (m.kind === "transfer") {
@@ -323,7 +326,8 @@ export const displayTransactions = memoLibro((doc: ProfileDocument, { transfers 
         out.push({
           id: m.id, description: transferName(m, toName), amount: toMajor(m.amountMinor, movementCur), currency: movementCur,
           type: "transfer", categoryId: "", date: m.date, note: m.note, time: m.time, paymentLabel: nameOf(m.from), transferTo: toName, tags: m.tags?.length ? m.tags : undefined,
-          transferEdit: vivas ? { fromId: m.from.id, toId: m.to.id, amountToMinor: m.amountToMinor, currencyTo: ledgerCurrency(doc, m.to) ?? CUR } : undefined
+          transferEdit: vivas ? { fromId: m.from.id, toId: m.to.id, amountToMinor: m.amountToMinor, currencyTo: ledgerCurrency(doc, m.to) ?? CUR } : undefined,
+          ...(charged.has(m.id) ? { withCharge: true } : {})
         });
         continue;
       }
@@ -550,6 +554,8 @@ export interface MovementForm {
   owedMinor?: Minor;
   /** La devolución ya llegó: la cuenta donde entró. Se guarda en el mismo acto. */
   returnedTo?: string;
+  /** El contacto a quien se le avisa esa devolución. */
+  returnNoticeTo?: string;
   /** Vouchers ya guardados que se quitan con este guardado. */
   removedVouchers?: readonly string[];
   recurrence: "none" | Cadence;

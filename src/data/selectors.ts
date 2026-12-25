@@ -6094,6 +6094,7 @@ export const convertDocumentTo = (doc: ProfileDocument, target: string): Profile
           // A cross-currency transfer collapses into one currency, so the separate
           // received amount is no longer a different number.
           amountToMinor: movement.amountToMinor != null ? need(movement.amountToMinor, toCurrency) : undefined,
+          ...(movement.loweredInstallment ? { loweredInstallment: { ...movement.loweredInstallment, fromMinor: need(movement.loweredInstallment.fromMinor, toCurrency), toMinor: need(movement.loweredInstallment.toMinor, toCurrency) } } : {}),
           ...(movement.juntaDeducts ? { juntaDeducts: movement.juntaDeducts.map((one) => ({ ...one, amountMinor: need(one.amountMinor, from) })) } : {})
         } as Movement;
       }

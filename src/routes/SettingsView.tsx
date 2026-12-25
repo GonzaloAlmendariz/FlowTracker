@@ -265,7 +265,7 @@ export function SettingsView({ tab: requested, onTab, document, theme, setTheme,
             .map((profile) => [profile.id, new Set(estadoCuenta.houses!.find((house) => house.owned && house.profileId === profile.id)?.members.map((member) => member.id))])) : undefined}
           onKeepHouse={(profileId) => Boolean(store.keepHouse(profileId))}
           onForgetHouse={(profileId) => store.forgetHouse(profileId)}
-          onCreate={(name, kind, linkedProfileIds) => Boolean(store.createProfile(name, kind, linkedProfileIds))}
+          onCreate={(name, kind, linkedProfileIds) => store.createProfile(name, kind, linkedProfileIds)?.id ?? null}
           onSwitch={(profileId) => store.switchProfile(profileId)}
           onRename={(profileId, name) => store.upsertProfile({ id: profileId, name })}
           onSetAvatar={(profileId, avatar) => store.setProfileAvatar(profileId, avatar)}

@@ -351,7 +351,7 @@ function TakeOutForm({ doc, row, house, cardId, today, currency, onDone }: { doc
     if (!accountId) { setError("Elige la cuenta de destino."); return; }
     const what = row.label.replace(/^.* te devuelve /, "");
     if (house.takeOut(minor, accountId, `${house.name} te devuelve: ${what}`, enSaldo.inBalance)) {
-      publishAviso({ message: `Transferencia de ${formatMoney(minor, currency)} de la cuenta común a ${accountName}.` });
+      publishAviso({ message: `Transferencia de ${formatMoney(minor, currency)} de la cuenta común a ${accountName}.`, undo: true });
       onDone();
     } else setError("No se pudo registrar. La casa necesita una cuenta común.");
   };

@@ -247,7 +247,7 @@ await nextMonthButton.click();
 await page.waitForFunction((previous) => document.querySelector(".datefield-head strong")?.textContent?.trim() !== previous, monthBeforeButton);
 record("date-picker-header-navigation", await nextMonthButton.evaluate((node) => node === document.activeElement) && await page.locator('.datefield-day[tabindex="0"]').count() === 1, { monthBeforeButton, monthAfterButton: (await page.locator(".datefield-head strong").innerText()).trim() });
 await page.keyboard.press("Escape");
-await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Fecha del movimiento");
+await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") ?.startsWith("Fecha del movimiento"));
 record("date-picker-focus-return", await dateTrigger.evaluate((node) => node === document.activeElement), "Escape closes the calendar and returns focus to its trigger.");
 const paymentTrigger = page.getByRole("combobox", { name: "Pagado con" });
 await paymentTrigger.click();

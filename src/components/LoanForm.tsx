@@ -393,7 +393,7 @@ export function LoanForm({ doc, loan, onDone }: { doc: ProfileDocument; loan?: L
         </>
       )}
       {!byPerson && <Segmento label="Dato del costo" value={costBy} options={[["total", "Total por devolver"], ["rate", "Tasa anual"]]} onPick={(value) => { setCostBy(value); clear("balance", "rate"); }} />}
-      <Monto label={loan ? "Saldo inicial" : origin === "before" || withRate ? "Saldo pendiente" : "Total por devolver"} currency={currency} value={balance} onChange={(value) => { setBalance(value); clear("balance", "rows"); }} error={errors.balance} ariaLabel={loan ? "Saldo inicial del préstamo" : "Saldo pendiente del préstamo"}>
+      <Monto label={loan ? "Saldo inicial" : origin === "before" || withRate ? "Saldo pendiente" : "Total por devolver"} currency={currency} value={balance} onChange={(value) => { setBalance(value); clear("balance", "rows"); }} error={errors.balance} ariaLabel={loan ? "Saldo inicial del préstamo" : origin === "before" || withRate ? "Saldo pendiente del préstamo" : "Total por devolver"}>
         {loan && <small className="field-hint">Saldo de hoy: {formatMoney(loanReading(doc, loan.id)?.balanceMinor ?? 0, loan.currency)}</small>}
       </Monto>
       {withRate && (

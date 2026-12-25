@@ -89,7 +89,7 @@ export function DateField({ value, onChange, ariaLabel, invalid, describedBy, ab
     <Popover.Root open={open} onOpenChange={handleOpenChange}>
       <div className="datefield">
         <Popover.Trigger asChild>
-          <button type="button" className="select-button" data-valor={value} aria-label={ariaLabel} aria-invalid={invalid || undefined} aria-describedby={describedBy}>
+          <button type="button" className="select-button" data-valor={value} aria-label={ariaLabel && `${ariaLabel}: ${label}`} aria-invalid={invalid || undefined} aria-describedby={describedBy}>
             <span className="select-value"><IconPeriod size={15} aria-hidden="true" /> {label}</span>
             <IconDisclosure size={16} aria-hidden="true" />
           </button>
