@@ -23,6 +23,7 @@ import type { ProfileDocument, Registry } from "../data/model";
 import { deviceOwnerId } from "../data/ownership";
 import { avisoDeLaCasa } from "../sync/household/avisos";
 import { conMarcasAcotadas } from "../sync/merge";
+import { todayISO } from "../data/dates";
 import { SCHEMA_VERSION } from "../data/model";
 import { backfillDocument } from "../data/migrate";
 import { MENSAJE_ESQUEMA_NUEVO } from "../sync/schemaGate";
@@ -32,6 +33,7 @@ import {
   type EstadoBuzon
 } from "./session";
 import { pedirRevisarEnlace } from "./enlaceVivo";
+import { anotarIngreso, ingresosPendientes, olvidarIngreso } from "./ingresoCasa";
 import { CLAVE_DUENO, OtraCuentaSinCopia, anotarCierre, anotarSubido, leerSubido, type SinCopia, CambiosSinSubir, CasaSoloAqui, FotosSinCopia, SalirSinSubir, borrarDatosLocales, esDeOtraCuenta } from "./localWipe";
 import {
   acceptInvitation, cancelInvitation, changePassword as cambiarClaveEnElServidor, deleteAccount as borrarCuentaEnElServidor, listInvitations, listSessions, listCopies, fetchCopy, closeSession, clearSession, revokeOtherSessions as cerrarOtrasEnElServidor, createInvitation, ensureSharedProfiles, fetchRemote, fetchRevisions, leaveHouse, loadSession, loginAccount, logoutAccount, removeHouseMember,
@@ -384,7 +386,12 @@ class AccountController {
     await this.syncNow();
     const registro = store.getSnapshot().registry;
     const propio = registro.profiles.find((p) => p.id === deviceOwnerId(registro));
+    const ingreso = { on: todayISO(), at: Date.now() };
     const aceptada = await acceptInvitation(sesion.token, codigo, propio?.id, propio?.name);
+    /* Participa desde hoy. Quien vuelve, o entra al lugar que la casa ya le daba,
+       ya participaba: su reparto no cambia. */
+    const volvia = registro.profiles.some((p) => p.id === aceptada.profileId);
+    if (propio && !volvia && aceptada.houseProfileId === propio.id) anotarIngreso({ houseId: aceptada.profileId, memberId: propio.id, ...ingreso });
     /* Dar de alta el perfil en el registro local es lo que hace que se VEA.
        Sin esto el documento baja, se guarda y no aparece en ningún selector,
        porque los selectores sólo muestran lo que el registro nombra. */
@@ -663,6 +670,9 @@ class AccountController {
         /* Lo que la otra persona borró o corrigió de lo que tú pagaste llega
            también a tu libro personal, y sube en esta misma vuelta. */
         avisos = store.alignOwnBooks();
+        for (const { houseId, memberId, on, at } of ingresosPendientes()) {
+          if (enServidor.has(houseId) && !sinAplicar.has(houseId) && store.recordHouseJoin(houseId, memberId, { on, at })) olvidarIngreso(houseId);
+        }
       } finally {
         this.aplicandoRemoto = false;
       }

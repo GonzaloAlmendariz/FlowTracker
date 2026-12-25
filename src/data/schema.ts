@@ -185,6 +185,8 @@ const householdAgreement = z.looseObject({
   sharePercent: z.number().min(0).max(100).optional(),
   shareUntil: z.record(z.string(), z.number().min(0).max(100)).optional(),
   contributionDay: z.number().int().min(1).max(31).optional(),
+  joinedOn: iso.optional(),
+  joinedAt: z.number().optional(),
   saldoCredit: z.record(z.string(), z.looseObject({ cycle: z.string().regex(/^\d{4}-\d{2}$/), amountMinor: minor.nonnegative() })).optional(),
   updatedAt: z.number()
 });

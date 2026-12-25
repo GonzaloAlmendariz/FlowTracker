@@ -717,8 +717,8 @@ export class FlowStore {
       return this.commit({ ...doc, householdAgreements: next, ...sinCampoViejo(next) });
     };
     const vacio = agreement.capMinor == null && agreement.capByCycle == null && agreement.contributionDay == null && agreement.sharePercent == null;
-    // Con porcentajes anteriores o un saldo descontado la fila se queda, vacía: de ella los leen los ciclos.
-    const empty = vacio && existing?.shareUntil == null && existing?.saldoCredit == null;
+    // Con porcentajes anteriores, un saldo descontado o la fecha de ingreso la fila se queda, vacía: de ella los leen los ciclos.
+    const empty = vacio && existing?.shareUntil == null && existing?.saldoCredit == null && existing?.joinedOn == null;
     const sinNada = vacio ? { capMinor: undefined, capByCycle: undefined, contributionDay: undefined, sharePercent: undefined } : {};
     if (existing) {
       const next = libre.map((row) => (row.id === existing.id
@@ -4192,6 +4192,22 @@ export class FlowStore {
     return out;
   }
 
+  /** Deja dicho en la casa desde cuándo participa quien acaba de unirse: lo
+   *  anterior no se le reparte. Si la casa ya lo nombraba, no cambia nada. */
+  recordHouseJoin(houseId: string, memberId: string, join: { on: string; at: number }): boolean {
+    const doc = this.documentOf(houseId);
+    if (!doc) return false;
+    const nombrado = (doc.householdAgreements ?? []).some((row) => row.profileId === memberId)
+      || doc.movements.some((m) => m.kind === "expense" ? m.paidBy === memberId : m.kind === "transfer" && (m.from.profileId === memberId || m.to.profileId === memberId));
+    if (nombrado) return true;
+    const t = now();
+    const rows = this.agreementRows(doc, t);
+    const next: ProfileDocument = { ...doc, householdAgreements: [...rows, {
+      id: idDerivado("agree", [doc.profileId, memberId], (id) => rows.some((row) => row.id === id)), profileId: memberId, joinedOn: join.on, joinedAt: join.at, updatedAt: t
+    }] };
+    return this.adoptRemoteDocument(houseId, { ...marcarCambios(doc, next), meta: { ...doc.meta, updatedAt: t } });
+  }
+
   /** Quitar de este aparato una casa de la que ya no formas parte. La de la
    *  otra persona no se toca: sólo se va la copia que quedó aquí. */
   forgetHouse(id: string): boolean {
@@ -4352,7 +4368,16 @@ export class FlowStore {
     if (suyo) return this.reject(`Ese respaldo es de "${suyo.name}". Abre ese perfil y restáuralo ahí.`, "blocked");
     const prepared = prepareDocument({ ...document, profileId: activo.profileId }, activo.profileId, this.snapshot.registry);
     if (prepared.error) return this.reject(prepared.error, "blocked");
-    return this.commit(invertirHacia(activo, prepared.document, now()));
+    /* Volver a un día anterior al ingreso de alguien no cambia desde cuándo
+       participa: sin su fecha, se le repartiría todo lo de antes. */
+    const joins = (activo.householdAgreements ?? []).filter((row) => row.deletedAt == null && row.joinedOn);
+    const rows = prepared.document.householdAgreements ?? [];
+    const conIngresos = joins.length === 0 ? prepared.document : { ...prepared.document, householdAgreements: [
+      ...rows.map((row) => { const join = joins.find((entry) => entry.profileId === row.profileId); return join && row.deletedAt == null ? { ...row, joinedOn: join.joinedOn, joinedAt: join.joinedAt } : row; }),
+      ...joins.filter((join) => !rows.some((row) => row.deletedAt == null && row.profileId === join.profileId))
+        .map(({ id, profileId, joinedOn, joinedAt, updatedAt }) => ({ id, profileId, joinedOn, joinedAt, updatedAt }))
+    ] };
+    return this.commit(invertirHacia(activo, conIngresos, now()));
   }
 
   replaceActive(document: ProfileDocument): boolean {

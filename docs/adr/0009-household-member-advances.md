@@ -135,6 +135,21 @@ Gonzalo aprobó decirlo al cerrar el ciclo, con tres destinos, y lo llamó «Sal
 - Los campos nuevos son opcionales (`saldoCredit`, `saldoOf`). Una versión anterior de la app los
   conserva, pero muestra el depósito sin el descuento hasta que se actualiza.
 
+### 10. Quien se une participa desde que entra (2026-12-25)
+
+Con S/ 300.00 ya gastados, la persona que aceptaba la invitación veía un depósito previsto de
+S/ 150.00. Gonzalo decidió que participe desde la fecha en que entra.
+
+- Al aceptar la invitación se guarda el día y la hora en su acuerdo (`joinedOn`, `joinedAt`). Lo
+  anterior se reparte entre quienes ya estaban. El mismo día decide la hora del registro.
+- Un gasto va por su fecha y un pago pendiente, por su vencimiento. De un presupuesto, lo gastado
+  antes es de quienes estaban y el resto se reparte.
+- Las cuotas de una compra anterior siguen a cargo de quienes estaban, salvo que la compra tenga su
+  propio reparto. Lo que pagó quien entra se reparte siempre.
+- Una casa sin esa fecha calcula igual que antes. Tampoco se escribe para quien vuelve a una casa ni
+  para quien ocupa un lugar que la casa ya le daba: los dos ya participaban.
+- Una versión anterior de la app conserva la fecha sin usarla, y reparte todo hasta que se actualiza.
+
 ## Consequences
 
 - Each act is recorded **from the book that knows the data that act needs**: the house expense

@@ -715,3 +715,49 @@ describe("uso al azar en dos teléfonos", () => {
     }
   }, 30_000);
 });
+
+describe("quien se une participa desde que entra", () => {
+  it("lo que el otro pagó antes no se le reparte, y los dos aparatos leen lo mismo", async () => {
+    const banco = await montarBanco();
+    const g = await banco.aparato("Gonzalo", "g@ejemplo.pe");
+    const a = await banco.aparato("Ale", "a@ejemplo.pe");
+    banco.reloj.avanzar(60_000);
+    let casa = "", codigo = "";
+    await banco.en(g, async () => {
+      casa = g.store.createProfile("Casita", "shared", [g.yo])!.id;
+      g.store.switchProfile(g.yo);
+      expect(adelanta(g, casa, 30_000, "olla")).toBeTruthy();
+      codigo = (await g.account.invite({ profileId: casa, label: "Casita" })).token;
+    });
+    banco.reloj.avanzar();
+    await banco.en(a, () => a.account.acceptInvitation(codigo));
+    await banco.sincronizar(g, a, g);
+    const parte = (x: Aparato) => banco.leer(x, () => houseCycle(x.store.documentOf(casa)!, "2026-12", [g.yo, a.yo], "2026-12-05").members.map((row) => row.shareMinor));
+    for (const x of [g, a]) expect(parte(x)).toEqual([30_000, 0]);
+    expect(vivos(banco.leer(g, () => g.store.documentOf(casa)!).householdAgreements)).toMatchObject([{ profileId: a.yo, joinedOn: "2026-12-05" }]);
+
+    // Quitar su acuerdo no quita su fecha, y salir y volver tampoco la cambia.
+    await banco.en(a, () => { a.store.switchProfile(casa); a.store.setHouseholdAgreement(a.yo, { sharePercent: 40 }); a.store.setHouseholdAgreement(a.yo, {}); });
+    await banco.en(a, () => a.account.leaveHouse(casa));
+    banco.reloj.avanzar(3 * 86_400_000);
+    await banco.en(g, async () => { codigo = (await g.account.invite({ profileId: casa, label: "Casita" })).token; });
+    await banco.en(a, () => a.account.acceptInvitation(codigo));
+    await banco.sincronizar(g, a, g);
+    for (const x of [g, a]) expect(parte(x)).toEqual([30_000, 0]);
+    const ingreso = () => vivos(banco.leer(a, () => a.store.documentOf(casa)!).householdAgreements).find((row) => row.profileId === a.yo)?.joinedOn;
+    expect(ingreso()).toBe("2026-12-05");
+
+    // Volver a una copia de antes del ingreso tampoco.
+    await banco.en(a, () => {
+      a.store.switchProfile(casa);
+      const { householdAgreements: _acuerdos, ...antes } = a.store.documentOf(casa)!;
+      expect(a.store.restoreActive({ ...antes, householdAgreements: [] })).toBe(true);
+    });
+    expect(ingreso()).toBe("2026-12-05");
+  });
+
+  it("quien ocupa el lugar que la casa ya le daba participa desde el inicio", async () => {
+    const { g, documento } = await montar({ lugar: true });
+    expect((documento(g).householdAgreements ?? []).some((row) => row.joinedOn)).toBe(false);
+  });
+});

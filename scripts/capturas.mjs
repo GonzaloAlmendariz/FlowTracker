@@ -15,6 +15,7 @@
  *   METAS=4                       cuántos fondos de ahorro (0 a 4); por defecto 1
  *   JUNTA=tarde                   con una junta: turno, tarde, recibida o completa
  *   DEVOLUCIONES=1                con devoluciones entre contactos: una por aceptar y una rechazada
+ *   INGRESO=2026-12-12            en la casa, Rocco se une ese día
  *   ABRIR="Agregar"               toca ese botón antes de capturar (una hoja, un diálogo)
  *   NAVEGADOR=webkit              con el motor de Safari; así corre en cada PR (`pantallas.mjs`)
  *
@@ -80,7 +81,7 @@ for (const perfil of perfiles) for (const ciclos of historias) for (const tema o
   const context = await browser.newContext({ ...APARATOS[aparato], colorScheme: tema === "oscuro" ? "dark" : "light", deviceScaleFactor: 1, reducedMotion: "reduce", locale: "es-PE", timezoneId: "America/Lima" });
   await fijarFecha(context, `${HOY}T12:00:00-05:00`);
   await sembrarSesion(context);
-  await sembrarMuestra(context, { perfil, ciclos, hoy: HOY, metas: Number(process.env.METAS ?? 1), devoluciones: Boolean(process.env.DEVOLUCIONES), junta: process.env.JUNTA });
+  await sembrarMuestra(context, { perfil, ciclos, hoy: HOY, metas: Number(process.env.METAS ?? 1), devoluciones: Boolean(process.env.DEVOLUCIONES), junta: process.env.JUNTA, ingreso: process.env.INGRESO });
   const page = await context.newPage();
   let ruta = "";
   page.on("pageerror", (e) => fallas.push(`${variante} ${ruta}: ${e.message}`));

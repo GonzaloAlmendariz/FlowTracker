@@ -15,6 +15,7 @@ import {
   debtsAside,
   futureInstallmentBalance,
   goalReserved,
+  householdFunding,
   installmentOutlook,
   knownCashForecast,
   liquidBalancesByCurrency,
@@ -565,6 +566,30 @@ describe("juntas", () => {
         expect(reading.balanceMinor).toBe(reading.potLeftMinor - pending);
       }
       expect(juntaBalance(doc, "j", "2026-12-31"), `seed ${seed}`).toBe(0);
+    }
+  });
+
+  it("I24 · quien se une a la casa después no cambia lo que hay que juntar, sólo quién lo pone", () => {
+    let seed = 29;
+    const al = (max: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % max; };
+    for (let i = 0; i < 200; i += 1) {
+      const movements = Array.from({ length: 8 }, (_, k) => ({
+        id: `g${k}`, kind: "expense", amountMinor: 1 + al(60_000), date: `2026-05-${String(1 + al(28)).padStart(2, "0")}`, categoryId: `c${al(3)}`, behavior: "flexible", paymentMethod: "debit", accountId: "comun", createdAt: k, updatedAt: k,
+        ...(k === 0 ? { householdSpread: { count: 3, startCycle: "2026-04" } } : {})
+      }));
+      const casa = (joinedOn?: string) => ({
+        ...SCENARIOS[0]!.doc, creditCards: [], loans: [], movements,
+        recurringRules: i % 4 === 0 ? [] : [0, 1].map((k) => ({ id: `r${k}`, label: `Partida ${k}`, type: "expense", amountMinor: 1_000 * (1 + k) + 70_000, cadence: "monthly", startDate: "2026-01-01", behavior: "flexible", categoryId: `c${k}`, updatedAt: T0, ...(k ? { dueDay: 12 } : {}) })),
+        accounts: [{ id: "comun", name: "Común", kind: "bank", currency: "PEN", openingBalanceMinor: 0, openingAsOf: "2026-01-01", colorRole: "savings", iconKey: "bank", holderProfileIds: ["a", "b"], updatedAt: T0 }],
+        householdAgreements: ["a", "b"].map((id) => ({ id: `ac-${id}`, profileId: id, ...(id === "b" ? { joinedOn } : { sharePercent: 60 }), updatedAt: T0 })),
+        preferences: { motion: true, compact: false, startDayOfMonth: 1, updatedAt: T0 }
+      }) as unknown as ProfileDocument;
+      const siempre = householdFunding(casa(), "2026-05", ["a", "b"]);
+      const despues = householdFunding(casa(`2026-05-${String(1 + al(28)).padStart(2, "0")}`), "2026-05", ["a", "b"]);
+      expect(despues.targetMinor).toBe(siempre.targetMinor);
+      expect(despues.members[0]!.dueMinor + despues.members[1]!.dueMinor).toBe(siempre.targetMinor);
+      expect(despues.members[1]!.dueMinor).toBeGreaterThanOrEqual(0);
+      expect(despues.members[1]!.dueMinor).toBeLessThanOrEqual(siempre.members[1]!.dueMinor + 1);
     }
   });
 });
