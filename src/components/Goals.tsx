@@ -334,7 +334,7 @@ function GoalMoneyForm({ goal, plan, accounts, taking, complete, emergency, onDo
     const saved = taking ? store.withdrawSavings(goal.id, minor, { accountId, date: todayISO(), purchase: reason === "compra" })
       : earmark ? store.allocateSavings(goal.id, minor, todayISO())
       : store.addMovement({ kind: "transfer", amountMinor: minor, date: todayISO(), from: own, to: pot, goalId: goal.id });
-    if (!saved) { setErrors({ amount: store.getSnapshot().notice?.message ?? "No se pudo guardar." }); return; }
+    if (!saved) { setErrors({ amount: store.getSnapshot().notice?.message ?? "No se guardó el cambio. Inténtalo otra vez." }); return; }
     onDone();
     avisar(`${goal.name}: ${taking ? "retiro" : "aporte"} de ${m(minor)}.`);
     if (registering) onDraft?.({ type: "expense", description: goal.name, amount: montoEditable(minor / 100), accountId });

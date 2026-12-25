@@ -59,7 +59,7 @@ export function PorRevisar({ doc, categories, household, onEdit, onNotify }: {
   const shown = items.slice(0, open ? TOPE : VISIBLES);
   const ledgerName = (id: string | undefined, kind: "account" | "card") =>
     (kind === "card" ? doc.creditCards.find((card) => card.id === id) : doc.accounts.find((account) => account.id === id))?.name;
-  const fail = () => setError(store.getSnapshot().notice?.message ?? "No se pudo guardar.");
+  const fail = () => setError(store.getSnapshot().notice?.message ?? "No se guardó el cambio. Inténtalo otra vez.");
 
   const review = (ids: string[], message: string) => {
     setError(null);
@@ -184,7 +184,7 @@ function GapRow({ gap, today, options, onDone }: {
     const minor = amount.trim() ? parseMoneyToMinor(amount, gap.currency) : gap.amountMinor;
     if (minor == null || minor <= 0) { setError("Escribe un monto mayor que cero."); return; }
     if (!categoryId) { setError("Elige una subcategoría."); return; }
-    if (!store.distributeUnrecorded(gap.id, [{ categoryId, amountMinor: minor, note }])) { setError(store.getSnapshot().notice?.message ?? "No se pudo guardar."); return; }
+    if (!store.distributeUnrecorded(gap.id, [{ categoryId, amountMinor: minor, note }])) { setError(store.getSnapshot().notice?.message ?? "No se guardó el cambio. Inténtalo otra vez."); return; }
     setAmount(""); setNote(""); setError(null);
     if (minor >= gap.amountMinor) setEditing(false);
     onDone(`${formatMoney(minor, gap.currency)} repartidos de ${gap.name}.`, true);
@@ -222,7 +222,7 @@ function GapRow({ gap, today, options, onDone }: {
           <button type="button" className="button-secondary" onClick={() => setEditing(true)}>Repartir</button>
           <button type="button" className="button-secondary" onClick={() => {
             if (store.settleUnrecorded(gap.checkpointId)) onDone(`Diferencia de ${gap.name} sin repartir.`, true);
-            else setError(store.getSnapshot().notice?.message ?? "No se pudo guardar.");
+            else setError(store.getSnapshot().notice?.message ?? "No se guardó el cambio. Inténtalo otra vez.");
           }}>No repartir</button>
         </div>
       )}

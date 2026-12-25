@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { mensajeParaLaPersona } from "../account/session";
 import type { TransferMovement } from "../data/model";
 import { useAtras } from "../lib/atras";
 import { todayISO } from "../data/dates";
@@ -51,7 +52,7 @@ export function MobileCapture() {
     void personalSync.init()
       .then(() => personalSync.acceptPairingHash())
       .catch((error) => {
-        setPairingError(error instanceof Error ? error.message : "No se pudo conectar este teléfono.");
+        setPairingError(mensajeParaLaPersona(error, "No se pudo conectar este teléfono."));
       });
   }, []);
 

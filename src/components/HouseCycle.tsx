@@ -915,7 +915,7 @@ function PartidaEditor({ doc, partida, cycle, currency, members, onDone }: { doc
       if (minor == null || minor < 0) { setError("Escribe un monto válido."); focusFirstInvalid(event.currentTarget); return; }
       const edited = minor !== partida.plannedMinor || scope !== savedScope;
       if (edited && !store.setPlanLine({ id: partida.line.lineId, cycle, ruleId: partida.line.ruleId, label: partida.label, categoryId: partida.categoryId, plannedMinor: minor, included: partida.included }, scope)) {
-        setError(store.getSnapshot().notice?.message ?? "No se pudo guardar."); return;
+        setError(store.getSnapshot().notice?.message ?? "No se guardó el cambio. Inténtalo otra vez."); return;
       }
     }
     const changed = JSON.stringify(split ?? null) !== JSON.stringify(current ?? null);
@@ -924,7 +924,7 @@ function PartidaEditor({ doc, partida, cycle, currency, members, onDone }: { doc
       const lineId = target.lineId ?? (!target.ruleId && !target.movementId
         ? store.getSnapshot().document.householdPlan?.find((line) => line.cycle === cycle && line.label === partida.label && line.deletedAt == null)?.id
         : undefined);
-      if (!store.setPartidaSplit({ ...target, lineId }, split ?? undefined)) { setError(store.getSnapshot().notice?.message ?? "No se pudo guardar."); return; }
+      if (!store.setPartidaSplit({ ...target, lineId }, split ?? undefined)) { setError(store.getSnapshot().notice?.message ?? "No se guardó el cambio. Inténtalo otra vez."); return; }
     }
     onDone();
   };

@@ -548,7 +548,7 @@ export function AnalysisSummaryView({ ctx, onEdit, onNotify }: { ctx: ReadingCon
     openMovement: (id) => { const movement = movements.get(id); return movement && onEdit ? () => onEdit(movement) : undefined; }
   };
   if (data.moment === "future" || (data.spentMinor === 0 && data.reference.length === 0 && data.buckets.length === 0)) {
-    return <div className="analysis-summary"><section className="house-card is-wide"><Vacio dibujo="barras" title={data.moment === "future" ? "Este ciclo aún no empieza" : "Sin análisis"} detail={data.moment === "future" ? undefined : "La proyección, los cambios y las tendencias salen de tus gastos registrados."} /></section></div>;
+    return <div className="analysis-summary"><section className="house-card is-wide"><Vacio dibujo="barras" title={data.moment === "future" ? "Este ciclo aún no empieza" : "Sin análisis"} detail={data.moment === "future" ? undefined : "La proyección, los cambios y las tendencias se muestran al registrar un gasto."} /></section></div>;
   }
   return (
     <div className="analysis-summary">
