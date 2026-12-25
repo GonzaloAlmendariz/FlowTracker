@@ -126,19 +126,22 @@ export async function putAttachments(rows: Attachment[]): Promise<void> {
   changed();
 }
 
-export async function removeAttachment(id: string): Promise<void> {
+/** Retira varias y las devuelve, para que «Deshacer» pueda reponerlas. */
+export async function takeOutAttachments(ids: readonly string[]): Promise<Attachment[]> {
   try {
-    await open().attachments.delete(id);
+    const rows = (await open().attachments.bulkGet([...ids])).filter((row): row is Attachment => row != null);
+    await open().attachments.bulkDelete(rows.map((row) => row.id));
     changed();
-  } catch { /* nada que borrar */ }
+    return rows;
+  } catch { return []; }
 }
 
 /** Las fotos de varios movimientos, también en otro: al fusionar gastos o pasar
  *  uno a la casa. Se copian y no se mudan, para que «Deshacer» devuelva cada
  *  gasto con la suya. Dice si se pudo; si no, las originales siguen donde estaban. */
-export async function copyAttachments(profileId: string, from: readonly string[], to: string): Promise<boolean> {
+export async function copyAttachments(profileId: string, from: readonly string[], to: string, except: readonly string[] = []): Promise<boolean> {
   try {
-    const rows = await open().attachments.where("[profileId+movementId]").anyOf(from.map((id) => [profileId, id])).toArray();
+    const rows = (await open().attachments.where("[profileId+movementId]").anyOf(from.map((id) => [profileId, id])).toArray()).filter((row) => !except.includes(row.id));
     if (rows.length) await putAttachments(rows.map((row) => ({ ...row, id: `${row.id}-${to}`, movementId: to, copyOf: row.copyOf ?? row.id })));
     return true;
   } catch { return false; }

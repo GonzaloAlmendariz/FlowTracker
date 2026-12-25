@@ -34,5 +34,7 @@ Todos los campos son opcionales: `SCHEMA_VERSION` sigue en 3 y no hay migración
 - La fecha del acuerdo no puede ser anterior al último «Ajustar deuda a hoy» de la tarjeta ni a un pago o
   devolución posterior: la deuda se contaría dos veces.
 - Entra toda la deuda de la tarjeta en esa moneda, no una parte.
+- Un movimiento anterior al acuerdo no se elimina ni se baja mientras el acuerdo exista: su deuda ya pasó
+  y la tarjeta quedaría con un saldo a favor falso. La nota y la categoría sí se corrigen.
 - Los documentos adjuntos quedan sólo en el aparato, como los vouchers.
 - Se registra la constancia de no adeudo, pero no hay aviso si el acreedor se demora.

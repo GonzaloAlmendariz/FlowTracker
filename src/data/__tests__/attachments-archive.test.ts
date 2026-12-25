@@ -12,6 +12,7 @@ vi.mock("dexie", () => {
     async count() { return this.m.size; }
     async toArray() { return [...this.m.values()]; }
     async delete(k: string) { this.m.delete(k); }
+    async bulkGet(ks: string[]) { return ks.map((k) => this.m.get(k)); }
     async bulkDelete(ks: string[]) { ks.forEach((k) => this.m.delete(k)); }
     orderBy() { return this; }
   }
@@ -36,7 +37,7 @@ vi.stubGlobal("indexedDB", { deleteDatabase: (nombre: string) => { bases.delete(
 vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => String(url).endsWith("/logout") ? new Response(null, { status: 204 })
   : new Response(JSON.stringify((init?.method ?? "GET") === "GET" ? { registry: null, documents: [], houses: [] } : { saved: [] }), { status: 200, headers: { "Content-Type": "application/json" } })));
 
-const { addAttachment, allAttachments, putAttachments, countAttachments } = await import("../attachments");
+const { addAttachment, allAttachments, putAttachments, takeOutAttachments, countAttachments } = await import("../attachments");
 const { archivoDeFotos, restaurarFotos } = await import("../attachmentsArchive");
 const { textoRestauradas } = await import("../../components/VoucherPhotos");
 const { crearZip, crc32, leerZip } = await import("../../lib/zip");
@@ -148,4 +149,15 @@ describe("cerrar sesión con fotos en el aparato", () => {
     await account.adoptar(otra, { borrarAjenos: true });
     expect(await countAttachments()).toBe(0);
   });
+});
+
+it("quitar un voucher devuelve su archivo, y reponerlo lo deja igual", async () => {
+  bases.clear();
+  await addAttachment("ana", "gasto", new File(["boleta"], "boleta.pdf", { type: "application/pdf" }));
+  const [antes] = await allAttachments();
+  const quitados = await takeOutAttachments([antes!.id, "no-existe"]);
+  expect(quitados).toEqual([antes]);
+  expect(await countAttachments()).toBe(0);
+  await putAttachments(quitados);
+  expect(await allAttachments()).toEqual([antes]);
 });
