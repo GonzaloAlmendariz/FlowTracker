@@ -2611,13 +2611,13 @@ export class FlowStore {
     return this.commitAct(next, cambia ? { next: otherNext, base: other } : undefined, t);
   }
 
-  /** «Son dos gastos distintos»: no se vuelve a preguntar por este par. */
+  /** «Son distintos», dos gastos o dos aportes: no se vuelve a preguntar por este par. */
   markDistinctExpenses(a: string, b: string): boolean {
     const doc = this.snapshot.document;
-    const vivos = doc.movements.filter((m) => (m.id === a || m.id === b) && m.kind === "expense" && m.deletedAt == null);
-    if (vivos.length < 2) return this.reject(yaNoExiste("Uno de los dos gastos"));
+    const vivos = doc.movements.filter((m) => (m.id === a || m.id === b) && m.kind !== "income" && m.deletedAt == null);
+    if (vivos.length < 2) return this.reject(yaNoExiste("Uno de los dos registros"));
     const t = now();
-    return this.commit({ ...doc, movements: doc.movements.map((m) => (m.id === b && m.kind === "expense"
+    return this.commit({ ...doc, movements: doc.movements.map((m) => (m.id === b && m.kind !== "income"
       ? { ...m, distinctFrom: [...new Set([...(m.distinctFrom ?? []), a])], updatedAt: t } : m)) });
   }
 
