@@ -7,6 +7,7 @@
 // concurrent multi-user editing is ever approved.)
 
 import { fundirRegistro } from "./camposMarcados";
+import { ahora } from "../lib/reloj";
 import { repararDocumento } from "./reparar";
 import { SYNC_ARRAYS, type Preferences, type Profile, type ProfileDocument, type Registry, type Versioned } from "../data/model";
 
@@ -181,7 +182,7 @@ export function conMarcasAcotadas(document: ProfileDocument, now: number): Profi
   return salida as unknown as ProfileDocument;
 }
 
-export function mergeDocuments(local: ProfileDocument, remote: ProfileDocument, now: number = Date.now()): ProfileDocument {
+export function mergeDocuments(local: ProfileDocument, remote: ProfileDocument, now: number = ahora()): ProfileDocument {
   if (local.profileId !== remote.profileId) return local;
   if (remote.meta.schemaVersion !== local.meta.schemaVersion) return local;
 

@@ -180,14 +180,20 @@ export function CycleChart({ view: cycle, doc }: { view: PersonalCycleView; doc?
   if (dates.length > 1 && Number(dates[1]!.slice(8)) <= 7 && settledX(dates[1]!) - settledX(dates[0]!) < 72) dates.splice(1, 1);
   dates.push(last);
 
-  /* El saldo más bajo de lo que viene. Con un saldo que no cambia no hay nada que señalar. */
+  /* El saldo después de los pagos que vienen: el menor del tramo. Si el menor es el de hoy, no hay
+     pagos que lo bajen y el rótulo no va; tampoco con un saldo que no cambia. */
   const ahead = own.filter((point) => point.date >= view.today);
   const lowest = ahead.reduce<(typeof ahead)[number] | undefined>((least, point) => !least || point.balanceMinor < least.balanceMinor ? point : least, undefined);
-  const showLowest = lowest && ahead.some((point) => point.balanceMinor > lowest.balanceMinor);
+  const showLowest = lowest && lowest.date > view.today && ahead.some((point) => point.balanceMinor > lowest.balanceMinor);
   const lowestX = showLowest ? x(lowest.date) : 0;
   const lowestY = showLowest ? y(lowest.balanceMinor) : 0;
   const lowestEnd = lowestX > W - 120;
-  const lowestTextY = H - lowestY > 44 ? lowestY + 18 : lowestY - 24;
+  const lowestLeft = lowestEnd ? lowestX - 108 : lowestX + 8;
+  const lowestNear = H - lowestY > 59 ? lowestY + 18 : lowestY - 39;
+  /* El punto de hoy se dibuja encima: si cae sobre el rótulo, el rótulo sube. */
+  const todayY = y(levelAt(view.today));
+  const underToday = todayX > lowestLeft - 6 && todayX < lowestLeft + 106 && todayY > lowestNear - 19 && todayY < lowestNear + 41;
+  const lowestTextY = underToday ? todayY - 45 : lowestNear;
 
   const detail = picked && doc ? cycleDayDetail(doc, view, picked) : null;
   const activeMarks = byDate.get(active) ?? [];
@@ -211,7 +217,7 @@ export function CycleChart({ view: cycle, doc }: { view: PersonalCycleView; doc?
       <div ref={measure} className="personal-chart-box">
         <svg viewBox={`-2 -16 ${W + 6} ${height + 16}`} width={W + 6} height={height + 16} className={`personal-chart cycle-chart ${doc ? "is-pickable" : ""}`.trim()} role="img"
           tabIndex={doc ? 0 : undefined} {...(doc ? scrub.props : {})}
-          aria-label={`Saldo en tus cuentas del ${dayMonthLabel(first)} al ${sinPuntoFinal(dayMonthLabel(last))}. Hoy ${m(view.openingMinor)}; al ${dayMonthLabel(ahead.at(-1)?.date ?? view.today)}, ${m(toValue)}.${showLowest ? ` Saldo más bajo: ${m(lowest.balanceMinor)}, el ${sinPuntoFinal(dayMonthLabel(lowest.date))}.` : ""} ${marked.map(({ date, marks }) => `${dayMonthLabel(date)}: ${marks.map((mark) => `${mark.label} ${mark.kind === "income" ? "+" : "−"}${m(mark.amountMinor)}${mark.done ? "" : " (previsto)"}`).join(", ")}`).join(". ")}.${doc ? " Toca un día, desliza el dedo o usa las flechas para ver su detalle." : ""}`}>
+          aria-label={`Saldo en tus cuentas del ${dayMonthLabel(first)} al ${sinPuntoFinal(dayMonthLabel(last))}. Hoy ${m(view.openingMinor)}; al ${dayMonthLabel(ahead.at(-1)?.date ?? view.today)}, ${m(toValue)}.${showLowest ? ` Saldo después de tus pagos: ${m(lowest.balanceMinor)}, el ${sinPuntoFinal(dayMonthLabel(lowest.date))}.` : ""} ${marked.map(({ date, marks }) => `${dayMonthLabel(date)}: ${marks.map((mark) => `${mark.label} ${mark.kind === "income" ? "+" : "−"}${m(mark.amountMinor)}${mark.done ? "" : " (previsto)"}`).join(", ")}`).join(". ")}.${doc ? " Toca un día, desliza el dedo o usa las flechas para ver su detalle." : ""}`}>
           <defs>
             <linearGradient id={`fill-${uid}`} x1="0" x2="0" y1="0" y2="1">
               <stop offset="0%" stopColor="var(--data-serie)" stopOpacity="0.24" />
@@ -240,9 +246,9 @@ export function CycleChart({ view: cycle, doc }: { view: PersonalCycleView; doc?
           {showLowest && (
             <g className="cycle-chart-lowest">
               {/* El fondo tapa la línea de «Hoy» y las guías que cruzaban las letras. */}
-              <rect x={lowestEnd ? lowestX - 108 : lowestX + 8} y={lowestTextY - 13} width={100} height={33} rx={6} />
+              <rect x={lowestLeft} y={lowestTextY - 13} width={100} height={48} rx={6} />
               <circle cx={lowestX} cy={lowestY} r={7.5} />
-              <text x={lowestEnd ? lowestX - 12 : lowestX + 12} y={lowestTextY} textAnchor={lowestEnd ? "end" : "start"}>Saldo más bajo<tspan x={lowestEnd ? lowestX - 12 : lowestX + 12} dy={15}>{m(lowest.balanceMinor)}</tspan></text>
+              <text x={lowestEnd ? lowestX - 12 : lowestX + 12} y={lowestTextY} textAnchor={lowestEnd ? "end" : "start"}>Saldo después<tspan x={lowestEnd ? lowestX - 12 : lowestX + 12} dy={15}>de tus pagos</tspan><tspan x={lowestEnd ? lowestX - 12 : lowestX + 12} dy={15}>{m(lowest.balanceMinor)}</tspan></text>
             </g>
           )}
           <circle cx={x(active)} cy={y(levelAt(active))} r={6} className="chart-pick" />
