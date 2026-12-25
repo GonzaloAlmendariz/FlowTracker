@@ -1485,7 +1485,7 @@ function CreditCardRow({ doc, card, paying, onPaying: setPaying, onNotify }: { d
       <DetailSheet open={Boolean(notingStatement)} title={`Estado de ${card.name}`} onClose={() => setNotingStatement(false)}>
         {notingStatement && <CardStatementForm doc={doc} card={card} initialClose={typeof notingStatement === "string" ? notingStatement : undefined} onDone={(message) => { setNotingStatement(false); onNotify?.(message, true); }} />}
       </DetailSheet>
-      <RetakeSheet doc={doc} open={retaking} only={{ kind: "card", id: card.id }} onClose={() => setRetaking(false)} onDone={(message) => onNotify?.(message, true)} />
+      <RetakeSheet doc={doc} open={retaking} only={{ kind: "card", id: card.id }} onClose={() => setRetaking(false)} onPay={() => setPaying(true)} onDone={(message) => onNotify?.(message, true)} />
       <DetailSheet open={reconciling} title={`Conciliar ${card.name}`} onClose={() => setReconciling(false)}>
         {reconciling && <CardReconcile doc={doc} cardId={card.id} cardName={card.name} currency={selectedLane?.currency ?? card.currency} currencies={card.currencyLanes.map((lane) => lane.currency)} />}
       </DetailSheet>

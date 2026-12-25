@@ -34,11 +34,11 @@ const despuesDe = (...registros: Versioned[]) => Math.max(...registros.map((regi
 const masNuevo = (a: Versioned, b: Versioned) => b.updatedAt - a.updatedAt || porId(a, b);
 
 export function repararDocumento(doc: ProfileDocument): ProfileDocument {
-  let salida = unaSolaCaja(doc);
+  let salida = porcentajesDeDos(unaSolaCaja(doc));
   salida = unaFilaPorClave(salida, "householdAgreements", (fila: HouseholdAgreement) => fila.profileId);
   salida = unaFilaPorClave(salida, "householdPlan", (linea: HouseholdPlanLine) => (linea.ruleId ? `${linea.cycle}·${linea.ruleId}` : undefined));
   salida = unEstadoPorCierre(salida);
-  salida = actosEnteros(salida);
+  salida = gastosYaDevueltos(actosEnteros(salida));
   salida = fijosQueEmpiezanAntesDeTerminar(salida);
   salida = prestamosEnSuMoneda(salida);
   salida = juntasQueCuadran(salida);
@@ -112,6 +112,33 @@ function unaFilaPorClave<K extends "householdAgreements" | "householdPlan">(
   }
   if (!cambios.size) return doc;
   return { ...doc, [coleccion]: filas.map((fila) => cambios.get(fila.id) ?? fila) };
+}
+
+/** En una casa de dos, declarar la parte de uno deja al otro con lo que falta.
+ *  Si los dos la cambian a la vez quedaban las dos, 70 y 60, y la casa repartía
+ *  54 y 46. Vale la última que se escribió. Con más personas la suma puede no
+ *  llegar a 100, y cada una tiene su fila. */
+function porcentajesDeDos(doc: ProfileDocument): ProfileDocument {
+  const vivas = (doc.householdAgreements ?? []).filter(vivo);
+  const filas = vivas.filter((fila) => fila.sharePercent != null);
+  // Antes de unir las filas de una persona: ahí se pierde cuál se escribió después.
+  if (filas.length !== 2 || filas[0].profileId === filas[1].profileId || new Set(vivas.map((fila) => fila.profileId)).size !== 2) return doc;
+  const suma = filas[0].sharePercent! + filas[1].sharePercent!;
+  if (Math.abs(suma - 100) < 0.05 || (suma < 100 && !vivas.some((fila) => fila.shareUntil))) return doc;
+  const [, anterior] = [...filas].sort((a, b) => marcaDeCampo(b, "sharePercent") - marcaDeCampo(a, "sharePercent") || porId(a, b));
+  return { ...doc, householdAgreements: doc.householdAgreements!.map((fila) => fila === anterior ? conCambios(fila, { sharePercent: undefined }, despuesDe(...filas)) : fila) };
+}
+
+/** Uno elimina su gasto de la casa mientras el otro le registra la devolución.
+ *  Seguidos, la app pide quitar primero la devolución; a la vez, el gasto vuelve. */
+function gastosYaDevueltos(doc: ProfileDocument): ProfileDocument {
+  const devueltos = new Set(doc.movements.flatMap((m) => (vivo(m) && m.kind === "transfer" && m.returnOf ? [m.returnOf] : [])));
+  const vuelven = new Set([...devueltos].filter((linkId) => {
+    const acto = doc.movements.filter((m) => m.linkId === linkId);
+    return acto.some((m) => m.kind === "expense" && m.paidBy) && !acto.some(vivo);
+  }));
+  if (!vuelven.size) return doc;
+  return { ...doc, movements: doc.movements.map((m): Movement => (m.linkId && vuelven.has(m.linkId) ? conCambios(m, { deletedAt: undefined }, m.updatedAt + 1) : m)) };
 }
 
 /** El estado de un mes anotado en dos aparatos queda una vez, aunque uno haya

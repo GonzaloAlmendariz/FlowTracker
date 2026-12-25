@@ -53,6 +53,8 @@ paths:
 
 - Los libros se funden campo por campo (`src/sync/camposMarcados.ts`), se repara lo que junto no
   cuadra (`reparar.ts`) y el libro personal sigue a la casa (`household/alinear.ts`).
+- Una lista o un mapa donde dos aparatos pueden agregar a la vez va en `LISTAS` (o en `HECHOS`,
+  si cada entrada tiene id): sin eso viaja entera y se pierde lo de uno.
 - Un cambio en cualquiera de esos pasos se prueba con dos copias de la app:
   `npx vitest run src/sync/__tests__/dos-aparatos`.
 - El código de emparejar aparatos rechaza un perfil compartido a propósito.

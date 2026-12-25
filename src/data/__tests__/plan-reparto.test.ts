@@ -6,6 +6,7 @@ import { paydayOutlook, salaryRulesOf } from "../outlook";
 import { personalCycleView } from "../personalCycle";
 import { committedOfRow, incomeOfRow, lowestIncomeCycle, ruleInCycle, upcomingCycles } from "../upcomingCycles";
 import { knownCashForecast, loanDuesInRange, ruleState } from "../selectors";
+import { buildReminders } from "../../lib/reminders";
 import { memberCuotasMinor } from "../houseCycle";
 import { account, allocation, card, emptyDoc, expense, goal, income, ref, transfer } from "./helpers";
 import type { Loan, ProfileDocument, RecurringRule } from "../model";
@@ -382,6 +383,28 @@ describe("el día del sueldo", () => {
     expect(view.availableMinor).toBe(130_000);
     expect(view.salaryToConfirm?.withMinor).toBe(330_000);
     expect(vista({ ...doc, movements: [cobro] }).availableMinor).toBe(330_000);
+  });
+  it("lo que falta hoy no cuenta el sueldo por confirmar, y con él se dice aparte", () => {
+    const luz = rule("Luz", { amountMinor: 410_000, dueDay: 8, startDate: "2026-12-08", endDate: "2026-12-31" });
+    const doc = { ...libro, recurringRules: [libro.recurringRules[0]!, luz] };
+    const view = vista(doc);
+    expect(view).toMatchObject({ availableMinor: 0, shortfallMinor: 280_000, shortfallUntil: HOY });
+    expect(view.salaryToConfirm!.withMinor).toBe(130_000 + 290_000 - 410_000);
+    expect(vista({ ...doc, movements: [cobro] })).toMatchObject({ availableMinor: 10_000, shortfallMinor: 0 });
+  });
+  it("si ni con el sueldo alcanza, manda lo que falta hasta el siguiente", () => {
+    const doc = { ...libro, recurringRules: [libro.recurringRules[0]!, rule("Alquiler", { amountMinor: 500_000 })] };
+    const view = vista(doc);
+    expect(view).toMatchObject({ availableMinor: 0, shortfallMinor: 80_000, shortfallUntil: view.untilDate });
+    expect(view.shortfallUntil).not.toBe(HOY);
+  });
+  it("lo que falta tampoco cuenta una quincena por confirmar, y el recorrido suma lo mismo", () => {
+    const quincena = { ...sueldo, id: "quincena", label: "Quincena", amountMinor: 100_000, dueDay: 9, startDate: "2026-12-09" };
+    const doc = { ...libro, recurringRules: [{ ...sueldo, dueDay: 28, startDate: "2026-12-28" }, quincena, rule("Alquiler", { amountMinor: 200_000 })] };
+    const view = vista(doc);
+    expect(view.shortfallMinor).toBe(70_000);
+    expect(view.path.filter((row) => !row.unconfirmed).reduce((sum, row) => sum + row.sign * row.amountMinor, view.openingMinor)).toBe(-70_000);
+    expect(buildReminders(doc, HOY).find((one) => one.id.startsWith("shortfall:"))?.id).toMatch(/:70000$/);
   });
   it("Plan reparte lo mismo que dice Inicio, sin contar los pagos que cubre el sueldo", () => {
     const plan = cyclePlan(libro, "2026-12", vista(libro), "PEN", HOY);

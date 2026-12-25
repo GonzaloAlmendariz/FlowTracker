@@ -71,9 +71,11 @@ let subidas = 0;
 const subirCasa = (store, token, refundNotices) => pedir(store, "POST", "/data", token, { documents: [{ profileId: "casa", document: { refundNotices }, updatedAt: 100 + (subidas += 1) }] });
 const devolucion = (extra = {}) => ({ id: "dev-1", fromProfileId: "p-ana", toProfileId: "p-rocco", label: "Cine", amountMinor: 4250, currency: "PEN", date: "2026-12-24", createdAt: Date.now(), updatedAt: 1, ...extra });
 
-let envios, estado;
+let envios, estado, esperas;
 beforeEach(() => {
-  envios = []; estado = 201;
+  envios = []; estado = 201; esperas = [];
+  // La espera antes del segundo intento no se vive en las pruebas.
+  vi.stubGlobal("setTimeout", (tarea, ms) => { esperas.push(ms); queueMicrotask(tarea); return 0; });
   vi.stubGlobal("fetch", vi.fn(async (url, init) => { envios.push({ url: String(url), headers: init.headers, body: new Uint8Array(init.body) }); return new Response(null, { status: estado }); }));
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -153,9 +155,10 @@ describe.each([["memoria", () => new MemoryRelayStore()], ["D1", () => new D1Rel
     await pedir(store, "POST", "/push", rocco, (await aparato("rocco")).datos);
     estado = 503;
     expect((await subirCasa(store, ana, [devolucion()])).status).toBe(200);
+    expect(envios).toHaveLength(2); // el envío y su segundo intento
     estado = 201;
     await subirCasa(store, ana, [devolucion()]);
-    expect(envios).toHaveLength(2);
+    expect(envios).toHaveLength(3);
   });
 
   it("junta los pagos del día en un aviso y no los repite al día siguiente", async () => {
@@ -174,6 +177,34 @@ describe.each([["memoria", () => new MemoryRelayStore()], ["D1", () => new D1Rel
     } finally { vi.useRealTimers(); }
     const textos = await Promise.all(envios.map(async (e) => (await iphone.leer(e.body)).notification));
     expect(textos.map((t) => [t.title, t.body])).toEqual([["2 pagos por vencer", "Visa: mañana\nLuz: el 28 dic."], ["Pago por vencer", "Agua: mañana"]]);
+  });
+
+  it("si falla uno de dos aparatos, se le envía otra vez solo a ese", async () => {
+    for (const [falla, intentos] of [[503, 2], [429, 2], [0, 2], [410, 1], [400, 1]]) {
+      envios = []; esperas = [];
+      const store = crear(), token = await cuenta(store, `ana${falla}@ejemplo.pe`);
+      await pedir(store, "POST", "/push", token, (await aparato("ipad")).datos);
+      await pedir(store, "POST", "/push", token, (await aparato("iphone")).datos);
+      await pedir(store, "POST", "/push/agenda", token, { items: [{ id: "luz", date: "2026-12-26", dueOn: "2026-12-28", label: "Luz" }] });
+      const recibidos = [];
+      vi.stubGlobal("fetch", vi.fn(async (url) => {
+        const nombre = String(url).split("/").pop();
+        envios.push(nombre);
+        if (nombre === "iphone" && envios.filter((n) => n === "iphone").length === 1) {
+          if (falla === 0) throw new TypeError("sin respuesta");
+          return new Response(null, { status: falla });
+        }
+        recibidos.push(nombre);
+        return new Response(null, { status: 201 });
+      }));
+      const dia = Date.parse("2026-12-26T14:00:00Z");
+      await avisarPagosDelDia(store, dia);
+      expect([falla, envios.filter((n) => n === "iphone").length, envios.filter((n) => n === "ipad").length]).toEqual([falla, intentos, 1]);
+      expect(recibidos).toEqual(intentos === 2 ? ["ipad", "iphone"] : ["ipad"]);
+      expect(esperas).toHaveLength(intentos - 1);
+      await avisarPagosDelDia(store, dia);
+      expect(envios).toHaveLength(intentos + 1);
+    }
   });
 
   it("cerrar la sesión, desactivarlos o un aparato que ya no existe los cortan", async () => {

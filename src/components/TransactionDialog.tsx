@@ -312,6 +312,8 @@ function TransactionDialogBody({ leaving: closing = false, vez, draft, open, cat
   const [owedBy, setOwedBy] = useState("");
   const [tags, setTags] = useState("");
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  /** Los vouchers ya guardados que se quitarán al guardar. */
+  const [removedVouchers, setRemovedVouchers] = useState<string[]>([]);
   /* Repartir UNA línea entre categorías: «el mercado fueron S/ 235 de comida y
      S/ 49 de recibos». El modelo lo soportaba desde ADR-0003 y los selectores
      de análisis lo repartían, pero nadie podía crear uno: llegaban sólo por la
@@ -607,7 +609,7 @@ function TransactionDialogBody({ leaving: closing = false, vez, draft, open, cat
      la cierra y deja el formulario como estaba. */
   // Se mira al cerrar, no al dibujar: la huella inicial se guarda después del dibujo.
   const sePerderiaAlgo = () => initialMovement
-    ? huella !== huellaInicial.current
+    ? huella !== huellaInicial.current || removedVouchers.length > 0
     : hayAlgoEscrito(null, { description, amount }) || tags.trim() !== "" || pendingFiles.length > 0 || categorySplits.length > 0;
   const pedirCierre = () => {
     if (sePerderiaAlgo()) setConfirmandoDescartar(true);
@@ -1194,7 +1196,7 @@ function TransactionDialogBody({ leaving: closing = false, vez, draft, open, cat
     const aMedias = type === "expense" && alcance === "medias" && otro;
     /* A medias con alguien que ya no está en la casa: su parte se conserva. */
     const parteSuelta = !otro && initialMovement?.owedMinor != null ? Math.min(initialMovement.owedMinor, typedMinor ?? 0) : undefined;
-    const saveError = onSubmit({ description: description.trim(), amount, type, behavior: paga ? "fixed" : behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId: selectedAccountId, cardId: selectedCardId, cardCurrency: paymentMethod === "credit" ? selectedCardCurrency : undefined, medium: medium || undefined, instrumentId: medioElegido || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined, refundOf: initialMovement?.refundOf, recurrence: "none", recurringRuleId: initialMovement?.recurringRuleId ?? paga, installmentCount: type === "expense" && paymentMethod === "credit" ? installmentCount : undefined, installmentInterest: type === "expense" && paymentMethod === "credit" ? installmentInterest : undefined, ...(aMedias
+    const saveError = onSubmit({ ...(removedVouchers.length ? { removedVouchers } : {}), description: description.trim(), amount, type, behavior: paga ? "fixed" : behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId: selectedAccountId, cardId: selectedCardId, cardCurrency: paymentMethod === "credit" ? selectedCardCurrency : undefined, medium: medium || undefined, instrumentId: medioElegido || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined, refundOf: initialMovement?.refundOf, recurrence: "none", recurringRuleId: initialMovement?.recurringRuleId ?? paga, installmentCount: type === "expense" && paymentMethod === "credit" ? installmentCount : undefined, installmentInterest: type === "expense" && paymentMethod === "credit" ? installmentInterest : undefined, ...(aMedias
       ? { reimbursable: true, owedBy: aMedias.name, owedMinor: parteDelOtro }
       : { reimbursable: type === "expense" && !pagoPropio ? reimbursable : undefined, owedBy: type === "expense" && !pagoPropio && reimbursable ? owedBy.trim() : undefined, owedMinor: type === "expense" && !pagoPropio && reimbursable ? parteSuelta : undefined }), returnedTo: conDevolucion && recibida ? cuentaRecibida : undefined, categorySplits: type === "expense" && !pagoPropio && categorySplits.length ? categorySplits : undefined, forHousehold: type === "expense" ? pagoPropio : undefined, shareMedium: type === "expense" && pagoPropio ? shareMedium : undefined, splitMode: type === "expense" && pagoPropio ? splitMode : undefined, splitAmounts: type === "expense" && pagoPropio && splitMode === "custom" ? splitAmounts : undefined, tags, quickCapture: short && !pagoPropio && !description.trim() });
     if (saveError) {
@@ -1204,6 +1206,7 @@ function TransactionDialogBody({ leaving: closing = false, vez, draft, open, cat
     }
     if (!initialMovement && pendingFiles.length) onAttachPending?.(pendingFiles);
     setPendingFiles([]);
+    setRemovedVouchers([]);
     setErrors({});
     setSubmissionError(null);
     setSaved(true);
@@ -1855,7 +1858,7 @@ function TransactionDialogBody({ leaving: closing = false, vez, draft, open, cat
             </label>
           )}
           {profileId && !asContribution && (
-            <div className="is-extra"><AttachmentField profileId={profileId} movementId={initialMovement?.id} pending={pendingFiles} onPendingChange={setPendingFiles} /></div>
+            <div className="is-extra"><AttachmentField profileId={profileId} movementId={initialMovement?.id} pending={pendingFiles} onPendingChange={setPendingFiles} removed={removedVouchers} onRemove={(id) => setRemovedVouchers((ids) => [...ids, id])} /></div>
           )}
           {conAjustes && <div className="registro-lista">
           {pagoPropio && !short && (
