@@ -931,6 +931,7 @@ export default function App() {
         behavior: form.behavior,
         split: form.splitMode === "custom" ? customSplit(form.splitAmounts, currency) : undefined,
         shareMedium: form.shareMedium,
+        inBalance: form.inBalance,
         installments: planCuotas,
         instrument: form.paymentMethod === "credit"
           ? { method: "credit", cardId: idDelMedioPropio(form.cardId), cardCurrency: form.cardCurrency }

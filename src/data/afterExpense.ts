@@ -28,6 +28,8 @@ export interface PlannedExpense {
   note?: string;
   /** Sin medio elegido no se sabe de dónde sale: sólo se lee el límite. */
   source?: { kind: "account"; id: string } | { kind: "card"; id: string };
+  /** El saldo guardado de esa cuenta ya lo incluye: no baja otra vez. */
+  inBalance?: boolean;
   installments?: number;
   interestMinor?: Minor;
   /** El gasto fijo que paga: su fecha deja de esperar, y no se descuenta dos veces. */
@@ -91,7 +93,7 @@ const draftOf = (doc: ProfileDocument, expense: PlannedExpense, count: number): 
     categoryId: expense.categoryId ?? "", behavior: expense.behavior ?? "flexible", ...(expense.note ? { note: expense.note } : {}), ...(expense.recurringRuleId ? { recurringRuleId: expense.recurringRuleId } : {}),
     ...(expense.source?.kind === "card"
       ? { paymentMethod: "credit" as const, cardId: expense.source.id, cardCurrency: expense.currency }
-      : { paymentMethod: "debit" as const, accountId: expense.source?.id }),
+      : { paymentMethod: "debit" as const, accountId: expense.source?.id, ...(expense.inBalance ? { inBalance: true } : {}) }),
     ...(count > 1 ? { installments: { count, startMonth: (card ? cardCloseOf(card, expense.date) : expense.date).slice(0, 7), ...(expense.interestMinor ? { interestMinor: expense.interestMinor } : {}) } } : {}),
     createdAt: Date.now(), updatedAt: Date.now()
   };
@@ -128,7 +130,7 @@ export const bookWithExpense = (doc: ProfileDocument, expense: PlannedExpense): 
   const { source } = expense;
   const count = source?.kind === "card" ? Math.max(1, Math.trunc(expense.installments ?? 1)) : 1;
   const draft: Movement = expense.forHousehold && source?.kind === "account"
-    ? { kind: "transfer", id: "gasto-en-curso", amountMinor: expense.amountMinor, date: expense.date, from: { kind: "account", id: source.id }, to: { kind: "account", id: "casa", profileId: "casa" }, createdAt: Date.now(), updatedAt: Date.now() }
+    ? { kind: "transfer", id: "gasto-en-curso", amountMinor: expense.amountMinor, date: expense.date, from: { kind: "account", id: source.id }, to: { kind: "account", id: "casa", profileId: "casa" }, ...(expense.inBalance ? { inBalance: true } : {}), createdAt: Date.now(), updatedAt: Date.now() }
     : { ...draftOf(doc, expense, count), ...(expense.forHousehold ? { advanceFor: "casa" } : {}) };
   return {
     book: { ...doc, movements: [...returnOf(expense), draft, ...doc.movements] },

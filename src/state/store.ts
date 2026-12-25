@@ -1537,6 +1537,8 @@ export class FlowStore {
     behavior: ExpenseBehavior;
     split?: Split;
     privateCategoryId?: string;
+    /** El saldo guardado ese día en la cuenta de quien paga ya lo incluye. */
+    inBalance?: boolean;
     instrument:
       | { method: "debit"; accountId: string; instrumentId?: string }
       | { method: "credit"; cardId: string; cardCurrency?: string };
@@ -1695,6 +1697,7 @@ export class FlowStore {
             kind: "transfer", amountMinor: input.amountMinor, date: input.date, time: input.time, note: input.note,
             from: { kind: "account", id: instrument.accountId },
             to: { kind: "account", id: cashBoxId, profileId: input.sharedProfileId },
+            ...(input.inBalance ? { inBalance: true } : {}),
             ...(forHousehold ? { forHousehold } : {}), ...(tags?.length ? { tags } : {})
           }
         : {

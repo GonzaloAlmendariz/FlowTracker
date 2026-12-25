@@ -4,7 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FlowStore } from "../store";
 import { savedAccountFor } from "../savedBalance";
 import { MemoryAdapter } from "../../data/repository";
-import { accountBalance, goalReserved, loanBalance } from "../../data/selectors";
+import type { MovementInput } from "../../data/validate";
+import { accountBalance, goalReserved, loanBalance, totals } from "../../data/selectors";
+import { buildMovementInput, type MovementForm } from "../display";
 import { juntaBalance, juntaReading } from "../../data/juntas";
 
 const HOY = "2026-12-25", AYER = "2026-12-24";
@@ -79,5 +81,20 @@ describe("incluido en el saldo guardado", () => {
     expect(s.addHouseholdSettlement({ sharedProfileId: casa, memberProfileId: mia, amountMinor: 30_000, date: HOY, target: { kind: "account", id: "sueldo" }, inBalance: true })).toBe(true);
     expect(quedan()).toEqual([150_000, 420_000]);
     expect(s.documentOf(casa)!.movements.some((one) => one.inBalance)).toBe(false);
+  });
+
+  it("un gasto común incluido no baja la cuenta y sí cuenta como gasto; corregirlo lo respeta", () => {
+    const s = libro();
+    const categoryId = doc(s).categories.find((one) => !one.deletedAt)!.id;
+    const form = { type: "expense", description: "Taxi", amount: "20", categoryId, behavior: "flexible", date: HOY, paymentMethod: "debit", accountId: "sueldo", cardId: "", recurrence: "none" } as MovementForm;
+    const nuevo = buildMovementInput({ ...form, inBalance: true }, doc(s)) as MovementInput;
+    expect(s.addMovement(nuevo)).toBeTruthy();
+    const id = doc(s).movements[0]!.id;
+    expect([saldo(s), totals(doc(s), "2026-12").expenseAccrualMinor]).toEqual([150_000, { PEN: 2_000 }]);
+    // Una corrección que no lo pregunta conserva lo dicho; una que lo apaga, lo descuenta.
+    expect(s.editMovement(id, buildMovementInput({ ...form, description: "Taxi al centro" }, doc(s), id) as MovementInput)).toBe(true);
+    expect(saldo(s)).toBe(150_000);
+    expect(s.editMovement(id, buildMovementInput({ ...form, inBalance: false }, doc(s), id) as MovementInput)).toBe(true);
+    expect(saldo(s)).toBe(148_000);
   });
 });

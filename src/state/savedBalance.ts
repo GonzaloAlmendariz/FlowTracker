@@ -40,6 +40,9 @@ export function openingAlreadyHas(doc: ProfileDocument, accountId: string, date:
   return account && !account.checkpoints?.length && account.openingBalanceMinor !== 0 && compareISO(date, account.openingAsOf) < 0 ? account : undefined;
 }
 
+/** La hora de un saldo guardado, HH:MM, para compararla con la de un movimiento. */
+export const horaDelSaldo = (at: number): string => { const d = new Date(at); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+
 export interface SavedAccount { name: string; date: string; at: number; sameDay: boolean }
 /** El último saldo guardado de una cuenta, si alcanza a un movimiento de esa fecha.
  *  Con otra fecha posterior al saldo, o ya contado en él (`createdAt`), no hay nada que decir. */
