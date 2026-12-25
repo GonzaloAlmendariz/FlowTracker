@@ -200,3 +200,14 @@ export const montoSimulado = (raw: string, currency: string): number => {
   const minor = parseMoneyToMinor(raw, currency);
   return minor != null && minor > 0 ? minor : 0;
 };
+
+/** El tipo de cambio que resulta de mover dinero entre soles y dólares, para
+    compararlo con el del banco antes de guardar. */
+export const tipoDeCambioResultante = (
+  sent: { minor?: Minor | null; currency: string },
+  received: { minor?: Minor | null; currency: string }
+): string | undefined => {
+  const soles = [sent, received].find((side) => side.currency === "PEN")?.minor;
+  const dolares = [sent, received].find((side) => side.currency === "USD")?.minor;
+  return soles && dolares ? `Tipo de cambio: S/ ${(soles / dolares).toFixed(3)} por dólar` : undefined;
+};

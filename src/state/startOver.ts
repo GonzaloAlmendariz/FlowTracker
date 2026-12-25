@@ -11,7 +11,7 @@ import type { Minor } from "../data/money";
 import { recurringOccurrenceDates } from "../data/recurrenceSchedule";
 import {
   accountBalance, agreementReading, cardAllocation, cardCloseOf, cardCurrencies, cardLastClose, confirmedRecurrenceDates, isLive,
-  isUndatedRule, openingInstallmentsTotal, sortedCheckpoints
+  isUndatedRule, loanSchedule, openingInstallmentsTotal, sortedCheckpoints
 } from "../data/selectors";
 import { firstStepsForm } from "../data/firstSteps";
 import { retakenDocument, type RetakeInput } from "./retake";
@@ -89,7 +89,10 @@ export function anchoredDebts(doc: ProfileDocument, debts: Debts, today: string,
 function anchoredLoan(doc: ProfileDocument, loan: Loan, today: string, t: number): Loan {
   if (!loan.agreement) {
     const point = sortedCheckpoints(loan.checkpoints).at(-1)!;
-    return { ...loan, openingBalanceMinor: point.balanceMinor, openingAsOf: today, openingOverdue: point.overdue, checkpoints: [point], updatedAt: t };
+    // Los pagos anteriores ya no estarán: quedan los días con algo pendiente.
+    const schedule = loan.schedule && loanSchedule({ ...doc, loans: [loan] }, loan, today).filter((due) => due.pendingMinor > 0)
+      .map((due) => ({ date: due.date, ...(loan.schedule!.some((one) => one.date === due.date && one.amountMinor == null) ? {} : { amountMinor: due.pendingMinor }) }));
+    return { ...loan, openingBalanceMinor: point.balanceMinor, openingAsOf: today, openingOverdue: loan.schedule ? undefined : point.overdue, checkpoints: [point], ...(schedule ? { schedule } : {}), updatedAt: t };
   }
   const reading = agreementReading(doc, loan.id, today);
   if (!reading || reading.paidMinor === 0) return loan;

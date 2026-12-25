@@ -55,6 +55,7 @@ import { devolucionesConSuGasto } from "./storeRules";
 import { retakenDocument, type RetakeInput } from "./retake";
 import { planWithLine, withShareHistory } from "./houseVigencia";
 import { validateAccountHolders, validateDocumentIntegrity, validateMovement, type MovementInput } from "../data/validate";
+import { openingAlreadyHas } from "./savedBalance";
 import { absorbedBy, accountBalance, nextLoanDueDate, suggestedPaymentAccount, availableReal, cardCloseOf, cardCurrencies, cardDaysIn, cardDebt, cardStatementOf, dueDateForClose, statementGap, statementTotalAt, goalReserved, unrecordedGaps, householdAgreementsOf, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, loanHasPayments, agreementReading, agreementSources, isDebtMove, cardOpeningDebtForCurrency, checkpointAt, movementCurrency, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
 import { addDays, addMonths, compareISO, financialMonthKeyOf, financialMonthRange, isValidISODate, monthKeyOf, peruDateOf, porMomento, todayISO } from "../data/dates";
 import { HOUSE_GROUP_ID } from "../data/groupPlan";
@@ -3125,7 +3126,7 @@ export class FlowStore {
      undefined lo deja como está, null lo quita, y una cuenta lo crea o lo
      corrige. Préstamo y desembolso se guardan juntos —un solo «Deshacer»—,
      y si el desembolso no pasa la validación no se guarda ninguno de los dos. */
-  upsertLoan(loan: Partial<Loan> & { name: string; currency: string; id?: string }, received?: { accountId: string; amountMinor: Minor } | null): boolean {
+  upsertLoan(loan: Partial<Loan> & { name: string; currency: string; id?: string }, received?: { accountId: string; amountMinor: Minor; /** Cuándo entró; sin ella, la del préstamo. */ date?: string } | null): boolean {
     const doc = this.snapshot.document;
     const t = now();
     const loans = doc.loans ?? [];
@@ -3158,11 +3159,13 @@ export class FlowStore {
     const input: MovementInput = {
       kind: "transfer",
       amountMinor: received.amountMinor,
-      date: current?.date ?? saved.openingAsOf,
+      date: received.date ?? current?.date ?? saved.openingAsOf,
       note: current?.note ?? `Préstamo ${saved.name}`,
       from: { kind: "loan", id: saved.id },
       to: { kind: "account", id: received.accountId }
     };
+    const counted = current?.to.id === received.accountId && current.date === input.date ? undefined : openingAlreadyHas(doc, received.accountId, input.date);
+    if (counted) return this.reject(`El saldo inicial de ${counted.name}, del ${dayMonthLabel(counted.openingAsOf)}, ya incluye este dinero. Elige "Recibido antes".`);
     /* La cuenta de un desembolso ya guardado puede estar archivada: se
        conserva, como al editar cualquier movimiento, para que cambiar el
        nombre o la cuota del préstamo no obligue a mover un saldo pasado. */
@@ -3196,6 +3199,9 @@ export class FlowStore {
       annualRatePercent: loan.annualRatePercent,
       installmentMinor: loan.installmentMinor ?? 0,
       dueDay: loan.dueDay ?? 1,
+      ...(loan.lenderKind ? { lenderKind: loan.lenderKind } : {}),
+      ...(loan.firstDueOn ? { firstDueOn: loan.firstDueOn } : {}),
+      ...(loan.schedule ? { schedule: loan.schedule } : {}),
       termMonths: loan.termMonths,
       colorRole: loan.colorRole ?? "debt",
       iconKey: loan.iconKey ?? "other",
@@ -3272,6 +3278,8 @@ export class FlowStore {
     const doc = this.snapshot.document;
     const loan = (doc.loans ?? []).find((item) => item.id === payment.to.id && item.deletedAt == null);
     if (!loan) return this.reject("Ese préstamo ya no existe.");
+    const counted = payment.from.kind === "account" ? openingAlreadyHas(doc, payment.from.id, payment.date) : undefined;
+    if (counted) return this.reject(`El saldo inicial de ${counted.name}, del ${dayMonthLabel(counted.openingAsOf)}, ya descontó este pago. Corrige el préstamo en Ajustar saldo.`);
     const t = now();
     const inputs: MovementInput[] = [payment];
     if (extra.over) inputs.push({ kind: "expense", amountMinor: extra.over.amountMinor, date: payment.date, paymentMethod: "debit", accountId: payment.from.id, categoryId: extra.over.categoryId, behavior: "flexible", note: `Intereses y comisiones de ${loan.name}`, ...(payment.inBalance ? { inBalance: true } : {}) });
