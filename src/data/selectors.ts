@@ -5,7 +5,7 @@
 // as income or expense (they move money, they don't create or destroy it). Balances
 // are always derived here, never stored.
 
-import { memoByDoc, memoLibro } from "./memo";
+import { memoByDoc, memoLibro, memoPorTexto } from "./memo";
 import type {
   Split,
   Account,
@@ -71,6 +71,24 @@ const byKind = (doc: ProfileDocument) => {
 };
 const liveExpenses = (doc: ProfileDocument): ExpenseMovement[] => byKind(doc).expenses;
 const liveIncomes = (doc: ProfileDocument): IncomeMovement[] => byKind(doc).incomes;
+/* Los de unas fechas, en el orden del libro. Cada fijo pregunta por unos cuatro meses:
+   con la lista apartada por mes no se recorren los años enteros por cada uno. */
+const mesesDe = new WeakMap<readonly Movement[], Map<string, number[]>>();
+const entreFechas = <M extends Movement>(list: readonly M[], from: string, to: string): M[] => {
+  let meses = mesesDe.get(list);
+  if (!meses) {
+    meses = new Map();
+    for (let i = 0; i < list.length; i += 1) {
+      const mes = list[i]!.date.slice(0, 7);
+      const suyos = meses.get(mes);
+      if (suyos) suyos.push(i); else meses.set(mes, [i]);
+    }
+    mesesDe.set(list, meses);
+  }
+  const [desde, hasta] = [from.slice(0, 7), to.slice(0, 7)];
+  return [...meses].filter(([mes]) => mes >= desde && mes <= hasta).flatMap(([, suyos]) => suyos).sort((a, b) => a - b)
+    .map((i) => list[i]!).filter((m) => compareISO(m.date, from) >= 0 && compareISO(m.date, to) <= 0);
+};
 const accountById = (doc: ProfileDocument, id: string): Account | undefined => doc.accounts.find((a) => a.id === id);
 const cardById = (doc: ProfileDocument, id: string): CreditCard | undefined => doc.creditCards.find((c) => c.id === id);
 const goalById = (doc: ProfileDocument, id: string): SavingsGoal | undefined => doc.savingsGoals.find((g) => g.id === id);
@@ -4066,7 +4084,10 @@ const START_SLACK_DAYS = 5;
 
 /** Los días con algún registro, de cualquier tipo: anotar un ingreso también es usar la app. */
 export const recordDates = memoByDoc((doc: ProfileDocument, until: string): string[] =>
-  [...new Set(liveMovements(doc).map((m) => spreadQuotas.get(m) ?? m.date).filter((date) => compareISO(date, until) <= 0))].sort());
+  allRecordDates(doc).filter((date) => compareISO(date, until) <= 0));
+/** Todos de una vez: comparar doce ciclos recorría el libro entero doce veces. */
+const allRecordDates = memoByDoc((doc: ProfileDocument): string[] =>
+  [...new Set(liveMovements(doc).map((m) => spreadQuotas.get(m) ?? m.date))].sort());
 
 /** Al poner el saldo del banco salió que faltaba anotar buena parte del ciclo: la
  *  diferencia supera la cuarta parte de lo gastado. Alcanza a todos los ciclos que
@@ -4292,8 +4313,8 @@ const matchDates = (
   const to = sorted.length ? addDays(sorted.at(-1)!, 45) : "";
   const siblings = (doc.recurringRules ?? []).filter((other) => isLive(other) && other.type === rule.type && other.id !== rule.id);
   const siblingIds = new Set(siblings.map((other) => other.id));
-  const candidates = (rule.type === "income" ? liveIncomes(doc) : liveExpenses(doc))
-    .filter((m) => compareISO(m.date, from) >= 0 && compareISO(m.date, to) <= 0)
+  const cercanos = entreFechas<ExpenseMovement | IncomeMovement>(rule.type === "income" ? liveIncomes(doc) : liveExpenses(doc), from, to);
+  const candidates = cercanos
     .filter((m) => m.recurringRuleId == null || !siblingIds.has(m.recurringRuleId));
   const claimed = new Set<string>();
   const out = new Map<string, RecurrenceMatch>();
@@ -4306,8 +4327,8 @@ const matchDates = (
   const settleLate = (taken: ReadonlySet<string> = new Set()) => {
     if (sorted.every((dueOn) => out.has(dueOn))) return out;
     const until = addDays(sorted.at(-1)!, DUES_LOOKBACK_DAYS);
-    const late = (rule.type === "income" ? liveIncomes(doc) : liveExpenses(doc))
-      .filter((m) => m.recurringRuleId === rule.id && !claimed.has(m.id) && compareISO(m.date, from) >= 0 && compareISO(m.date, until) <= 0)
+    const late = entreFechas<ExpenseMovement | IncomeMovement>(rule.type === "income" ? liveIncomes(doc) : liveExpenses(doc), from, until)
+      .filter((m) => m.recurringRuleId === rule.id && !claimed.has(m.id))
       .sort((a, b) => compareISO(a.date, b.date));
     if (late.length === 0 || isUndatedRule(rule)) return out;
     const asked = new Set(sorted);
@@ -4353,8 +4374,7 @@ const matchDates = (
      pago de otro mes quedaba libre y lo reclamaba quien no debía. */
   const mine = [...new Set([...sorted, ...(rivals.length === 0 || isUndatedRule(rule) ? [] : recurringOccurrenceDates(rule, to).filter((date) => compareISO(date, from) >= 0))])]
     .filter((dueOn) => !isSkipped(dueOn));
-  const pool = rivals.length === 0 ? candidates : (rule.type === "income" ? liveIncomes(doc) : liveExpenses(doc))
-    .filter((m) => compareISO(m.date, from) >= 0 && compareISO(m.date, to) <= 0);
+  const pool = rivals.length === 0 ? candidates : cercanos;
   const pairs = [{ id: rule.id, rank: rankFor, dates: mine }, ...rivals].flatMap((who) => who.dates.flatMap((dueOn) => pool.flatMap((m) => {
     if (m.recurringRuleId != null && m.recurringRuleId !== who.id && (siblingIds.has(m.recurringRuleId) || m.recurringRuleId === rule.id)) return [];
     const rank = who.rank(m, dueOn);
@@ -4544,7 +4564,13 @@ const confirmationRank = (doc: ProfileDocument, rule: RecurringRule, graceDays: 
     windows.set(dueOn, made);
     return made;
   };
+  /* Casi ningún gasto tiene el monto del fijo ni está atado a él: se descarta por el
+     monto antes de mirar fechas. Con 5 000 movimientos y varios fijos, comparar las
+     fechas de todos detenía la app al guardar. */
+  const sinSenas = (m: ExpenseMovement | IncomeMovement): boolean => m.kind === "expense"
+    && m.recurringRuleId !== rule.id && m.amountMinor !== rule.amountMinor && !montoParecido(m.amountMinor);
   return (m: ExpenseMovement | IncomeMovement, dueOn: string): number => {
+    if (sinSenas(m)) return 0;
     const { near, window } = windowsOf(dueOn);
     if (isWithinRange(m.date, window) && m.recurringRuleId === rule.id) return 3;
     if (isWithinRange(m.date, window) && sameConcept(m)) return 2;
@@ -6985,12 +7011,12 @@ export const recurringMonthlySummary = (doc: ProfileDocument, all: readonly Recu
 // ---- reglas de autocategorización ------------------------------------------------
 
 /** Minúsculas y sin tildes: «Tambo», «TAMBO» y «tambó» son la misma tienda. */
-export const normalizeForMatch = (value: string): string => value
+export const normalizeForMatch = memoPorTexto((value: string): string => value
   .normalize("NFD")
   .replace(/\p{Diacritic}/gu, "")
   .toLocaleLowerCase("es-PE")
   .replace(/\s+/g, " ")
-  .trim();
+  .trim());
 
 /** El texto de una regla cuenta como palabra entera, o como inicio de palabra
  *  desde cinco letras: «gas» no es «Gastos», y «farma» sí es «Farmacia». El

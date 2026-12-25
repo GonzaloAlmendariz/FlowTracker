@@ -58,7 +58,7 @@ const nameKey = (entry: SpendEntry) => entry.note ? normalizeForMatch(entry.note
 
 /** El gasto propio, pieza por pieza y con la misma vara que `categoryReading`:
  *  las devoluciones restan y lo repartido pesa su cuota en cada ciclo. */
-export const spendEntries = (doc: ProfileDocument, currency: string): SpendEntry[] => {
+export const spendEntries = memoLibro((doc: ProfileDocument, currency: string): readonly SpendEntry[] => {
   const startDay = doc.preferences.startDayOfMonth ?? 1;
   return doc.movements.filter((m): m is ExpenseMovement => isLive(m) && m.kind === "expense" && movementCurrency(doc, m) === currency).flatMap((m) => {
     const note = m.note?.trim() || undefined;
@@ -72,7 +72,7 @@ export const spendEntries = (doc: ProfileDocument, currency: string): SpendEntry
       id: m.id, date: m.date, time: m.time, categoryId: piece.id, amountMinor: piece.amount, fixed: piece.fixed, purchase: !piece.fixed && piece.amount > 0, note, spread: false
     }));
   }).sort((a, b) => compareISO(a.date, b.date) || (a.time ?? "").localeCompare(b.time ?? ""));
-};
+});
 
 export type ChangeBasis = "cycle" | "week";
 
@@ -194,7 +194,7 @@ export interface AnalysisSummary {
 }
 
 interface Base {
-  entries: SpendEntry[];
+  entries: readonly SpendEntry[];
   range: { startDate: string; endDate: string };
   until: string;
   daysElapsed: number;
@@ -220,7 +220,7 @@ const unusualAmounts = (pool: readonly SpendEntry[], candidates: readonly SpendE
   });
 };
 
-const baseOf = (doc: ProfileDocument, monthKey: string, currency: string, today: string): Base => {
+const baseOf = memoLibro((doc: ProfileDocument, monthKey: string, currency: string, today: string): Base => {
   const startDay = doc.preferences.startDayOfMonth ?? 1;
   const rangeOf = (key: string) => { const { startDate, endDate } = financialMonthRange(key, startDay); return { startDate, endDate }; };
   const range = rangeOf(monthKey);
@@ -239,7 +239,7 @@ const baseOf = (doc: ProfileDocument, monthKey: string, currency: string, today:
   const current = between(entries, range.startDate, until);
   const pool = between(entries, compareISO(from, range.startDate) < 0 ? from : range.startDate, until);
   return { entries, range, until, daysElapsed, daysInCycle, reference, rangeOf, streakStart, oneOffs: new Set(unusualAmounts(pool, current).map(({ entry }) => entry)) };
-};
+});
 
 /** Lo variable que se espera hasta el cierre: el promedio entre el ritmo de este
  *  ciclo y lo que se gastó en esos mismos días en cada ciclo de referencia. */

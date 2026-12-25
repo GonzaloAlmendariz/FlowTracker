@@ -255,13 +255,20 @@ export const displayCategoryGroups = (doc: ProfileDocument): DisplayCategoryGrou
  * aparatos, el café de la mañana salía encima de la cena. Manda la hora anotada;
  * sin ella, la de registro si se anotó ese mismo día; al final, lo registrado
  * último va primero. */
+/** Su lugar en el orden. Va colgado del movimiento, que es inmutable: al guardar uno, los demás no se vuelven a leer. */
+const ordenDe = new WeakMap<Movement, string>();
+const ordenNuevo = (m: Movement): string => {
+  if (m.time) return `${m.date}T${m.time}`;
+  // Lima va siempre cinco horas detrás de UTC; con miles de filas, un formateador por fila pesa.
+  const noted = Number.isFinite(m.createdAt) ? new Date(m.createdAt - 5 * 3_600_000).toISOString().slice(0, 16) : "";
+  return noted.startsWith(m.date) ? noted : `${m.date}T`;
+};
 const newestFirst = (movements: readonly Movement[]): Movement[] => movements
   .filter((m) => m.deletedAt == null)
   .map((m) => {
-    if (m.time) return { m, key: `${m.date}T${m.time}` };
-    // Lima va siempre cinco horas detrás de UTC; con miles de filas, un formateador por fila pesa.
-    const noted = Number.isFinite(m.createdAt) ? new Date(m.createdAt - 5 * 3_600_000).toISOString().slice(0, 16) : "";
-    return { m, key: noted.startsWith(m.date) ? noted : `${m.date}T` };
+    let key = ordenDe.get(m);
+    if (key == null) { key = ordenNuevo(m); ordenDe.set(m, key); }
+    return { m, key };
   })
   .sort((a, b) => (a.key < b.key ? 1 : a.key > b.key ? -1 : (b.m.createdAt || 0) - (a.m.createdAt || 0)))
   .map(({ m }) => m);
