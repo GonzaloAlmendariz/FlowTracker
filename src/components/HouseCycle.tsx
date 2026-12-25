@@ -35,6 +35,7 @@ import { MemberAgreement } from "./HouseholdAgreements";
 import { MemberAvatar, type HouseMember } from "./HouseholdHome";
 import { Select } from "./Select";
 import { DateField } from "./DateField";
+import { useEnElSaldo } from "./EnElSaldo";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { cycleChartScale } from "./CycleChart";
 import { HouseFlowChart } from "./HouseFlowChart";
@@ -1352,6 +1353,7 @@ export function ReturnForm({ houseId, profileId, currency, amountMinor, largest 
   const [date, setDate] = useState(todayISO());
   const [to, setTo] = useState(accounts.find((option) => option.id === chosen?.accountId)?.id ?? accounts[0]?.id ?? "");
   const [error, setError] = useState<string>();
+  const enSaldo = useEnElSaldo(book, to, date);
   const choose = (linkId: string) => {
     const item = returns.find((entry) => entry.linkId === linkId);
     setReturnOf(item?.linkId ?? ""); setError(undefined);
@@ -1365,7 +1367,7 @@ export function ReturnForm({ houseId, profileId, currency, amountMinor, largest 
     if (chosen && minor > chosen.amountMinor) { setError(`Supera el monto por devolver, ${money(chosen.amountMinor, currency)}.`); focusFirstInvalid(event.currentTarget); return; }
     if (!to) { setError("Tu perfil personal no tiene una cuenta en esta moneda."); return; }
     const name = store.getSnapshot().registry.profiles.find((profile) => profile.id === houseId)?.name ?? "la casa";
-    if (!store.addHouseholdSettlement({ sharedProfileId: houseId, memberProfileId: profileId, amountMinor: minor, date, note: `Devolución de ${chosen?.label ?? name}`, target: { kind: "account", id: to }, returnOf: chosen?.linkId })) {
+    if (!store.addHouseholdSettlement({ sharedProfileId: houseId, memberProfileId: profileId, amountMinor: minor, date, note: `Devolución de ${chosen?.label ?? name}`, target: { kind: "account", id: to }, returnOf: chosen?.linkId, inBalance: enSaldo.inBalance })) {
       setError(store.getSnapshot().notice?.message ?? "No se pudo registrar la devolución."); return;
     }
     onDone(`Devolución de ${money(minor, currency)} registrada en ${accounts.find((option) => option.id === to)?.name ?? "tu cuenta"}.`);
@@ -1392,6 +1394,7 @@ export function ReturnForm({ houseId, profileId, currency, amountMinor, largest 
         {accounts.length > 0 && <Select value={to} onChange={(value) => { setTo(value); setError(undefined); }} ariaLabel="Cuenta a la que entra la devolución" options={accounts.map((option) => ({ value: option.id, label: option.name, emoji: option.emoji }))} />}
         <small className="field-hint">Sale de la cuenta común</small>
       </div>
+      {enSaldo.campo}
       <FieldError id={`${formId}-error`}>{error}</FieldError>
       <HojaPie><button className="button-primary" type="submit">Guardar</button></HojaPie>
     </form>

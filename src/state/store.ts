@@ -1028,7 +1028,7 @@ export class FlowStore {
     return true;
   }
 
-  addContribution(input: { amountMinor: Minor; date: string; fromAccountId: string; toProfileId: string; toAccountId?: string; note?: string; fromProfileId?: string }): boolean {
+  addContribution(input: { amountMinor: Minor; date: string; fromAccountId: string; toProfileId: string; toAccountId?: string; note?: string; fromProfileId?: string; /** El saldo guardado ese día en la cuenta de origen ya lo incluye. */ inBalance?: boolean }): boolean {
     const active = this.snapshot.document;
     const payerProfileId = input.fromProfileId ?? active.profileId;
     if (input.toProfileId === payerProfileId) return this.reject("Un aporte debe dirigirse a otro perfil.");
@@ -1075,7 +1075,7 @@ export class FlowStore {
       privateLeg = {
         kind: "transfer", amountMinor: input.amountMinor, date: input.date, note: input.note,
         from: { kind: "account", id: input.fromAccountId },
-        to: { kind: "account", id: toAccountId, profileId: input.toProfileId }
+        to: { kind: "account", id: toAccountId, profileId: input.toProfileId }, ...(input.inBalance ? { inBalance: true } : {})
       };
       const privateCheck = validateMovement(privateLeg, payerBase);
       if (!privateCheck.ok) return this.reject(privateCheck.errors[0]);
@@ -1795,6 +1795,8 @@ export class FlowStore {
     targetLabel?: string;
     /** El `linkId` del gasto que se devuelve. */
     returnOf?: string;
+    /** El saldo guardado ese día en la cuenta de destino ya lo incluye. */
+    inBalance?: boolean;
   }): boolean {
     const active = this.snapshot.document;
     if (input.sharedProfileId === input.memberProfileId) return this.reject("Una devolución va de la casa a una persona.");
@@ -1833,6 +1835,7 @@ export class FlowStore {
     target: { kind: "account"; id: string } | { kind: "card"; id: string; currency?: string };
     targetLabel?: string;
     returnOf?: string;
+    inBalance?: boolean;
   }): { shared: MovementInput; private?: MovementInput } | { error: string } {
     const fail = (error = "Revisa los datos de la devolución.") => ({ error });
     // Same as `addContribution`: only this side has the house's book open, so it
@@ -1872,7 +1875,7 @@ export class FlowStore {
         kind: "transfer", amountMinor: input.amountMinor, date: input.date, note: input.note,
         from: { kind: "account", id: fromAccountId, profileId: sharedProfile.id },
         to: input.target,
-        ...(input.returnOf ? { returnOf: input.returnOf } : {})
+        ...(input.returnOf ? { returnOf: input.returnOf } : {}), ...(input.inBalance ? { inBalance: true } : {})
       };
       const privateCheck = validateMovement(privateLeg, privateBase);
       if (!privateCheck.ok) return fail(privateCheck.errors[0]);
@@ -3236,7 +3239,7 @@ export class FlowStore {
      undefined lo deja como está, null lo quita, y una cuenta lo crea o lo
      corrige. Préstamo y desembolso se guardan juntos —un solo «Deshacer»—,
      y si el desembolso no pasa la validación no se guarda ninguno de los dos. */
-  upsertLoan(loan: Partial<Loan> & { name: string; currency: string; id?: string }, received?: { accountId: string; amountMinor: Minor; /** Cuándo entró; sin ella, la del préstamo. */ date?: string } | null): boolean {
+  upsertLoan(loan: Partial<Loan> & { name: string; currency: string; id?: string }, received?: { accountId: string; amountMinor: Minor; /** Cuándo entró; sin ella, la del préstamo. */ date?: string; /** El saldo guardado ese día en la cuenta ya lo incluye. */ inBalance?: boolean } | null): boolean {
     const doc = this.snapshot.document;
     const t = now();
     const loans = doc.loans ?? [];
@@ -3272,7 +3275,8 @@ export class FlowStore {
       date: received.date ?? current?.date ?? saved.openingAsOf,
       note: current?.note ?? (/^préstamo\b/i.test(saved.name) ? saved.name : `Préstamo ${saved.name}`),
       from: { kind: "loan", id: saved.id },
-      to: { kind: "account", id: received.accountId }
+      to: { kind: "account", id: received.accountId },
+      inBalance: received.inBalance || undefined
     };
     const counted = current?.to.id === received.accountId && current.date === input.date ? undefined : openingAlreadyHas(doc, received.accountId, input.date);
     if (counted) return this.reject(`El saldo inicial de ${counted.name}, del ${dayMonthLabel(counted.openingAsOf)}, ya incluye este dinero. Elige "Recibido antes".`);
@@ -3530,7 +3534,7 @@ export class FlowStore {
     return counted && `El saldo inicial de ${counted.name}, del ${sinPuntoFinal(dayMonthLabel(counted.openingAsOf))}, ya incluye este movimiento. Indícalo al editar la junta.`;
   }
 
-  payJunta(input: { juntaId: string; due: string; amountMinor: Minor; date: string; accountId: string }): boolean {
+  payJunta(input: { juntaId: string; due: string; amountMinor: Minor; date: string; accountId: string; /** El saldo guardado ese día en la cuenta ya la incluye. */ inBalance?: boolean }): boolean {
     const doc = this.snapshot.document;
     const reading = juntaReading(doc, input.juntaId, input.date, true);
     const cuota = reading?.cuotas.find((one) => one.date === input.due);
@@ -3539,7 +3543,7 @@ export class FlowStore {
     if (counted) return this.reject(counted);
     const move: MovementInput = {
       kind: "transfer", amountMinor: input.amountMinor, date: input.date, note: juntaCuotaLabel(reading.junta, cuota),
-      from: { kind: "account", id: input.accountId }, to: { kind: "junta", id: input.juntaId }, juntaDue: input.due
+      from: { kind: "account", id: input.accountId }, to: { kind: "junta", id: input.juntaId }, juntaDue: input.due, ...(input.inBalance ? { inBalance: true } : {})
     };
     const check = validateMovement(move, doc);
     if (!check.ok) return this.reject(check.errors[0]);
@@ -3549,7 +3553,7 @@ export class FlowStore {
   /** Registra una entrega del pozo. `receivedMinor` es lo que entró a la cuenta y
    *  `feeMinor`, el otro descuento: la transferencia lleva los dos y el descuento
    *  sale como gasto el mismo día, así la cuenta queda con lo recibido. */
-  receiveJuntaPot(input: { juntaId: string; accountId: string; date: string; receivedMinor: Minor; feeMinor?: Minor; categoryId?: string; deducts?: string[]; /** La fecha del turno, si estaba por definir. */ turnOn?: string }): boolean {
+  receiveJuntaPot(input: { juntaId: string; accountId: string; date: string; receivedMinor: Minor; feeMinor?: Minor; categoryId?: string; deducts?: string[]; inBalance?: boolean; /** La fecha del turno, si estaba por definir. */ turnOn?: string }): boolean {
     const doc = this.snapshot.document;
     const junta = juntaById(doc, input.juntaId);
     if (!junta) return this.reject(yaNoExiste("Esa junta"));
@@ -3568,7 +3572,7 @@ export class FlowStore {
     return this.potMove(doc, reading.junta, { ...input, amountMinor: reading.balanceMinor, feeMinor: reading.balanceMinor, feeNote: `Aporte no recuperado de ${reading.junta.name}`, note: `Cierre de ${reading.junta.name}`, closes: true });
   }
 
-  private potMove(doc: ProfileDocument, junta: Junta, input: { accountId: string; date: string; amountMinor: Minor; feeMinor: Minor; categoryId?: string; deducts?: string[]; note: string; feeNote: string; closes?: boolean; turnOn?: string }): boolean {
+  private potMove(doc: ProfileDocument, junta: Junta, input: { accountId: string; date: string; amountMinor: Minor; feeMinor: Minor; categoryId?: string; deducts?: string[]; inBalance?: boolean; note: string; feeNote: string; closes?: boolean; turnOn?: string }): boolean {
     const counted = this.juntaAccount(doc, input.accountId, input.date);
     if (counted) return this.reject(counted);
     const t = now();
@@ -3576,7 +3580,7 @@ export class FlowStore {
     const juntaDeducts = [...new Set(input.deducts ?? [])].map((date) => ({ date, amountMinor: reading.cuotas.find((cuota) => cuota.date === date)?.pendingMinor ?? 0 }));
     const receipt: MovementInput = {
       kind: "transfer", amountMinor: input.amountMinor, date: input.date, note: input.note,
-      from: { kind: "junta", id: junta.id }, to: { kind: "account", id: input.accountId }, ...(juntaDeducts.length ? { juntaDeducts } : {})
+      from: { kind: "junta", id: junta.id }, to: { kind: "account", id: input.accountId }, ...(juntaDeducts.length ? { juntaDeducts } : {}), ...(input.inBalance ? { inBalance: true } : {})
     };
     const check = validateMovement(receipt, doc);
     if (!check.ok) return this.reject(check.errors[0]);
@@ -3586,7 +3590,7 @@ export class FlowStore {
     let next = this.withJuntaMove(doc, id, receipt, t);
     const receiptId = next.movements[0]!.id;
     if (input.feeMinor > 0) {
-      const fee: MovementInput = { kind: "expense", amountMinor: input.feeMinor, date: input.date, paymentMethod: "debit", accountId: input.accountId, categoryId: input.categoryId ?? "", behavior: "flexible", note: input.feeNote, juntaFeeOf: receiptId };
+      const fee: MovementInput = { kind: "expense", amountMinor: input.feeMinor, date: input.date, paymentMethod: "debit", accountId: input.accountId, categoryId: input.categoryId ?? "", behavior: "flexible", note: input.feeNote, juntaFeeOf: receiptId, ...(input.inBalance ? { inBalance: true } : {}) };
       const feeCheck = validateMovement(fee, next);
       if (!feeCheck.ok) return this.reject(feeCheck.errors[0]);
       next = this.withJuntaMove(next, `${receiptId}-gasto`, fee, t);
@@ -3682,7 +3686,7 @@ export class FlowStore {
 
   /** Retira dinero de un ahorro en un solo acto. Si era para la compra y el saldo
    *  llega a cero, el ahorro pasa a «Usados» y deja de pedir aportes. */
-  withdrawSavings(goalId: string, amountMinor: number, { accountId, date, purchase }: { accountId: string; date: string; purchase: boolean }): boolean {
+  withdrawSavings(goalId: string, amountMinor: number, { accountId, date, purchase, inBalance }: { accountId: string; date: string; purchase: boolean; inBalance?: boolean }): boolean {
     const doc = this.snapshot.document;
     const goal = doc.savingsGoals.find((g) => g.id === goalId && g.deletedAt == null);
     if (!goal) return false;
@@ -3696,7 +3700,7 @@ export class FlowStore {
       const release: SavingsAllocation = { id: uid("alloc"), goalId, accountId: goal.backingAccountId, amountMinor: -amountMinor, date, updatedAt: t };
       next = { ...doc, savingsAllocations: [release, ...doc.savingsAllocations] };
     } else {
-      const input: MovementInput = { kind: "transfer", amountMinor, date, from: { kind: "savings", id: goalId }, to: { kind: "account", id: accountId }, goalId };
+      const input: MovementInput = { kind: "transfer", amountMinor, date, from: { kind: "savings", id: goalId }, to: { kind: "account", id: accountId }, goalId, ...(inBalance ? { inBalance } : {}) };
       const check = validateMovement(input, doc);
       if (!check.ok) return this.reject(check.errors[0]);
       next = { ...doc, movements: [{ ...input, id: uid("mov"), createdAt: t, updatedAt: t } as Movement, ...doc.movements] };

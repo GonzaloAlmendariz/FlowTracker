@@ -20,6 +20,7 @@ import { IconAdd, IconOutflow } from "../visual-kit/icons";
 import { accountColors } from "./CashNow";
 import { Cifra } from "./Cifra";
 import { DateField } from "./DateField";
+import { useEnElSaldo } from "./EnElSaldo";
 import { EstadoTag, type Estado } from "./EstadoTag";
 import { StatusBanner } from "./FeedbackPrimitives";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
@@ -313,6 +314,8 @@ function GoalMoneyForm({ goal, plan, accounts, taking, complete, emergency, onDo
   const account = eligible.find((candidate) => candidate.id === accountId);
   const minor = parseMoneyToMinor(amount, goal.currency) ?? 0;
   const signed = (taking ? -1 : 1) * Math.max(0, minor);
+  /* Lo apartado en la misma cuenta no mueve su saldo: no hay nada que indicar. */
+  const enSaldo = useEnElSaldo(store.getSnapshot().document, earmark ? "" : accountId, todayISO());
 
   const buying = taking && reason === "compra" && onDraft != null;
   const closes = taking && reason === "compra" && minor > 0 && minor === goal.reservedMinor;
@@ -326,14 +329,14 @@ function GoalMoneyForm({ goal, plan, accounts, taking, complete, emergency, onDo
       account: accountId ? undefined : "Elige una cuenta.",
       amount: minor <= 0 ? "Ingresa un monto mayor que cero."
         : taking && minor > goal.reservedMinor ? `Dispones de ${goal.reservedLabel} en este ahorro.`
-        : !taking && account && minor > account.availableMinor ? `Dispones de ${account.availableLabel} sin apartar en ${account.name}.` : undefined
+        : !taking && account && !enSaldo.inBalance && minor > account.availableMinor ? `Dispones de ${account.availableLabel} sin apartar en ${account.name}.` : undefined
     };
     if (next.account || next.amount || next.reason) { setErrors(next); focusFirstInvalid(event.currentTarget); return; }
     const own = { kind: "account" as const, id: accountId };
     const pot = { kind: "savings" as const, id: goal.id };
-    const saved = taking ? store.withdrawSavings(goal.id, minor, { accountId, date: todayISO(), purchase: reason === "compra" })
+    const saved = taking ? store.withdrawSavings(goal.id, minor, { accountId, date: todayISO(), purchase: reason === "compra", inBalance: enSaldo.inBalance })
       : earmark ? store.allocateSavings(goal.id, minor, todayISO())
-      : store.addMovement({ kind: "transfer", amountMinor: minor, date: todayISO(), from: own, to: pot, goalId: goal.id });
+      : store.addMovement({ kind: "transfer", amountMinor: minor, date: todayISO(), from: own, to: pot, goalId: goal.id, ...(enSaldo.inBalance ? { inBalance: true } : {}) });
     if (!saved) { setErrors({ amount: store.getSnapshot().notice?.message ?? "No se guardó el cambio. Inténtalo otra vez." }); return; }
     onDone();
     avisar(`${goal.name}: ${taking ? "retiro" : "aporte"} de ${m(minor)}.`);
@@ -357,12 +360,13 @@ function GoalMoneyForm({ goal, plan, accounts, taking, complete, emergency, onDo
       {(eligible.length > 1 || errors.account) && (
         <label className={`field ${errors.account ? "is-error" : ""}`}><span>{taking ? "Cuenta de destino" : "Cuenta de origen"}</span><Select value={accountId} onChange={(value) => { setAccountId(value); setErrors({}); }} ariaLabel={taking ? "Cuenta de destino" : "Cuenta de origen"} options={eligible.map((option) => ({ value: option.id, label: option.name }))} invalid={Boolean(errors.account)} describedBy={errors.account ? `${formId}-account` : undefined} /><FieldError id={`${formId}-account`}>{errors.account}</FieldError></label>
       )}
+      {enSaldo.campo}
       <dl className="goal-card-facts fondo-despues">
         <div><dt>{goal.name}</dt><dd>{goal.reservedLabel}{minor > 0 && <> <span aria-hidden="true">→</span> <b>{m(Math.max(0, goal.reservedMinor + signed))}</b></>}</dd></div>
         {account && eligible.length === 1 && <div><dt>Cuenta</dt><dd>{account.name}</dd></div>}
         {/* El gasto sale de lo que se retira: lo que no está apartado no cambia. */}
         {account && buying && <div><dt>Sin apartar después del gasto</dt><dd>{account.availableLabel}</dd></div>}
-        {account && !buying && <div><dt>Sin apartar</dt><dd>{account.availableLabel}{minor > 0 && account.availableMinor >= signed && <> <span aria-hidden="true">→</span> <b>{m(account.availableMinor - signed)}</b></>}</dd></div>}
+        {account && !buying && <div><dt>Sin apartar</dt><dd>{account.availableLabel}{minor > 0 && !enSaldo.inBalance && account.availableMinor >= signed && <> <span aria-hidden="true">→</span> <b>{m(account.availableMinor - signed)}</b></>}</dd></div>}
         {minor > 0 && goal.targetMinor > 0 && overMinor > 0 && <div><dt>Exceso sobre el objetivo</dt><dd><b>{m(overMinor)}</b></dd></div>}
         {closes && <div><dt>Este ahorro</dt><dd><b>Pasa a Usados</b></dd></div>}
       </dl>

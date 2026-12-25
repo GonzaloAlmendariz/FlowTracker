@@ -22,6 +22,7 @@ import { CycleChart, MARK_COLOR } from "./CycleChart";
 import { DetailSheet } from "./TaskPrimitives";
 import { LlevarACasaForm, type HouseholdDeclaration } from "./Domains";
 import { DateField } from "./DateField";
+import { useEnElSaldo } from "./EnElSaldo";
 import { PaymentCapacityPanel } from "./PaymentCapacity";
 import { Select } from "./Select";
 import { publishAviso } from "../account/session";
@@ -46,9 +47,9 @@ export interface HomeHouseActions {
   accounts: { id: string; name: string }[];
   /** La cuenta con la que sueles pagar esa tarjeta, si se sabe. */
   suggestedAccountId?: (cardId?: string) => string | undefined;
-  takeOut: (amountMinor: number, accountId: string, note: string) => boolean;
+  takeOut: (amountMinor: number, accountId: string, note: string, inBalance?: boolean) => boolean;
   /** Registrar el aporte que está por hacer o pendiente. */
-  deposit: (amountMinor: number, accountId: string, date: string) => boolean;
+  deposit: (amountMinor: number, accountId: string, date: string, inBalance?: boolean) => boolean;
 }
 
 /** Hasta cuántos pagos de tarjeta van cada uno en su fila; con más, van juntos. */
@@ -204,12 +205,12 @@ export function PersonalCycleTop({ view, groups = [], simulation, doc, house, on
       )}
       {house && (
         <DetailSheet open={takingOut != null} title="Retiro de la cuenta común" onClose={() => setTakingOut(null)}>
-          {takingOut && <TakeOutForm row={takingOut} house={house} cardId={view.path.find((row) => row.kind === "card" && row.parts?.some((part) => part.house))?.cardId} currency={view.currency} onDone={() => setTakingOut(null)} />}
+          {takingOut && <TakeOutForm doc={doc} row={takingOut} house={house} today={view.today} cardId={view.path.find((row) => row.kind === "card" && row.parts?.some((part) => part.house))?.cardId} currency={view.currency} onDone={() => setTakingOut(null)} />}
         </DetailSheet>
       )}
       {house && (
         <DetailSheet open={depositing != null} title="Aporte a la casa" onClose={() => setDepositing(null)}>
-          {depositing && <DepositForm row={depositing} house={house} today={view.today} currency={view.currency} onDone={() => setDepositing(null)} />}
+          {depositing && <DepositForm doc={doc} row={depositing} house={house} today={view.today} currency={view.currency} onDone={() => setDepositing(null)} />}
         </DetailSheet>
       )}
     </section>
@@ -329,11 +330,12 @@ function MoneyPath({ view, onlyOneCurrency = false, house, onDeclare, onTakeOut,
 
 /** La casa te devuelve: un paso, en tu perfil. Sale de la cuenta común y
  *  entra a la tuya; no es un ingreso ni un gasto de la casa. */
-function TakeOutForm({ row, house, cardId, currency, onDone }: { row: PathRow; house: HomeHouseActions; cardId?: string; currency: string; onDone: () => void }) {
+function TakeOutForm({ doc, row, house, cardId, today, currency, onDone }: { doc?: ProfileDocument; row: PathRow; house: HomeHouseActions; cardId?: string; today: string; currency: string; onDone: () => void }) {
   const [amount, setAmount] = useState((row.amountMinor / 100).toFixed(2));
   const [accountId, setAccountId] = useState(() => house.suggestedAccountId?.(cardId) ?? house.accounts[0]?.id ?? "");
   const [error, setError] = useState<string>();
   const id = useId();
+  const enSaldo = useEnElSaldo(doc, accountId, today);
   const accountName = house.accounts.find((account) => account.id === accountId)?.name ?? "tu cuenta";
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -341,7 +343,7 @@ function TakeOutForm({ row, house, cardId, currency, onDone }: { row: PathRow; h
     if (!minor || minor <= 0) { setError("Escribe un monto mayor que cero."); return; }
     if (!accountId) { setError("Elige la cuenta de destino."); return; }
     const what = row.label.replace(/^.* te devuelve /, "");
-    if (house.takeOut(minor, accountId, `${house.name} te devuelve: ${what}`)) {
+    if (house.takeOut(minor, accountId, `${house.name} te devuelve: ${what}`, enSaldo.inBalance)) {
       publishAviso({ message: `Transferencia de ${formatMoney(minor, currency)} de la cuenta común a ${accountName}.` });
       onDone();
     } else setError("No se pudo registrar. La casa necesita una cuenta común.");
@@ -361,6 +363,7 @@ function TakeOutForm({ row, house, cardId, currency, onDone }: { row: PathRow; h
           <Select value={accountId} onChange={setAccountId} ariaLabel="Cuenta de destino" options={house.accounts.map((account) => ({ value: account.id, label: account.name }))} />
         </div>
       )}
+      {enSaldo.campo}
       {error && <p className="field-error" role="alert">{error}</p>}
       <HojaPie>
         <button type="submit" className="button-primary">Retirar {formatMoney(parseMoneyToMinor(amount, currency) ?? 0, currency)} a {accountName}</button>
@@ -370,17 +373,18 @@ function TakeOutForm({ row, house, cardId, currency, onDone }: { row: PathRow; h
 }
 
 /** El aporte a la casa desde Inicio, con el monto ya escrito. Se guarda en los dos perfiles. */
-function DepositForm({ row, house, today, currency, onDone }: { row: PathRow; house: HomeHouseActions; today: string; currency: string; onDone: () => void }) {
+function DepositForm({ doc, row, house, today, currency, onDone }: { doc?: ProfileDocument; row: PathRow; house: HomeHouseActions; today: string; currency: string; onDone: () => void }) {
   const [amount, setAmount] = useState((row.amountMinor / 100).toFixed(2));
   const [accountId, setAccountId] = useState(house.accounts.length === 1 ? house.accounts[0]!.id : "");
   const [date, setDate] = useState(today);
   const [error, setError] = useState<string>();
+  const enSaldo = useEnElSaldo(doc, accountId, date);
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const minor = parseMoneyToMinor(amount, currency);
     if (!minor || minor <= 0) { setError("Escribe un monto mayor que cero."); return; }
     if (!accountId) { setError("Elige la cuenta de origen."); return; }
-    if (!house.deposit(minor, accountId, date)) { setError("No se pudo registrar. La casa necesita una cuenta común."); return; }
+    if (!house.deposit(minor, accountId, date, enSaldo.inBalance)) { setError("No se pudo registrar. La casa necesita una cuenta común."); return; }
     publishAviso({ message: `Aporte de ${formatMoney(minor, currency)} a ${house.name} registrado.`, undo: true });
     onDone();
   };
@@ -400,6 +404,7 @@ function DepositForm({ row, house, today, currency, onDone }: { row: PathRow; ho
         <span>Fecha</span>
         <DateField value={date} onChange={setDate} ariaLabel="Fecha del aporte" />
       </div>
+      {enSaldo.campo}
       {error && <p className="field-error" role="alert">{error}</p>}
       <HojaPie>
         <button type="submit" className="button-primary">Guardar aporte</button>
