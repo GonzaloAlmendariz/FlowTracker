@@ -6,6 +6,7 @@
  * (fijos, tarjetas, cuotas, el abono a la casa). El gasto del día a día NO se
  * inventa dentro de la cifra: se muestra aparte, como ritmo habitual medido en
  * tu propio libro, para compararlo con lo que queda libre por día. */
+import { memoLibro } from "./memo";
 import { addDays, addMonths, compareISO, daysBetween, financialMonthKeyOf, financialMonthRange } from "./dates";
 import type { Minor } from "./money";
 import type { ExpenseMovement, Movement, ProfileDocument, RecurringRule } from "./model";
@@ -176,7 +177,7 @@ export const outlookEvents = (doc: ProfileDocument, today: string, houseEvents: 
   return [...houseEvents, ...cardRuleEvents(doc, today, OUTLOOK_EVENT_DAYS, currency), ...inDollars];
 };
 
-export const paydayOutlook = (
+export const paydayOutlook = memoLibro((
   doc: ProfileDocument,
   today: string,
   currency = "PEN",
@@ -220,7 +221,7 @@ export const paydayOutlook = (
     : undefined;
   const salaryCycle = stageOf(forecast.events, payday, cycleEnd, 0);
   return { ...base, openingMinor: forecast.openingBalanceMinor, points: pointsOf(forecast), salary, beforePayday, salaryCycle };
-};
+});
 
 /* «¿Y si…?»: una compra que todavía no existe, puesta dentro del libro sólo
  * para esta pregunta. No se inventa aritmética aparte: la compra entra como un

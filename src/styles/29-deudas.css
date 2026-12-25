@@ -121,7 +121,7 @@
 .deuda-llave { display: inline-flex; align-items: center; gap: var(--space-2); }
 .deuda-llave > i { width: var(--space-2); height: var(--space-2); border-radius: 2px; }
 
-@media (max-width: 560px) { .deuda-meses-barras { gap: var(--space-2); } .deuda-meses-barras > li:has(> .is-extra) > :is(b, small) { visibility: hidden; } }
+@media (max-width: 560px) { .deuda-meses-barras { gap: var(--space-2); } .deuda-meses-barras > li:has(> .is-extra) { --deuda-mes-rotulo: hidden; } .deuda-meses-barras > li > :is(b, small) { visibility: var(--deuda-mes-rotulo, inherit); } }
 
 /* «A pagar»: la fecha arriba, la tarjeta sobre el riel y abajo «Hoy» y los
    extremos. Tres renglones propios: nada se escribe encima de otra cosa. */

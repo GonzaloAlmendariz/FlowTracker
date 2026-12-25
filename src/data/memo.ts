@@ -27,3 +27,7 @@ export const memoByDoc = <A extends unknown[], R>(read: (doc: ProfileDocument, .
     return value;
   };
 };
+
+/** Lo mismo que `memoByDoc`, sin perder los argumentos opcionales ni su tipo. */
+export const memoLibro = <F extends (doc: ProfileDocument, ...args: never[]) => unknown>(read: F): F =>
+  memoByDoc(read as unknown as (doc: ProfileDocument, ...args: unknown[]) => unknown) as unknown as F;
