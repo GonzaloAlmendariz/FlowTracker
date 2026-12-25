@@ -128,7 +128,7 @@ A loan whose past payments were never recorded reads as overdue: record them or 
 
 ## Amendment (2026-12-25) — one payment, flexible days, and money already received
 
-Gonzalo registered loans with a housemate and hit four gaps: a one-off debt had no form of its own,
+A review of the loan form found four gaps: a one-off debt had no form of its own,
 the day stopped at 28 for no reason, every loan raised an account even when it was old, and a person
 is repaid when possible, not on a bank's calendar. All new fields are optional; stored loans keep
 their meaning and `SCHEMA_VERSION` stays at 3.
