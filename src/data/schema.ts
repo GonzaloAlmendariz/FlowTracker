@@ -89,6 +89,9 @@ const loan = z.looseObject({
   annualRatePercent: z.number().nonnegative().optional(),
   installmentMinor: minor.nonnegative(),
   dueDay: z.number().int().min(1).max(31),
+  lenderKind: z.enum(["bank", "person"]).optional(),
+  firstDueOn: iso.optional(),
+  schedule: z.array(z.looseObject({ date: iso, amountMinor: minor.positive().optional() })).max(361).optional(),
   checkpoints: z.array(z.looseObject({ id, date: iso, at: z.number(), balanceMinor: minor.nonnegative(), overdue: openingOverdue, aheadMinor: minor.nonnegative().optional() })).optional(),
   termMonths: z.number().int().positive().optional(),
   agreement: z.looseObject({

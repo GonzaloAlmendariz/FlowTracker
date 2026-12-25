@@ -24,7 +24,7 @@ import { store } from "../state/useStore";
 import { FIGURES, moneyLens } from "../data/figures";
 import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, creditCostViews, netWorthParts, netWorthView, type AccountActivityView, type InstallmentPlanView } from "../state/views";
 import { accountBalance, accountCheckpointViews, netWorthCompositionTrend, combinedTotal, lastAccountActivity, householdMedia, netWorthByCurrency, pendingReceivablesByCurrency, receivables, cardCloseOf, cardDueForClose, type Receivable } from "../data/selectors";
-import { NO_FIGURE, factOr, formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
+import { NO_FIGURE, factOr, formatMoney, parseMoneyToMinor, simboloDeMoneda, tipoDeCambioResultante } from "../data/money";
 import { dateLabel, displayCategories, householdOf } from "../state/display";
 import { compareISO, daysBetween, financialMonthKeyOf, statementMonthForDue, todayISO } from "../data/dates";
 import type { ColorRole, OpeningInstallmentPlan, Profile, ProfileDocument, Split } from "../data/model";
@@ -735,6 +735,10 @@ function MoveMoneyForm({ doc, onDone }: { doc: ProfileDocument; onDone: () => vo
   const fromAccount = accounts.find((account) => account.id === from);
   const toAccount = accounts.find((account) => account.id === to);
   const crossCurrency = Boolean(fromAccount && toAccount && fromAccount.currency !== toAccount.currency);
+  const cambio = crossCurrency ? tipoDeCambioResultante(
+    { minor: parseMoneyToMinor(amount, fromAccount!.currency), currency: fromAccount!.currency },
+    { minor: parseMoneyToMinor(amountTo, toAccount!.currency), currency: toAccount!.currency }
+  ) : undefined;
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const minor = parseMoneyToMinor(amount, fromAccount?.currency ?? "PEN");
@@ -764,7 +768,7 @@ function MoveMoneyForm({ doc, onDone }: { doc: ProfileDocument; onDone: () => vo
       <label className="field"><span>Cuenta de origen</span><Select value={from} onChange={(value) => { setFrom(value); setErrors({}); }} ariaLabel="Desde" options={accountSelectOptions(accounts)} /></label>
       <label className={`field ${errors.to ? "is-error" : ""}`}><span>Cuenta de destino</span><Select value={to} onChange={(value) => { setTo(value); setErrors((current) => ({ ...current, to: undefined })); }} ariaLabel="Hacia" options={accountSelectOptions(accounts)} invalid={Boolean(errors.to)} describedBy={errors.to ? `${formId}-to-error` : undefined} /><FieldError id={`${formId}-to-error`}>{errors.to}</FieldError></label>
       <label className={`field ${errors.amount ? "is-error" : ""}`}><span>Monto enviado</span><span className="input-affix"><b>{simboloDeMoneda(fromAccount?.currency ?? "PEN")}</b><input inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setErrors((current) => ({ ...current, amount: undefined })); }} placeholder="0.00" aria-invalid={Boolean(errors.amount)} aria-describedby={errors.amount ? `${formId}-amount-error` : undefined} /></span><FieldError id={`${formId}-amount-error`}>{errors.amount}</FieldError></label>
-      {crossCurrency && <label className={`field ${errors.amountTo ? "is-error" : ""}`}><span>Monto recibido ({toAccount?.currency})</span><span className="input-affix"><b>{simboloDeMoneda(toAccount?.currency ?? "PEN")}</b><input inputMode="decimal" value={amountTo} onChange={(e) => { setAmountTo(e.target.value); setErrors((current) => ({ ...current, amountTo: undefined })); }} placeholder="0.00" aria-invalid={Boolean(errors.amountTo)} aria-describedby={errors.amountTo ? `${formId}-received-error` : undefined} /></span><FieldError id={`${formId}-received-error`}>{errors.amountTo}</FieldError></label>}
+      {crossCurrency && <label className={`field ${errors.amountTo ? "is-error" : ""}`}><span>Monto recibido ({toAccount?.currency})</span><span className="input-affix"><b>{simboloDeMoneda(toAccount?.currency ?? "PEN")}</b><input inputMode="decimal" value={amountTo} onChange={(e) => { setAmountTo(e.target.value); setErrors((current) => ({ ...current, amountTo: undefined })); }} placeholder="0.00" aria-invalid={Boolean(errors.amountTo)} aria-describedby={errors.amountTo ? `${formId}-received-error` : undefined} /></span>{cambio && <small className="field-hint">{cambio}</small>}<FieldError id={`${formId}-received-error`}>{errors.amountTo}</FieldError></label>}
       <HojaPie><button className="button-primary" type="submit">Transferir</button></HojaPie>
     </form>
   );

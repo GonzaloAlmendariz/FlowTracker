@@ -89,7 +89,8 @@ export const buildReminders = (
       id: `${event.id}:vispera`,
       date: compareISO(when, today) < 0 ? today : when,
       pago: { label: event.label, dueOn: event.date },
-      title: event.kind !== "houseContribution"
+      title: event.flexible ? `${event.label}: programado para ${event.date === today ? "hoy" : "mañana"}`
+        : event.kind !== "houseContribution"
         ? `${event.label}: vence ${event.date === today ? "hoy" : "mañana"}`
         : `${event.label}: ${daysAway <= 0 ? "hoy" : daysAway === 1 ? "mañana" : `el ${dayMonthLabel(event.date)}`}`,
       // La fecha corta ya termina en punto.

@@ -535,9 +535,15 @@ export interface DebtAgreement {
   certificateOn?: string;
 }
 
+/** Un día de pago de un préstamo sin cuota mensual. Sin monto, es todo el saldo. */
+export interface LoanDue { date: string; amountMinor?: Minor }
+
 export interface Loan extends Versioned {
   name: string;
   lenderName?: string;
+  /** Quién prestó. Con una persona las fechas son flexibles y nada vence. Sin
+   *  valor, es un banco: así se registraban todos. */
+  lenderKind?: "bank" | "person";
   currency: string;
   openingBalanceMinor: Minor; // outstanding at openingAsOf; >= 0
   /** Lo que de ese saldo ya estaba vencido, y desde qué cuota. */
@@ -549,6 +555,11 @@ export interface Loan extends Versioned {
    *  vencimientos hasta `until`. Opcional y sin migración. */
   pastInstallments?: { until: string; installmentMinor: Minor }[];
   dueDay: number; // 1..31
+  /** La primera cuota que se paga: antes de esa fecha no vence ninguna. */
+  firstDueOn?: string;
+  /** Presente si no se paga con una cuota mensual: un solo pago o los días que
+   *  eligió la persona. Vacío, sin fecha todavía. `installmentMinor` va en cero. */
+  schedule?: LoanDue[];
   /** Saldos del banco declarados después de abrirlo. Ver `LoanCheckpoint`. */
   checkpoints?: LoanCheckpoint[];
   termMonths?: number; // omitted for open-ended debt
