@@ -5,7 +5,7 @@
 // para que el CSS (`is-leaving`, 16-microinteracciones) lo baje y lo apague.
 // Sin animación (sistema o Ajustes › Apariencia) se va en el acto.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 /** Duración de las salidas: más cortas que las entradas (base 220). */
 export const SALIDA_MS = 200;
@@ -52,4 +52,26 @@ export function useEsperaAlConfirmar(): { pedir: () => void; lista: () => boolea
     return { pedir: () => { desde = performance.now(); }, lista: () => performance.now() - desde >= ESPERA_AL_CONFIRMAR_MS };
   });
   return espera;
+}
+
+/** Una hoja recién abierta no guarda ni se cierra con el segundo toque de quien
+ *  la abrió, y mientras se va no vuelve a guardar: el botón sigue bajo el mismo
+ *  dedo y un doble clic registraba dos veces. Los campos y el teclado
+ *  (`detail` 0) responden desde que abre. */
+export function useToquesDeLaHoja(abierta: boolean): (event: { type: string; target: EventTarget; currentTarget: EventTarget; detail?: number; preventDefault: () => void; stopPropagation: () => void }) => void {
+  const desde = useRef(0);
+  const estaba = useRef(false);
+  useLayoutEffect(() => {
+    if (abierta && !estaba.current) desde.current = performance.now();
+    estaba.current = abierta;
+  }, [abierta]);
+  return (event) => {
+    if (estaba.current) {
+      if (event.type === "submit" || event.detail === 0 || performance.now() - desde.current >= ESPERA_AL_CONFIRMAR_MS) return;
+      const tocado = event.target as Element;
+      if (!tocado.closest('button[type="submit"], .detail-foot button, .detail-scrim') && tocado !== event.currentTarget) return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+  };
 }

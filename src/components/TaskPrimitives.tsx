@@ -23,6 +23,7 @@ import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { PieDeLaHoja } from "./HojaPie";
 import { useAnotarHoja } from "../lib/hojaAbierta";
 import { crearBorrador } from "../lib/borrador";
+import { useToquesDeLaHoja } from "../lib/salida";
 import { store } from "../state/useStore";
 import { Medidor } from "./Medidor";
 import { EstadoTag, type Estado } from "./EstadoTag";
@@ -308,6 +309,7 @@ export function DetailSheet({ open, title, onClose, action, wide = false, live =
      pregunta en el pie. Pedir cerrar otra vez es seguir escribiendo. Los
      botones de cada formulario cierran sin pasar por aquí. */
   const [borrador] = useState(crearBorrador);
+  const toquesDeLaHoja = useToquesDeLaHoja(open);
   /* El pie lo llena el contenido con <HojaPie>; el aviso, la app. */
   const [pie, setPie] = useState<HTMLElement | null>(null);
   const [avisos, setAvisos] = useState<HTMLElement | null>(null);
@@ -417,7 +419,7 @@ export function DetailSheet({ open, title, onClose, action, wide = false, live =
   return createPortal(
     <AnimatePresence>
       {open && (
-        <div className="detail-layer" key="detail">
+        <div className="detail-layer" key="detail" onClickCapture={toquesDeLaHoja} onSubmitCapture={toquesDeLaHoja}>
           <motion.div className="detail-scrim" onClick={pedirCierre} aria-hidden="true"
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration, ease: EASE_OUT }} />
           <motion.div ref={panelRef} className={`detail-sheet ${phone ? "is-bottom" : ""} ${wide ? "is-ancha" : ""} ${descartando ? "is-preguntando" : ""}`.replace(/\s+/g, " ").trim()} role="dialog" aria-modal="true" aria-labelledby={titleId}

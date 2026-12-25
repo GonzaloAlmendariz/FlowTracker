@@ -16,7 +16,7 @@ import { ToqueIPhone } from "./ProductPrimitives";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { DateField } from "./DateField";
 import { TimeField } from "./TimeField";
-import { SALIDA_MS, sinMovimiento, useEsperaAlConfirmar } from "../lib/salida";
+import { SALIDA_MS, sinMovimiento, useEsperaAlConfirmar, useToquesDeLaHoja } from "../lib/salida";
 import { AfterExpense } from "./SpendLimits";
 import { FranjaDelGasto, type CifraDespues } from "./FranjaDelGasto";
 import type { afterExpense, PlannedExpense } from "../data/afterExpense";
@@ -218,6 +218,7 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
   if (saved && (closing || !open)) setSaved(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const esperaAlEliminar = useEsperaAlConfirmar();
+  const toquesDeLaHoja = useToquesDeLaHoja(open);
   const [confirmandoDescartar, setConfirmandoDescartar] = useState(false);
   useEffect(() => { setConfirmingDelete(false); setConfirmandoDescartar(false); }, [open, initialMovement]);
   const members = household?.members ?? ownSources?.members ?? [];
@@ -1415,7 +1416,7 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
   const nombreDelTipo = refundOn || initialMovement?.refund ? "reembolso" : transferOn ? "transferencia" : type === "income" ? (asContribution ? "aporte" : "ingreso") : "gasto";
 
   return (
-    <div className={`dialog-backdrop${leaving ? " is-leaving" : ""}`} inert={leaving || undefined} onMouseDown={(event) => {
+    <div className={`dialog-backdrop${leaving ? " is-leaving" : ""}`} inert={leaving || undefined} onMouseDownCapture={toquesDeLaHoja} onClickCapture={toquesDeLaHoja} onMouseDown={(event) => {
       if (event.target !== event.currentTarget || leaving) return;
       /* U8.9: rozar fuera con algo escrito ya no lo descarta: se pregunta. */
       pedirCierre();

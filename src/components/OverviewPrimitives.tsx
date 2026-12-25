@@ -399,7 +399,7 @@ export interface DueRow {
 // alert that only exists while the app is open has to admit it.
 //
 /** Dos toques más juntos que esto son uno solo. */
-const DOUBLE_TAP_MS = 600;
+const DOUBLE_TAP_MS = 700;
 
 // Named for what it shows and not for who owns it: a recurring rule is not a
 // household idea. The same list answers "what does the house owe this week" and
@@ -458,8 +458,8 @@ export function UpcomingDues({ rows, ariaLabel, title, active = true, onOpen, on
     open(row.id);
   };
   const post = (row: DueRow, partial?: boolean) => {
-    /* Al registrar, la fila siguiente sube y queda bajo el mismo dedo: un doble
-       toque registraría dos pagos distintos. */
+    /* Al registrar u omitir, la fila siguiente sube y queda bajo el mismo dedo: un
+       doble toque alcanzaría dos pagos distintos. */
     if (!onPost || Date.now() - postedAt.current < DOUBLE_TAP_MS) return;
     const failure = onPost(row.id, draftOf(row), partial);
     setAsking(null);
@@ -472,9 +472,11 @@ export function UpcomingDues({ rows, ariaLabel, title, active = true, onOpen, on
     setChosen(null);
   };
   const skip = (row: DueRow, act: (ruleId: string) => string | undefined) => {
+    if (Date.now() - postedAt.current < DOUBLE_TAP_MS) return;
     const failure = act(row.id);
-    if (failure) fail(row, failure);
-    else setChosen(null);
+    if (failure) { fail(row, failure); return; }
+    postedAt.current = Date.now();
+    setChosen(null);
   };
   return (
     <section className="paper-section confirmar" aria-label={ariaLabel}>

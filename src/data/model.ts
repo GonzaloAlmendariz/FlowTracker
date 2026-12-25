@@ -251,6 +251,9 @@ export interface ExpenseMovement extends MovementBase {
   categoryId: string;
   behavior: ExpenseBehavior;
   recurringRuleId?: string;
+  /** Casa: cuándo entró a este libro un gasto que venía del personal. `createdAt`
+   *  conserva la hora del original, y el depósito siguiente necesita ésta. */
+  inHouseSince?: number;
   installments?: Installments;
   /** LIBRO COMPARTIDO: la casa reparte este gasto en N ciclos.
    *
