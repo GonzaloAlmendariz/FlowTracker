@@ -19,7 +19,7 @@ import { capacityOnDate } from "../data/paymentCapacity";
 import type { PersonalCycleView } from "../data/personalCycle";
 import { cardCurrencies } from "../data/selectors";
 import { financialMonthKeyOf } from "../data/dates";
-import { cardPaymentsOf, cardRouteOf, cyclesWithMonthly, cyclesWithPayments, firstDayIn, routeSpan, sharedPayments, type SimulatedCycle, type SimulatedScope } from "../data/simulateSpend";
+import { cardCreditOf, cardPaymentsOf, cardRouteOf, coveredByCredit, cyclesWithMonthly, cyclesWithPayments, firstDayIn, routeSpan, sharedPayments, type SimulatedCycle, type SimulatedScope } from "../data/simulateSpend";
 import { cycleMonthName, type UpcomingCycleRow } from "../data/upcomingCycles";
 import { accountViews, cardViews } from "../state/views";
 import { categoryColor } from "../visual-kit/categoryVisual";
@@ -221,7 +221,7 @@ function SourcePicker({ doc, value, date, onPick }: { doc: ProfileDocument; valu
       const due = cardRouteOf(doc, card.id, date)?.dueOn;
       return {
         value: card.id, name: card.name, detail: due ? `Pago ${dayMonthLabel(due)}` : undefined,
-        label: <>{look && <IssuerBadge text={look.shortLabel?.trim() || issuerMonogram(look.issuerName, look.name)} color={look.color} on={cardTone(look.colorRole).on} />}{card.name}</>
+        label: <>{look && <IssuerBadge text={look.shortLabel?.trim() || issuerMonogram(look.issuerName, look.name)} color={look.color} on={cardTone(look.colorRole).on} />}<b>{card.name}</b></>
       };
     })
   ];
@@ -277,14 +277,17 @@ function CardAnswer({ sim, onChange, amount, view, doc, card, context, startDay,
   }, [doc, card.id, amount, interestMinor, sim.count, sim.date, sim.scope, view.currency, house?.doc, house?.me]);
   const dates = cardRouteOf(doc, card.id, sim.date)!;
   const first = parts[0];
-  const mineMinor = first?.mineMinor ?? 0;
+  const credit = useMemo(() => cardCreditOf(doc, card.id, view.currency, view.today), [doc, card.id, view.currency, view.today]);
+  const charged = coveredByCredit(parts, credit);
+  const covered = Math.min(credit, amount + interestMinor);
+  const mineMinor = charged[0]?.mineMinor ?? 0;
 
-  const simulated = cyclesWithPayments(rows, parts.map(({ dueOn, mineMinor: own }) => ({ dueOn, amountMinor: own })), startDay);
+  const simulated = cyclesWithPayments(rows, charged.map(({ dueOn, mineMinor: own }) => ({ dueOn, amountMinor: own })), startDay);
   const dueBy = new Map(parts.map((part) => [financialMonthKeyOf(part.dueOn, startDay), part.dueOn]));
   const name = (cycle: string) => cycleMonthName(cycle, startDay, "long").toLowerCase();
   // El ciclo en curso solo sale si el gasto se paga en él.
-  const start = simulated[0]?.chargeMinor ? 0 : 1;
-  const last = simulated.reduce((far, cycle, index) => (cycle.chargeMinor > 0 ? index : far), 0);
+  const start = simulated[0] && dueBy.has(simulated[0].cycle) ? 0 : 1;
+  const last = simulated.reduce((far, cycle, index) => (dueBy.has(cycle.cycle) ? index : far), 0);
   const months: RouteMonth[] = simulated.slice(start, Math.max(start + 6, last + 1)).map((cycle) => ({
     cycle: cycle.cycle, name: name(cycle.cycle), short: capital(cycleMonthName(cycle.cycle, startDay)), beforeMinor: cycle.beforeMinor, mineMinor: cycle.chargeMinor, dueOn: dueBy.get(cycle.cycle)
   }));
@@ -292,10 +295,6 @@ function CardAnswer({ sim, onChange, amount, view, doc, card, context, startDay,
   const paid = useMemo(() => (view.capacity
     ? capacityOnDate(doc, view.capacity, sim.date).flatMap((entry) => entry.cards.filter((candidate) => candidate.cardId === card.id).map(() => entry.stage))[0] : undefined),
   [view.capacity, doc, card.id, sim.date]);
-  const limit = !paid || paid.current ? "disponible" : `capacidad de pago de ${stageName(paid)}`;
-  const total = paid ? paid.amountMinor : view.availableMinor;
-  const left = total - mineMinor;
-  const over = left < 0;
   /* La capacidad cuenta también el dinero de tus cuentas. Si el sueldo de un mes
      no cubre su pago, ese mes se dice aquí. */
   const short = simulated.find((cycle) => cycle.chargeMinor > 0 && cycle.afterMinor < 0);
@@ -306,11 +305,18 @@ function CardAnswer({ sim, onChange, amount, view, doc, card, context, startDay,
   const ask = useDeferredValue(mineTotal);
   const askDate = useDeferredValue(sim.date);
   const preview = context?.preview;
-  const available = useMemo(() => (ask > 0
-    ? preview?.({ amountMinor: ask, currency: view.currency, date: askDate, source: { kind: "card", id: card.id }, installments: sim.count })?.available : undefined),
+  const after = useMemo(() => (ask > 0
+    ? preview?.({ amountMinor: ask, currency: view.currency, date: askDate, source: { kind: "card", id: card.id }, installments: sim.count }) : undefined),
   [preview, ask, askDate, card.id, sim.count, view.currency]);
   // Redondeado donde el renglón o el botón no dan para los céntimos.
   const enSoles = (minor: number) => m(Math.round(minor / 100) * 100).replace(/\.\d{2}$/, "");
+  const available = after?.available;
+  const limit = !paid || paid.current ? "disponible" : `capacidad de pago de ${stageName(paid)}`;
+  /* Sin recortar en cero: un faltante que ya existía es parte de la respuesta. Y
+     baja lo que diga esa misma cuenta, que mira también las cuotas siguientes. */
+  const total = paid ? (paid.current ? view.marginMinor : paid.marginMinor) : view.availableMinor;
+  const left = (paid?.current ? available?.leftMinor : after?.capacity?.leftMinor) ?? total - mineMinor;
+  const over = left < 0;
   // Como lo diría Inicio con la compra registrada: lo disponible no baja de cero.
   const availableAfter = available ? Math.max(0, Math.min(available.availableMinor, available.leftMinor)) : view.availableMinor;
 
@@ -334,15 +340,17 @@ function CardAnswer({ sim, onChange, amount, view, doc, card, context, startDay,
       </div>
       <div className={`simulate-result ${amount === 0 ? "" : over ? "is-over" : "is-ok"}`.trim()} aria-live="polite">
         {!paid ? <strong>Sin sueldo previsto para ese pago</strong> : <>
-          <span className="simulate-gauge" aria-hidden="true"><i style={{ transform: `scaleX(${Math.min(1, mineMinor / Math.max(total, 1))})` }} /></span>
-          <strong>{amount === 0 ? capital(limit) : over ? `Supera tu ${limit} por ${m(-left)}` : `Dentro de tu ${limit}`}</strong>
+          <span className="simulate-gauge" aria-hidden="true"><i style={{ transform: `scaleX(${total > 0 ? Math.min(1, (total - left) / total) : 1})` }} /></span>
+          <strong>{amount === 0 ? capital(limit) : total < 0 ? `Faltante ${paid.current ? "de hoy" : `de ${stageName(paid)}`}: ${m(-left)}` : over ? `Supera tu ${limit} por ${m(-left)}` : `Dentro de tu ${limit}`}</strong>
           <p><span>{paid.current ? "Disponible" : "Capacidad de pago"}</span><span>{amount > 0 && <>{enSoles(total)} → </>}<b className={over ? "is-neg" : undefined}>{m(left)}</b></span></p>
         </>}
         {!paid?.current && <p><span>Disponible hoy</span>{availableAfter === view.availableMinor
           ? <b>{m(view.availableMinor)}{amount > 0 && ", sin cambio"}</b>
           : <span>{enSoles(view.availableMinor)} → <b>{m(availableAfter)}</b></span>}</p>}
+        {covered > 0 && <p><span>Pagado con el saldo a favor</span><b>{m(covered)}</b></p>}
         {interestMinor > 0 && <><p><span>Intereses</span><b>{m(interestMinor)}</b></p><p><span>Total de la compra</span><b>{m(amount + interestMinor)}</b></p></>}
         {short && <p><span>Saldo de tu sueldo en {name(short.cycle)}</span><b className="is-neg">{m(short.afterMinor)}</b></p>}
+        {laneOf(card, view.currency) !== view.currency && <small>{card.name} cobra en dólares. La simulación está en soles.</small>}
         {first && first.otherMinor > 0 && <small>{others.length === 1 ? `La tarjeta cobra ${m(first.amountMinor)}. Los saldos cuentan la devolución de ${otherName}.` : `La tarjeta cobra ${m(first.amountMinor)}. Los saldos cuentan la devolución de la casa.`}</small>}
       </div>
     </>

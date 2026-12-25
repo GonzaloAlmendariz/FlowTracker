@@ -28,6 +28,7 @@
 .simulate-choices > button:focus-visible { outline: 2px solid var(--color-ink-primary); outline-offset: 1px; }
 .simulate-source .simulate-choices > button:not(:first-child) > span { display: grid; grid-template-columns: auto minmax(0, auto); align-items: center; column-gap: var(--space-2); text-align: start; }
 .simulate-source .simulate-choices .issuer-badge { grid-row: 1 / 3; }
+.simulate-source .simulate-choices b { overflow: hidden; font-weight: inherit; text-overflow: ellipsis; }
 .simulate-source .simulate-choices small { grid-column: -2 / -1; }
 
 /* ---- La respuesta --------------------------------------------------------- */
@@ -36,6 +37,7 @@
 .simulate-result.is-over { background: color-mix(in srgb, var(--data-alert) 14%, var(--color-surface-paper)); }
 .simulate-result > strong { font: 650 var(--text-body)/1.3 var(--font-body); }
 .simulate-result > p { display: flex; justify-content: space-between; gap: var(--space-3); margin: 0; color: var(--color-ink-muted); font-variant-numeric: tabular-nums; }
+.simulate-result > p > :first-child:not(:last-child) { flex: none; }
 .simulate-result > p > :last-child { text-align: end; }
 .simulate-result b { color: var(--color-ink-primary); font-weight: 600; }
 .simulate-result b.is-neg { color: var(--data-alert); }
@@ -47,14 +49,17 @@
 /* ---- La escena ------------------------------------------------------------ */
 .ruta { position: relative; display: flex; flex-direction: column; min-width: 0; padding: var(--space-4); border-radius: var(--radius-panel, 20px); background: var(--contenido-pieza, var(--color-surface-paper)); box-shadow: var(--altura-apoyado); font: var(--text-note)/1.35 var(--font-body); font-variant-numeric: tabular-nums; --ruta-alto: 96px; --ruta-tinta: color-mix(in srgb, var(--data-alert) 24%, var(--color-surface-paper)); }
 .ruta-cabeza { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-3); }
-.ruta-cabeza > div { display: grid; align-content: start; }
+.ruta-cabeza > div { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); align-content: start; }
 .ruta-cabeza > div:first-child { animation: ruta-entra 320ms var(--ease-sheet); }
 .ruta-cabeza > div:last-child { text-align: end; }
 .ruta-cabeza :is(div > span, small) { color: var(--color-ink-muted); font: var(--text-note)/1.35 var(--font-body); white-space: nowrap; }
+.ruta-cabeza > div:first-child :is(span, small) { overflow: hidden; text-overflow: ellipsis; }
+.ruta-cabeza > div:last-child > small { max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
 .ruta-cabeza strong { font: 650 var(--text-display)/1.15 var(--font-display); letter-spacing: -.03em; white-space: nowrap; }
 @keyframes ruta-entra { from { opacity: 0; transform: translateY(8px); } }
 
-.ruta-eje { position: relative; height: 104px; margin: var(--space-1) var(--space-3) 0; user-select: none; -webkit-user-select: none; }
+.ruta-eje { position: relative; height: 104px; margin: var(--space-1) var(--space-3) 0; user-select: none; -webkit-user-select: none; touch-action: pan-y; cursor: grab; }
+.ruta-eje:active { cursor: grabbing; }
 .ruta-via, .ruta-tramo { position: absolute; top: 47px; height: 4px; border-radius: 2px; }
 .ruta-via { inset-inline: calc(var(--space-3) * -1); background: var(--color-line-subtle); }
 .ruta-mes { position: absolute; left: 0; top: 44px; width: 1px; height: 10px; background: color-mix(in srgb, var(--color-ink-primary) 20%, transparent); }
@@ -74,9 +79,8 @@
 .ruta-hito > span > strong { display: block; color: var(--color-ink-primary); font: 600 var(--text-note)/1.25 var(--font-body); }
 .ruta-hito.is-close > span { top: -48px; }
 .ruta-pulso { position: absolute; left: -18px; top: -18px; width: 36px; height: 36px; border-radius: 50%; background: var(--data-alert); opacity: 0; }
-/* El deslizador va encima de todo: sus 44 px llegan 22 más allá de cada punta. */
-:root:root .ruta-eje > input[type="range"] { position: absolute; left: -22px; top: 27px; width: calc(100% + 44px); height: 44px; margin: 0; padding: 0; opacity: 0; cursor: grab; touch-action: pan-y; -webkit-appearance: none; appearance: none; }
-:root:root .ruta-eje > input[type="range"]:active { cursor: grabbing; }
+/* El deslizador es para el teclado y el lector de pantalla; el dedo corre la línea. */
+:root:root .ruta-eje > input[type="range"] { position: absolute; left: -22px; top: 27px; width: calc(100% + 44px); height: 44px; margin: 0; padding: 0; opacity: 0; pointer-events: none; -webkit-appearance: none; appearance: none; }
 .ruta-eje > input::-webkit-slider-thumb { width: 44px; height: 44px; -webkit-appearance: none; }
 .ruta-eje > input::-moz-range-thumb { width: 44px; height: 44px; border: 0; }
 .ruta-eje > input:focus-visible ~ .is-buy > b { outline: 2px solid var(--color-ink-primary); outline-offset: 4px; }

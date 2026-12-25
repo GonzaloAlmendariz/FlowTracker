@@ -4,7 +4,7 @@
  * Aquí no se calcula nada: las fechas y los montos llegan hechos de
  * `simulateSpend`. Sin animación (o con «Reducir movimiento») se ve el mismo
  * dibujo en su estado final. */
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { addDays, addMonths, compareISO, daysBetween } from "../data/dates";
 import { dayMonthLabel, dayMonthMaybeYear } from "../data/format";
 import type { CardRouteDates } from "../data/simulateSpend";
@@ -197,6 +197,29 @@ export function CardRoute({ today, dates, reachDays, axisDays, onDate, cardId, c
   }, [cardId, key, amountMinor, dates.purchaseOn, width, reduced]);
   useEffect(() => () => { flights.current.forEach((flight) => flight.cancel()); timers.current.forEach(window.clearTimeout); }, []);
 
+  /* La fecha se corre con el dedo solo de lado: al desplazar la hoja sobre la
+     línea, el navegador cancela el gesto y la fecha no cambia. El deslizador
+     nativo atiende al teclado y al lector de pantalla. */
+  const drag = useRef<{ id: number; x: number; moving: boolean } | null>(null);
+  const moveTo = (clientX: number) => {
+    const box = axisRef.current!.getBoundingClientRect();
+    const day = Math.max(0, Math.min(reachDays, Math.round(((clientX - box.left) / Math.max(1, box.width)) * axisDays)));
+    const next = addDays(today, day);
+    if (next !== dates.purchaseOn) onDate(next);
+  };
+  const dragging = {
+    onPointerDown: (event: PointerEvent<HTMLDivElement>) => { if (event.button === 0 && !(event.target as HTMLElement).closest("button")) drag.current = { id: event.pointerId, x: event.clientX, moving: false }; },
+    onPointerMove: (event: PointerEvent<HTMLDivElement>) => {
+      const now = drag.current;
+      if (!now || now.id !== event.pointerId) return;
+      if (!now.moving && Math.abs(event.clientX - now.x) < 6) return;
+      if (!now.moving) { now.moving = true; event.currentTarget.setPointerCapture(event.pointerId); }
+      moveTo(event.clientX);
+    },
+    onPointerUp: (event: PointerEvent<HTMLDivElement>) => { if (drag.current?.id === event.pointerId) { if (!drag.current.moving) moveTo(event.clientX); drag.current = null; } },
+    onPointerCancel: () => { drag.current = null; }
+  };
+
   const ticks: number[] = [];
   for (let day = `${addMonths(today, 1).slice(0, 7)}-01`; compareISO(day, addDays(today, axisDays)) < 0; day = addMonths(day, 1)) ticks.push(x(day));
 
@@ -221,7 +244,7 @@ export function CardRoute({ today, dates, reachDays, axisDays, onDate, cardId, c
         <div key={heading.label + heading.value}><span>{heading.label}</span><strong>{heading.value}</strong><small>{heading.note}</small></div>
         <div><span>{count > 1 ? `${count} cuotas mensuales` : "Pago único"}</span><strong><Cifra texto={m(chargeMinor)} /></strong><small>{count > 1 && lastOn ? `Última: ${dayMonthMaybeYear(lastOn, today)}` : cardName}</small></div>
       </div>
-      <div className="ruta-eje" ref={axisRef}>
+      <div className="ruta-eje" ref={axisRef} {...dragging}>
         <span className="ruta-via" />
         {ticks.map((left) => <i key={left} className="ruta-mes" style={{ transform: `translateX(${left}px)` }} />)}
         <span className="ruta-tramo is-waiting" ref={(node) => { refs.current.waiting = node; }} style={{ left: closeX, width: Math.max(0, payX - closeX) }} />

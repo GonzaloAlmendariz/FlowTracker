@@ -2,7 +2,7 @@
    que si se registrara, y no cambia el libro. */
 import { describe, expect, it } from "vitest";
 import { emptyDoc, account, card } from "./helpers";
-import { cardPaymentsOf, cardRouteOf, cyclesWithMonthly, cyclesWithPayments, firstDayIn, routeSpan, sharedPayments } from "../simulateSpend";
+import { cardCreditOf, cardPaymentsOf, cardRouteOf, coveredByCredit, cyclesWithMonthly, cyclesWithPayments, firstDayIn, routeSpan, sharedPayments } from "../simulateSpend";
 import { upcomingCycles, type UpcomingCycleRow } from "../upcomingCycles";
 import type { ExpenseMovement } from "../model";
 
@@ -68,5 +68,21 @@ describe("Simular un gasto, mes a mes", () => {
     expect(other("personal")).toBe(0);
     expect(other("medias")).toBe(50_000);
     expect(Math.abs(other("casa") - 40_000)).toBeLessThanOrEqual(3);
+  });
+
+  it("el saldo a favor de la tarjeta cubre primero la compra, igual que al registrarla", () => {
+    const input = { salaryRules: [], from: TODAY, today: TODAY };
+    const pago = { id: "pago", kind: "transfer" as const, date: "2026-12-10", amountMinor: 90_000, from: { kind: "account" as const, id: "acc" }, to: { kind: "card" as const, id: "norte", currency: "PEN" }, createdAt: 1, updatedAt: 1 };
+    const book = { ...doc, movements: [pago] };
+    expect(cardCreditOf(doc, "norte", "PEN", TODAY)).toBe(0);
+    expect(cardCreditOf(book, "norte", "PEN", TODAY)).toBe(90_000);
+    const purchase: ExpenseMovement = {
+      id: "real", kind: "expense", date: TODAY, amountMinor: 120_000, categoryId: "varios", behavior: "flexible", paymentMethod: "credit", cardId: "norte", cardCurrency: "PEN",
+      installments: { count: 3, startMonth: "2027-01" }, createdAt: 2, updatedAt: 2
+    };
+    const real = upcomingCycles({ ...book, movements: [pago, purchase] }, input).map((entry) => entry.cardMinor ?? 0);
+    const parts = coveredByCredit(sharedPayments(cardPaymentsOf(book, "norte", compra({ count: 3 })), "personal"), 90_000);
+    expect(cyclesWithPayments(upcomingCycles(book, input), parts, 1).map((entry) => entry.chargeMinor)).toEqual(real);
+    expect(real.filter(Boolean)).toEqual([30_000]);
   });
 });

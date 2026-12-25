@@ -7,7 +7,7 @@
 import type { ExpenseMovement, ProfileDocument } from "./model";
 import { splitMinor, type Minor } from "./money";
 import { addDays, compareISO, daysBetween, financialMonthKeyOf, financialMonthRange } from "./dates";
-import { cardCharges, cardCloseOf, cardDueForClose, householdAgreementsOf, householdShares } from "./selectors";
+import { cardCharges, cardPaymentsAhead, cardCloseOf, cardDueForClose, householdAgreementsOf, householdShares } from "./selectors";
 import { committedOfRow, incomeOfRow, type UpcomingCycleRow } from "./upcomingCycles";
 
 export interface SimulatedPayment { dueOn: string; amountMinor: Minor }
@@ -63,6 +63,30 @@ export const sharedPayments = (payments: readonly SimulatedPayment[], scope: Sim
         ? householdShares(payment.amountMinor, house.members, householdAgreementsOf(house.doc, financialMonthKeyOf(payment.dueOn, startDay))).get(house.me) ?? payment.amountMinor
         : payment.amountMinor;
     return { ...payment, mineMinor, otherMinor: payment.amountMinor - mineMinor };
+  });
+};
+
+/** El saldo a favor que cubriría una compra de hoy: lo que la app no pediría
+ *  pagar si se registrara. Se mide con la misma cuenta de los pagos que vienen. */
+export const cardCreditOf = (doc: ProfileDocument, cardId: string, currency: string, today: string): Minor => {
+  const card = doc.creditCards.find((candidate) => candidate.id === cardId);
+  if (!card) return 0;
+  const probe = 1_000_000_000;
+  const purchase: ExpenseMovement = {
+    id: SIMULATED, kind: "expense", date: today, amountMinor: probe, categoryId: "", behavior: "flexible",
+    paymentMethod: "credit", cardId, cardCurrency: currency, createdAt: Number.MAX_SAFE_INTEGER, updatedAt: 0
+  };
+  const owed = (book: ProfileDocument) => cardPaymentsAhead(book, card, today, currency).reduce((sum, payment) => sum + payment.amountMinor, 0);
+  return Math.max(0, probe - (owed({ ...doc, movements: [purchase, ...doc.movements] }) - owed(doc)));
+};
+
+/** El saldo a favor cubre primero los pagos más próximos, como en la tarjeta. */
+export const coveredByCredit = (payments: readonly SharedPayment[], creditMinor: Minor): SharedPayment[] => {
+  let left = creditMinor;
+  return payments.map((payment) => {
+    const used = Math.min(left, payment.amountMinor);
+    left -= used;
+    return { ...payment, amountMinor: payment.amountMinor - used, mineMinor: Math.max(0, payment.mineMinor - used) };
   });
 };
 
