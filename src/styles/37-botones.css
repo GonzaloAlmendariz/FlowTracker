@@ -143,3 +143,25 @@
   .accounts-panel > .panel-head > .panel-actions > .pill-button { justify-content: center; padding-inline: var(--space-2); white-space: nowrap; }
   .accounts-panel > .panel-head > .panel-actions > .pill-button:nth-child(odd):last-child:not(:only-child) { grid-column: 1 / -1; }
 }
+
+/* Todo lo demás que se toca, sin tener que sumarlo a una lista (T-03 y T-10): el
+   tono va como imagen, encima del fondo que tenga cada control, y ocupa el lugar de la línea que separa las filas. */
+:root:root:root :is(button, a[href], summary, [role="option"], .transaction-row.selectable):not(
+  .button-primary, .button-secondary, .button-danger, .pill-button, .round-button, .month-label, .month-step, .scope-chip, .chip, .house-chip,
+  .card-menu-button, .cycle-day-step, .sidebar-add, .home-digest-row, .rule-row-open, .plan-group-row, .cards-row, .account-row, .ajustes-fila, .confirmar-fila, .plan-month-row
+):active:not(:disabled, [aria-disabled="true"]) { background-image: linear-gradient(var(--fila-tono-presionado) 0 0); background-size: auto; }
+/* Aquí el contenido tapa el fondo del botón: responde el contenido. */
+:root:root:root :is(.capacity-plate, .profile-avatar-button, .compact-brand, .brand-lockup, .toggle, .toast-action):active:not(:disabled) { opacity: .72; }
+
+/* Teléfonos de menos de 360 px (T-18): las cinco pestañas de Movimientos se
+   desplazan de lado, como las de Análisis, y las cifras del menú no se parten. */
+@media (max-width: 359px) {
+  .main-content > .compact-subtabs:has(> :nth-child(5 of button)) { justify-content: flex-start; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .main-content > .compact-subtabs:has(> :nth-child(5 of button))::-webkit-scrollbar { display: none; }
+  :root:root:root:root .main-content > .compact-subtabs.compact-subtabs:has(> :nth-child(5 of button)) > button { flex: 0 0 auto; min-width: auto; padding-inline: var(--space-3); }
+  .cajon-cifras { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+  .cajon-cifras > div { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; }
+  .cajon-cifras dd { white-space: nowrap; }
+  .nav-drawer-theme { margin-right: var(--space-3); }
+  .nav-drawer-theme button { padding-inline: var(--space-2); }
+}
