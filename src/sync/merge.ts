@@ -273,7 +273,10 @@ export function pruneTombstones(doc: ProfileDocument, now: number, ttlMs = 1000 
  *  cuyo perfil sembrado no es de la cuenta) manda el de la cuenta, porque si
  *  no se quedaría mirando un espacio vacío con sus datos detrás.
  */
-export function mergeRegistries(local: Registry, remote: Registry): Registry {
+/** `conRegistros` dice si un perfil tiene algo registrado en este aparato o en la
+ *  cuenta: uno así no se da por eliminado, aunque otro aparato lo viera vacío. */
+export function mergeRegistries(local: Registry, remote: Registry, conRegistros: (id: string) => boolean = () => false): Registry {
+  const eliminados = [...new Set([...(local.removedProfileIds ?? []), ...(remote.removedProfileIds ?? [])])].filter((id) => !conRegistros(id)).sort();
   const conocidos = new Set(remote.profiles.map((profile) => profile.id));
   const mismoAparato = local.profiles.some((profile) => conocidos.has(profile.id));
   const cuentaVacia = remote.profiles.length === 0;
@@ -287,12 +290,14 @@ export function mergeRegistries(local: Registry, remote: Registry): Registry {
     if (!mio || (profile.updatedAt ?? 0) > (mio.updatedAt ?? 0)) porId.set(profile.id, profile);
   }
 
-  const profiles = [...porId.values()];
-  const sobrevive = profiles.some((profile) => profile.id === local.activeProfileId);
+  const profiles = [...porId.values()].filter((profile) => !eliminados.includes(profile.id));
+  const esta = (id?: string) => profiles.some((profile) => profile.id === id);
+  const sobrevive = esta(local.activeProfileId);
   return {
     schemaVersion: local.schemaVersion,
-    activeProfileId: sobrevive ? local.activeProfileId : remote.activeProfileId,
+    activeProfileId: sobrevive ? local.activeProfileId : esta(remote.activeProfileId) ? remote.activeProfileId : profiles[0]?.id ?? remote.activeProfileId,
     profiles,
+    ...(eliminados.length ? { removedProfileIds: eliminados } : {}),
     // Quién es el dueño lo decide este aparato; si no lo sabe, lo que diga la cuenta.
     ...(local.ownerProfileId ?? remote.ownerProfileId ? { ownerProfileId: local.ownerProfileId ?? remote.ownerProfileId } : {})
   };

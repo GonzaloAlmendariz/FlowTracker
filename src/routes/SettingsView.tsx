@@ -1,5 +1,6 @@
 /* Movido desde App.tsx (antes vivía dentro del mismo archivo, que llegó a
    1 460 líneas). Sin cambios de comportamiento. */
+import { publishAviso } from "../account/session";
 import { useEffect, useRef, useSyncExternalStore, useState, type ReactNode } from "react";
 import { IconBalance, IconDevice, IconDisclosure, IconTheme, IconPeriod } from "../visual-kit/icons";
 import {
@@ -265,6 +266,13 @@ export function SettingsView({ tab: requested, onTab, document, theme, setTheme,
             .map((profile) => [profile.id, new Set(estadoCuenta.houses!.find((house) => house.owned && house.profileId === profile.id)?.members.map((member) => member.id))])) : undefined}
           onKeepHouse={(profileId) => Boolean(store.keepHouse(profileId))}
           onForgetHouse={(profileId) => store.forgetHouse(profileId)}
+          removable={(profileId) => store.canRemoveProfile(profileId)}
+          onRemoveProfile={(profileId) => {
+            const nombre = store.getSnapshot().registry.profiles.find((profile) => profile.id === profileId)?.name.trim() || "Perfil";
+            if (!store.removeBlankProfile(profileId)) return false;
+            publishAviso({ message: `${nombre}: perfil eliminado.` });
+            return true;
+          }}
           onCreate={(name, kind, linkedProfileIds) => store.createProfile(name, kind, linkedProfileIds)?.id ?? null}
           onSwitch={(profileId) => store.switchProfile(profileId)}
           onRename={(profileId, name) => store.upsertProfile({ id: profileId, name })}
