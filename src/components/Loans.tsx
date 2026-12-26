@@ -309,7 +309,7 @@ function LoanDetail({ doc, loan, reading, confirming, onPay, onEdit, onDues, onR
             : "El préstamo está pagado. Su historial se conserva."}
           confirmLabel={mistaken ? "Eliminar préstamo" : "Retirar préstamo"}
           onCancel={onCancelRemove}
-          onConfirm={() => { if (mistaken ? store.deleteLoan(loan.id) : store.removeLoan(loan.id)) onRemoved(mistaken ? "Préstamo eliminado." : undefined); else return motivoDelRechazo(`No se pudo ${mistaken ? "eliminar" : "retirar"} el préstamo.`); }}
+          onConfirm={() => { if (mistaken ? store.deleteLoan(loan.id) : store.removeLoan(loan.id)) onRemoved(mistaken ? "Préstamo eliminado." : "Préstamo retirado."); else return motivoDelRechazo(`No se pudo ${mistaken ? "eliminar" : "retirar"} el préstamo.`); }}
         />
       ) : (
         /* Las tres acciones en una fila: con «Retirar» aparte, la lista de al

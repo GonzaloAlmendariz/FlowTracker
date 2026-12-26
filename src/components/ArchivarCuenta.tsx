@@ -3,6 +3,7 @@
  * en el mismo guardado que la archiva. Las archivadas quedan en su lista: cada una
  * abre su hoja, donde se recupera, se elimina si no tiene movimientos o, si guarda
  * saldo de antes, se deja en cero. */
+import { publishAviso } from "../account/session";
 import { useState, type ReactNode } from "react";
 import { todayISO } from "../data/dates";
 import type { ProfileDocument } from "../data/model";
@@ -34,8 +35,12 @@ export function ArchiveAccountForm({ doc, accountId, onCancel, onDone, archived 
   if (!account) return null;
   const settled = balanceMinor === 0;
   const archive = () => {
-    if (store.removeAccount(accountId, settled ? undefined : target ? { transferTo: target } : { emptied: true })) onDone();
-    else { setError(store.getSnapshot().notice?.message ?? "No se pudo archivar la cuenta."); store.clearNotice(); }
+    if (store.removeAccount(accountId, settled ? undefined : target ? { transferTo: target } : { emptied: true })) {
+      onDone();
+      const moved = !settled && others.find((item) => item.id === target);
+      publishAviso({ undo: true, message: archived ? moved ? `Saldo de ${account.name} transferido a ${moved.name}.` : `Saldo de ${account.name} guardado.`
+        : moved ? `${account.name}: cuenta archivada y saldo transferido a ${moved.name}.` : `${account.name}: cuenta archivada.` });
+    } else { setError(store.getSnapshot().notice?.message ?? "No se pudo archivar la cuenta."); store.clearNotice(); }
   };
   const pick = (id: string) => { setTarget(id); setError(undefined); };
   return (
@@ -66,7 +71,7 @@ export function ArchivedAccountDetail({ doc, accountId, onDone }: { doc: Profile
   const account = doc.accounts.find((item) => item.id === accountId);
   if (!account) return null;
   const balanceMinor = accountBalance(doc, accountId, todayISO());
-  const recover = () => { if (store.restoreAccount(accountId)) onDone(); };
+  const recover = () => { if (store.restoreAccount(accountId)) { onDone(); publishAviso({ message: `${account.name}: cuenta recuperada.`, undo: true }); } };
   const remove = accountInUse(doc, accountId)
     ? <p className="detail-note">Sus movimientos siguen en el historial, por eso no se puede eliminar.</p>
     : deleting
@@ -74,7 +79,7 @@ export function ArchivedAccountDetail({ doc, accountId, onDone }: { doc: Profile
           detail={balanceMinor === 0 ? "No tiene movimientos." : `No tiene movimientos. Su saldo de ${formatMoney(balanceMinor, account.currency)} deja de sumar en tus cuentas.`}
           onCancel={() => setDeleting(false)}
           onConfirm={() => {
-            if (store.removeArchivedAccount(accountId)) { onDone(); return; }
+            if (store.removeArchivedAccount(accountId)) { onDone(); publishAviso({ message: `${account.name}: cuenta eliminada.`, undo: true }); return; }
             const motivo = store.getSnapshot().notice?.message ?? "No se pudo eliminar.";
             store.clearNotice();
             return motivo;

@@ -915,7 +915,7 @@ export function Gallery({ doc }: { doc: ProfileDocument }) {
               <ProfilesInstrument
                 profiles={kitProfiles}
                 activeProfileId={kitActiveProfileId}
-                onCreate={(name, kind, linkedProfileIds) => { setKitProfiles((current) => [...current, { id: `kit-profile-${current.length + 1}`, name, kind, linkedProfileIds, currency: "PEN", updatedAt: Date.UTC(2026, 6, 20) }]); return true; }}
+                onCreate={(name, kind, linkedProfileIds) => { const id = `kit-profile-${kitProfiles.length + 1}`; setKitProfiles((current) => [...current, { id, name, kind, linkedProfileIds, currency: "PEN", updatedAt: Date.UTC(2026, 6, 20) }]); return id; }}
                 onSwitch={(profileId) => { setKitActiveProfileId(profileId); return true; }}
                 onRename={(profileId, name) => { setKitProfiles((current) => current.map((profile) => profile.id === profileId ? { ...profile, name } : profile)); return true; }}
                 onSetAvatar={() => true}

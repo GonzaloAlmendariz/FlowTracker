@@ -302,6 +302,9 @@ export interface ExpenseMovement extends MovementBase {
   /** El otro descuento de un pozo: el id de la transferencia con la que entró.
    *  Se registra y se elimina junto con ella. Opcional y sin migración. */
   juntaFeeOf?: string;
+  /** Los intereses y comisiones que se registraron con un pago de tarjeta o de
+   *  préstamo: el id de ese pago. Se eliminan con él. Opcional y sin migración. */
+  chargeOf?: string;
 }
 
 export interface TransferMovement extends MovementBase {
@@ -330,6 +333,9 @@ export interface TransferMovement extends MovementBase {
   /** Sólo en la casa: el ciclo cerrado cuyo saldo se pasó a Ahorro. Es dinero
    *  guardado, no un gasto del ciclo de su fecha. Opcional y sin migración. */
   saldoOf?: string;
+  /** Pago de préstamo que bajó la cuota: de cuánto a cuánto, y hasta qué fecha regía
+   *  la anterior. Si el pago se elimina, la cuota vuelve. Opcional y sin migración. */
+  loweredInstallment?: { fromMinor: Minor; toMinor: Minor; until?: string };
   /** Pago de una junta: la fecha de la cuota que cubre. Opcional y sin migración. */
   juntaDue?: string;
   /** Pozo de una junta: las cuotas que se descontaron de él y cuánto de cada una. */
