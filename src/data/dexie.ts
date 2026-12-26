@@ -24,8 +24,9 @@ const OWNED_PREFIX = /^(flow-catcher|flowtracker)\./; // our persistence keys on
 /* The account session and the one-shot codes (reset link, invitation) are not ledger
    data. Mirroring them made logout and a redeemed invitation come back on the next
    boot, and left the bearer token on disk after «no recordar». They stay out, and any
-   row an earlier build mirrored is purged on hydrate. */
-const NEVER_MIRRORED = /^flowtracker\.v3\.account(\.|$)/;
+   row an earlier build mirrored is purged on hydrate. Tampoco entra el registro a
+   medio escribir: el espejo lo repondría después de guardado o descartado. */
+const NEVER_MIRRORED = /^flowtracker\.v3\.(account|registro-pendiente)(\.|$)/;
 const OWNED = { test: (key: string) => OWNED_PREFIX.test(key) && !NEVER_MIRRORED.test(key) && key !== CLAVE_ESPEJO_POR_VACIAR };
 /** El libro se borró de este aparato a propósito y el espejo puede conservarlo. */
 export const CLAVE_ESPEJO_POR_VACIAR = "flowtracker.espejo-por-vaciar";

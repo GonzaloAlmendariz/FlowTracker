@@ -7,6 +7,7 @@ import { IconAdd, IconClose, IconDelete, IconDisclosure, IconInflow, IconMore, I
 import { refundNoticeState } from "../data/refundNotices";
 import { store } from "../state/useStore";
 import { addDays, nowTimeStep, todayISO } from "../data/dates";
+import { guardarPendiente, olvidarPendiente } from "../lib/registroPendiente";
 import { buildCategorySplits, INCOME_KIND_OPTIONS, customSplit, aportanteValido, tipoDeIngresoInicial, filaDeReparto, hayAlgoEscrito, notaPropia, restoDelReparto, type FilaDeReparto, isExtraordinaryKind, type DisplayCategory, type DisplayCategoryGroup, type DisplayTx, type LedgerOption, type MovementForm } from "../state/display";
 import type { ExpenseMovement, IncomeKind, PaymentMedium, ProfileDocument, Split } from "../data/model";
 import type { Refundable } from "../data/selectors";
@@ -190,9 +191,13 @@ export interface MovementDraft {
   date?: string;
   /** HH:MM, sólo si la persona la eligió. */
   time?: string;
+  /** Desde qué saldo guardado ese día ya estaba incluido, si se respondió; `null`, en ninguno. */
+  incluido?: number | null;
   tags?: string;
   /** Gasto propio, de la casa o a medias. Sin él, personal. */
   alcance?: Alcance;
+  /** Entre dos cuentas propias, o con la de la casa: `type` no cuenta. */
+  transfer?: { fromId: string; toId: string; amountTo?: string };
 }
 
 interface LecturaHecha { after: ReturnType<typeof afterExpense> | null; franja: Franja | null; fijoEncendido: boolean; cifras: CifraDespues[] }
@@ -471,6 +476,33 @@ function TransactionDialogBody({ leaving: closing = false, vez, draft, open, cat
   const huellaInicial = useRef("");
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { huellaInicial.current = huella; }, [apertura]);
+  /* Lo escrito en un registro nuevo sigue aquí si la app se recarga, el sistema la
+     cierra o la sesión vence. Cerrar el formulario, guardando o no, lo retira. */
+  const conPendiente = useRef(false);
+  useEffect(() => {
+    if (!open || leaving) {
+      if (conPendiente.current) { conPendiente.current = false; olvidarPendiente(); }
+      return;
+    }
+    if (initialMovement || !profileId || asContribution || refundOn || !hayAlgoEscrito(null, { description, amount })) {
+      if (conPendiente.current) { conPendiente.current = false; olvidarPendiente(); }
+      return;
+    }
+    conPendiente.current = true;
+    guardarPendiente(profileId, {
+      type, description, amount, alcance, behavior, tags,
+      ...(categoryId ? { categoryId } : {}),
+      ...(!paymentChosen ? {} : paymentMethod === "credit"
+        ? { cardId, cardCurrency, ...(installmentCount > 1 ? { installments: { count: installmentCount, interest: installmentInterest } } : {}) }
+        : { accountId }),
+      ...(instrumentId ? { instrumentId } : {}),
+      // Con su día: retomado mañana, un gasto de hoy no pasa a ser de mañana.
+      date, ...(time && !timeProposed ? { time } : {}), ...(incluido !== undefined ? { incluido } : {}),
+      ...(transferOn ? { transfer: { fromId, toId, amountTo } } : {})
+    });
+    // `submissionError`: si no se pudo guardar, lo escrito vuelve a quedar aquí.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, leaving, huella, paymentChosen, submissionError]);
   /* El cierre se lee por referencia: quien abre el diálogo suele pasar una
      función nueva en cada dibujo, y con ella en las dependencias el formulario
      volvía a cero en plena escritura (en la captura del teléfono bastaba con
@@ -557,6 +589,7 @@ function TransactionDialogBody({ leaving: closing = false, vez, draft, open, cat
       setType(draft.type);
       setDescription(draft.description ?? "");
       setAmount(draft.amount ?? "");
+      setIncluido(draft.incluido);
       if (draft.alcance && alcances.some(([value]) => value === draft.alcance)) { setAlcance(draft.alcance); setAlcanceElegido(true); }
       if (draft.categoryId) {
         setCategoryId(draft.categoryId);
@@ -582,6 +615,7 @@ function TransactionDialogBody({ leaving: closing = false, vez, draft, open, cat
       if (draft.date && draft.date !== todayISO()) { setDate(draft.date); setTime(""); }
       if (draft.time) { setTime(draft.time); setTimeProposed(false); }
       if (draft.tags) setTags(draft.tags);
+      if (draft.transfer) { setTransferOn(true); setFromId(draft.transfer.fromId); setToId(draft.transfer.toId); setAmountTo(draft.transfer.amountTo ?? ""); }
     }
     setErrors({});
     setSubmissionError(null);
@@ -1172,6 +1206,7 @@ function TransactionDialogBody({ leaving: closing = false, vez, draft, open, cat
       if (!date) faltas.date = "Elige una fecha.";
       setErrors(faltas);
       if (Object.keys(faltas).length) { focusFirstInvalid(formRef.current); return; }
+      olvidarPendiente();
       const failure = onSubmitTransfer!({ amountMinor: minor!, amountToMinor: received ?? undefined, fromId, toId, date, time: horaAGuardar, ...marcaDeSaldo, note: description.trim() || undefined, returnOf: devuelto?.linkId });
       if (failure) { setSubmissionError(failure); window.requestAnimationFrame(() => submissionErrorRef.current?.focus()); return; }
       setErrors({}); setSubmissionError(null);
@@ -1231,6 +1266,8 @@ function TransactionDialogBody({ leaving: closing = false, vez, draft, open, cat
     const aMedias = type === "expense" && alcance === "medias" && otro;
     /* A medias con alguien que ya no está en la casa: su parte se conserva. */
     const parteSuelta = !otro && initialMovement?.owedMinor != null ? Math.min(initialMovement.owedMinor, typedMinor ?? 0) : undefined;
+    /* Antes de guardar: cerrarse justo después no puede ofrecer lo ya registrado. */
+    olvidarPendiente();
     const saveError = onSubmit({ ...(removedVouchers.length ? { removedVouchers } : {}), description: description.trim(), amount, type, behavior: paga ? "fixed" : behavior, categoryId: selectedCategory, date, time: horaAGuardar, ...marcaDeSaldo, paymentMethod, accountId: selectedAccountId, cardId: selectedCardId, cardCurrency: paymentMethod === "credit" ? selectedCardCurrency : undefined, medium: medium || undefined, instrumentId: medioElegido || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined, refundOf: initialMovement?.refundOf, recurrence: "none", recurringRuleId: initialMovement?.recurringRuleId ?? paga, installmentCount: type === "expense" && paymentMethod === "credit" ? installmentCount : undefined, installmentInterest: type === "expense" && paymentMethod === "credit" ? installmentInterest : undefined, ...(aMedias
       ? { reimbursable: true, owedBy: aMedias.name, owedMinor: parteDelOtro }
       : { reimbursable: type === "expense" && !pagoPropio ? reimbursable : undefined, owedBy: type === "expense" && !pagoPropio && reimbursable ? owedBy.trim() : undefined, owedMinor: type === "expense" && !pagoPropio && reimbursable ? parteSuelta : undefined }), returnedTo: conDevolucion && recibida ? cuentaRecibida : undefined, returnNoticeTo: aMedias && conDevolucion && recibida && avisar ? avisable?.id : undefined, categorySplits: type === "expense" && !pagoPropio && categorySplits.length ? categorySplits : undefined, forHousehold: type === "expense" ? pagoPropio : undefined, shareMedium: type === "expense" && pagoPropio ? shareMedium : undefined, splitMode: type === "expense" && pagoPropio ? splitMode : undefined, splitAmounts: type === "expense" && pagoPropio && splitMode === "custom" ? splitAmounts : undefined, tags, quickCapture: short && !pagoPropio && !description.trim() });

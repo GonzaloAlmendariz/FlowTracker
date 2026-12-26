@@ -111,6 +111,40 @@ describe("un perfil que no cabe en la cuenta", () => {
   });
 });
 
+/** Sin espacio para ese perfil; devuelve cómo volver a tenerlo. */
+const llenarNavegador = () => {
+  const original = Almacen.prototype.setItem;
+  Almacen.prototype.setItem = function (k, v) {
+    if (k.includes(otro)) throw new DOMException("lleno", "QuotaExceededError");
+    original.call(this, k, v);
+  };
+  return () => { Almacen.prototype.setItem = original; };
+};
+
+describe("un perfil de la cuenta que no cabe en el navegador", () => {
+  it("se dice cuál es y por qué, y lo que se registra aquí se conserva", async () => {
+    servidor.noCabe.clear();
+    await account.syncNow();
+    const fila = servidor.docs.get(otro)!;
+    store.switchProfile(grande);
+    const nombre = store.getSnapshot().registry.profiles.find((p) => p.id === otro)!.name;
+    const [uno] = fila.document.movements as { id?: string }[];
+    servidor.docs.set(otro, { ...fila, revision: fila.revision + 1, updatedAt: fila.updatedAt + 1, document: { ...fila.document, movements: [...fila.document.movements, { ...uno, id: "mov-del-otro" }] } } as Fila);
+    const vaciar = llenarNavegador();
+    const antes = vivos();
+    try {
+      await account.syncNow();
+      expect(account.getSnapshot()).toMatchObject({ phase: "error" });
+      expect(account.getSnapshot().message).toBe(`No hay espacio en este navegador para "${nombre}". Los datos de tu cuenta se conservan y puedes verlos en otro aparato.`);
+      expect(store.getSnapshot().notice).toBeNull();
+      expect(vivos()).toBe(antes);
+      expect(servidor.docs.get(otro)!.document.movements).toHaveLength(fila.document.movements.length + 1);
+    } finally { vaciar(); }
+    await account.syncNow();
+    expect(store.documentOf(otro)!.movements.some((m) => m.id === "mov-del-otro")).toBe(true);
+  });
+});
+
 describe("volver a un día anterior", () => {
   it("lo borrado y ya sincronizado vuelve, y la siguiente sincronización no lo quita", async () => {
     servidor.copia = structuredClone(servidor.docs.get(grande)!.document);
