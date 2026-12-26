@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { statementMonthForDue, addMonths, dayInMonthOf, isValidISODate, localNoon, monthKeyOf, toISODate } from "../dates";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { statementMonthForDue, addMonths, dayInMonthOf, isValidISODate, localNoon, monthKeyOf, nowTimeHM, nowTimeStep, peruDateOf, peruTimeOf, todayISO, toISODate } from "../dates";
 
 describe("dates at local noon", () => {
   it("does not slip a day under a negative UTC offset", () => {
@@ -39,5 +39,26 @@ describe("statementMonthForDue", () => {
     // el 25 y cierra el 21, lo cobra el cierre de ese mismo mes.
     expect(statementMonthForDue("2026-10-25", 21)).toBe("2026-10");
     expect(statementMonthForDue("2026-10-15", 21)).toBe("2026-09");
+  });
+});
+
+describe("el día y la hora de un registro son del mismo lugar", () => {
+  const zona = process.env.TZ;
+  afterEach(() => {
+    vi.useRealTimers();
+    if (zona === undefined) delete process.env.TZ; else process.env.TZ = zona;
+  });
+
+  // 31 de diciembre, 11:58 p. m. en Lima: en Madrid ya es año nuevo y en Los Ángeles son las 8:58 p. m.
+  it.each(["America/Lima", "Europe/Madrid", "America/Los_Angeles", "Pacific/Auckland"])("con el aparato en %s", (tz) => {
+    process.env.TZ = tz;
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2027, 0, 1, 4, 58) });
+    expect([todayISO(), nowTimeHM(), nowTimeStep()]).toEqual(["2026-12-31", "23:58", "23:55"]);
+    vi.setSystemTime(Date.UTC(2027, 0, 1, 5, 3));
+    expect([todayISO(), nowTimeHM(), nowTimeStep()]).toEqual(["2027-01-01", "00:03", "00:00"]);
+  });
+
+  it("la de un instante guardado", () => {
+    expect([peruDateOf(Date.UTC(2026, 11, 23, 0, 30)), peruTimeOf(Date.UTC(2026, 11, 23, 0, 30))]).toEqual(["2026-12-22", "19:30"]);
   });
 });

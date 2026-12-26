@@ -6,7 +6,7 @@
  * parecen de verdad: mismo monto, con un día de diferencia a lo más, anotados
  * por personas distintas y en la misma categoría o con la misma nota. */
 import { daysBetween, isWithinRange, type FinancialMonthRange } from "./dates";
-import type { ExpenseMovement, ProfileDocument } from "./model";
+import type { ExpenseMovement, ProfileDocument, TransferMovement } from "./model";
 import { isLive, movementCurrency } from "./selectors";
 
 export interface GastoRepetido { primero: ExpenseMovement; segundo: ExpenseMovement }
@@ -41,4 +41,26 @@ export function gastosRepetidos(doc: ProfileDocument, range: Pick<FinancialMonth
     }
   }
   return pares.sort((a, b) => (a.primero.date < b.primero.date ? 1 : -1));
+}
+
+export interface AporteRepetido { primero: TransferMovement; segundo: TransferMovement }
+
+/** El mismo aporte, anotado por quien lo hizo y por la otra persona: misma
+ *  persona, mismo monto y un día de diferencia a lo más. La casa no sabe quién
+ *  anotó cada uno, así que también aparecen dos aportes iguales de verdad: se
+ *  pregunta una vez y ninguno se retira solo. */
+export function aportesRepetidos(doc: ProfileDocument, range: Pick<FinancialMonthRange, "startDate" | "endDate">, commonId: string | undefined, profileId: string | undefined): AporteRepetido[] {
+  if (!commonId || !profileId) return [];
+  const suyos = doc.movements
+    .filter((m): m is TransferMovement => m.kind === "transfer" && isLive(m) && m.to.id === commonId && m.from.profileId === profileId && isWithinRange(m.date, range))
+    .sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1));
+  const usados = new Set<string>();
+  return suyos.flatMap((primero, i) => {
+    if (usados.has(primero.id)) return [];
+    const segundo = suyos.slice(i + 1).find((m) => !usados.has(m.id) && m.amountMinor === primero.amountMinor && Math.abs(daysBetween(primero.date, m.date)) <= 1
+      && !m.distinctFrom?.includes(primero.id) && !primero.distinctFrom?.includes(m.id));
+    if (!segundo) return [];
+    usados.add(primero.id); usados.add(segundo.id);
+    return [{ primero, segundo }];
+  });
 }

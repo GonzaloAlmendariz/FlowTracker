@@ -6,7 +6,7 @@ import { loadSession } from "../account/session";
 import { IconAdd, IconClose, IconDelete, IconDisclosure, IconInflow, IconMore, IconOutflow, IconRecurring, IconRefund, IconTransfer } from "../visual-kit/icons";
 import { refundNoticeState } from "../data/refundNotices";
 import { store } from "../state/useStore";
-import { addDays, todayISO } from "../data/dates";
+import { addDays, nowTimeStep, todayISO } from "../data/dates";
 import { buildCategorySplits, INCOME_KIND_OPTIONS, customSplit, aportanteValido, tipoDeIngresoInicial, filaDeReparto, hayAlgoEscrito, notaPropia, restoDelReparto, type FilaDeReparto, isExtraordinaryKind, type DisplayCategory, type DisplayCategoryGroup, type DisplayTx, type LedgerOption, type MovementForm } from "../state/display";
 import type { ExpenseMovement, IncomeKind, PaymentMedium, ProfileDocument, Split } from "../data/model";
 import type { Refundable } from "../data/selectors";
@@ -153,11 +153,6 @@ type Alcance = "personal" | "casa" | "medias";
 type CategoryTransition = "none" | "pointer" | "keyboard";
 
 const UNGROUPED_CATEGORY_GROUP_ID = "__ungrouped";
-/** La hora de ahora en pasos de 5 minutos, como la ofrece el selector. */
-const horaDeAhora = (): string => {
-  const now = new Date();
-  return `${String(now.getHours()).padStart(2, "0")}:${String(Math.floor(now.getMinutes() / 5) * 5).padStart(2, "0")}`;
-};
 // Plans issuers actually offer here; "sin intereses" promos are usually 3, 6 or 12.
 const FORMAS_A_LA_VISTA = 5;
 /** Lo que tarda en leerse el gasto después de la última tecla. */
@@ -536,7 +531,7 @@ function TransactionDialogBody({ leaving: closing = false, vez, draft, open, cat
     setIncomeKind(initialMovement?.incomeKind ?? "otro");
     setIncomeKindChosen(Boolean(initialMovement));
     setDate(initialMovement?.date ?? todayISO());
-    setTime(initialMovement ? initialMovement.time ?? "" : horaDeAhora());
+    setTime(initialMovement ? initialMovement.time ?? "" : nowTimeStep());
     setTimeProposed(!initialMovement);
     if (!initialMovement && draft) {
       setType(draft.type);
@@ -896,7 +891,7 @@ function TransactionDialogBody({ leaving: closing = false, vez, draft, open, cat
     setDate(value);
     clearError("date");
     // Una hora inventada para otro día sería peor que ninguna.
-    if (timeProposed) setTime(value === todayISO() ? horaDeAhora() : "");
+    if (timeProposed) setTime(value === todayISO() ? nowTimeStep() : "");
   };
   /* La fila de la forma de pago: en todo movimiento NUEVO (corto o entero),
      gasto o ingreso. Al editar sigue el selector, que ya trae la suya. */

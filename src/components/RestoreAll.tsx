@@ -2,8 +2,9 @@
  * la vuelta a los datos anteriores, disponible unos días en este aparato. */
 import { useEffect, useMemo, useState } from "react";
 import { dayMonthLabel } from "../data/format";
-import { restoreReview } from "../state/restoreReview";
+import { respaldoAjeno, restoreReview } from "../state/restoreReview";
 import { onPreviousStateChange, previousStates, previousStateUntil, savePreviousState, PREVIOUS_STATE_DAYS, type PreviousState } from "../state/previousState";
+import { account } from "../account/controller";
 import type { RestorePlan } from "../state/store";
 import { store } from "../state/useStore";
 import { IconRestore } from "../visual-kit/icons";
@@ -46,6 +47,7 @@ export function RestoreReviewSheet({ request, onRestore, onClose }: {
     if (!shown) return [];
     return restoreReview(shown.plan, store.getSnapshot().registry, (id) => store.documentOf(id) ?? undefined);
   }, [shown]);
+  const ajeno = useMemo(() => shown && respaldoAjeno(shown.plan, store.getSnapshot().registry, (id) => store.documentOf(id) ?? undefined), [shown]);
   if (!shown) return null;
 
   const { plan, title } = shown;
@@ -74,6 +76,7 @@ export function RestoreReviewSheet({ request, onRestore, onClose }: {
   return (
     <DetailSheet open={request !== null} title={title} onClose={onClose}>
       <div className="restore-review">
+        {ajeno && <p className="form-error" role="alert">Este respaldo es de otro perfil personal: {ajeno.de}. Reemplaza los datos de {ajeno.aqui}{account.hasSession() ? ", también en la cuenta abierta" : ""}.</p>}
         <ul className="restore-review-rows" aria-label="Contenido del respaldo">
           {filas.map((fila) => (
             <li key={fila.id}>
@@ -86,7 +89,7 @@ export function RestoreReviewSheet({ request, onRestore, onClose }: {
         {!sinCopia && <p className="day-return-note">Los datos actuales quedan guardados {PREVIOUS_STATE_DAYS} días en este aparato.{filas.some((fila) => fila.changesHouse) ? " El cambio llega a quienes comparten la casa." : ""}</p>}
         {error && <p className="form-error" role="alert">{error}</p>}
         <HojaPie>
-          <button className="button-primary" type="button" disabled={guardando} onClick={() => void restaurar()}>{sinCopia ? "Restaurar sin copia" : n === 1 ? "Restaurar 1 perfil" : `Restaurar ${n} perfiles`}</button>
+          <button className="button-primary" type="button" disabled={guardando} onClick={() => void restaurar()}>{sinCopia ? "Restaurar sin copia" : ajeno ? `Restaurar el respaldo de ${ajeno.de}` : n === 1 ? "Restaurar 1 perfil" : `Restaurar ${n} perfiles`}</button>
           <button className="button-secondary" type="button" onClick={onClose}>Cancelar</button>
         </HojaPie>
       </div>
