@@ -165,8 +165,8 @@ export type Checkpoint = { date: string; at: number };
 /** Lo que un punto de partida ya resume: todo lo fechado antes, y lo del mismo
  *  día que se registró antes de declararlo o que la persona dijo que ya estaba
  *  descontado (`inBalance`). */
-export const absorbedBy = (m: Pick<Movement, "date" | "createdAt" | "inBalance">, cp: Checkpoint): boolean =>
-  compareISO(m.date, cp.date) < 0 || (m.date === cp.date && ((m.createdAt ?? 0) <= cp.at || m.inBalance === true));
+export const absorbedBy = (m: Pick<Movement, "date" | "createdAt" | "inBalance" | "inBalanceFrom">, cp: Checkpoint): boolean =>
+  compareISO(m.date, cp.date) < 0 || (m.date === cp.date && ((m.createdAt ?? 0) <= cp.at || (m.inBalance === true && cp.at >= (m.inBalanceFrom ?? 0))));
 
 export const sortedCheckpoints = <T extends Checkpoint>(list: readonly T[] | undefined): T[] =>
   [...(list ?? [])].sort((a, b) => compareISO(a.date, b.date) || a.at - b.at);

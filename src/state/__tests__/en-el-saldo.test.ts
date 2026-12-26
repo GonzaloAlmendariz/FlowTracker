@@ -2,7 +2,7 @@
  * si ese saldo ya lo incluía, no se resta otra vez. Datos inventados. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FlowStore } from "../store";
-import { savedAccountFor } from "../savedBalance";
+import { horasDistintas, marcaDelSaldo, savedAccountFor } from "../savedBalance";
 import { MemoryAdapter } from "../../data/repository";
 import type { MovementInput } from "../../data/validate";
 import { accountBalance, goalReserved, loanBalance, totals } from "../../data/selectors";
@@ -55,6 +55,24 @@ describe("incluido en el saldo guardado", () => {
     expect([saldo(s), goalReserved(doc(s), "g")]).toEqual([150_000, 160_000]);
     expect(s.withdrawSavings("g", 10_000, { accountId: "sueldo", date: HOY, purchase: false, inBalance: true })).toBe(true);
     expect([saldo(s), goalReserved(doc(s), "g")]).toEqual([150_000, 150_000]);
+  });
+
+  it("una transferencia entre dos saldos guardados a distinta hora baja solo el que se guardó antes", () => {
+    const s = libro(); // «sueldo» se guardó a las 14:00 UTC; «ahorros», a las 17:00.
+    s.upsertAccount({ id: "ahorros", name: "Ahorros", currency: "PEN", openingBalanceMinor: 10_000, openingAsOf: "2026-06-01" });
+    expect(s.retakeFrom({ accounts: [{ id: "ahorros", balanceMinor: 70_000 }] })).toBe(true);
+    vi.setSystemTime(new Date(`${HOY}T18:00:00Z`));
+    const horas = horasDistintas(["sueldo", "ahorros"].map((id) => savedAccountFor(doc(s), id, HOY)!.at));
+    const mover = (primero: number | undefined) => ({ kind: "transfer" as const, amountMinor: 20_000, date: HOY, from: { kind: "account" as const, id: "sueldo" }, to: { kind: "account" as const, id: "ahorros" }, ...marcaDelSaldo(horas, primero) });
+    const saldos = () => [saldo(s), accountBalance(doc(s), "ahorros", HOY)];
+    expect(horas).toHaveLength(2);
+    expect(s.addMovement(mover(horas[1]))).toBeTruthy();
+    expect(saldos()).toEqual([130_000, 70_000]);
+    const id = doc(s).movements[0]!.id;
+    expect(s.editMovement(id, { ...mover(horas[0]), inBalanceFrom: undefined })).toBe(true);
+    expect(saldos()).toEqual([150_000, 70_000]);
+    expect(s.editMovement(id, { ...mover(undefined), inBalance: undefined, inBalanceFrom: undefined })).toBe(true);
+    expect(saldos()).toEqual([130_000, 90_000]);
   });
 
   it("solo pregunta con la fecha del saldo, y calla ante lo que ya se contó en él", () => {

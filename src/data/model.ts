@@ -224,6 +224,9 @@ interface MovementBase extends Versioned {
   insteadOf?: string[];
   /** El pago ya estaba descontado en los saldos guardados ese mismo día. */
   inBalance?: boolean;
+  /** Entre dos cuentas propias con saldos guardados a distinta hora: desde cuál de
+   *  esos saldos (`Checkpoint.at`) ya estaba incluido. Ausente: en todos los del día. */
+  inBalanceFrom?: number;
   createdAt: number;
 }
 

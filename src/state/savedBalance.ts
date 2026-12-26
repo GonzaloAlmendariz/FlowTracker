@@ -43,6 +43,15 @@ export function openingAlreadyHas(doc: ProfileDocument, accountId: string, date:
 /** La hora de un saldo guardado, HH:MM, para compararla con la de un movimiento. */
 export const horaDelSaldo = (at: number): string => { const d = new Date(at); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 
+/** Los saldos guardados a distinta hora, del más antiguo al más nuevo: uno por minuto. */
+export const horasDistintas = (horas: readonly number[]): number[] =>
+  [...horas].sort((a, b) => a - b).filter((at, i, todas) => i === 0 || horaDelSaldo(at) !== horaDelSaldo(todas[i - 1]!));
+
+/** Qué se guarda según el primer saldo que ya incluía el movimiento. Lo incluido en
+ *  un saldo lo está también en los que se guardaron después. */
+export const marcaDelSaldo = (horas: readonly number[], primero: number | undefined): { inBalance: boolean; inBalanceFrom?: number } =>
+  primero == null ? { inBalance: false } : { inBalance: true, ...(horas.some((at) => at < primero) ? { inBalanceFrom: primero } : {}) };
+
 export interface SavedAccount { name: string; date: string; at: number; sameDay: boolean }
 /** El último saldo guardado de una cuenta, si alcanza a un movimiento de esa fecha.
  *  Con otra fecha posterior al saldo, o ya contado en él (`createdAt`), no hay nada que decir. */

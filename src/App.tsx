@@ -1053,7 +1053,7 @@ export default function App() {
     const input = {
       kind: "transfer" as const, amountMinor: form.amountMinor, amountToMinor: form.amountToMinor, date: form.date, time: form.time, note: form.note,
       from: { kind: "account" as const, id: form.fromId }, to: { kind: "account" as const, id: form.toId },
-      ...("inBalance" in form ? { inBalance: form.inBalance || undefined } : {})
+      ...("inBalance" in form ? { inBalance: form.inBalance || undefined, inBalanceFrom: form.inBalanceFrom } : {})
     };
     const casa = editing ? undefined : store.houseTransfer(store.getSnapshot().document.profileId);
     const devolucion = casa && form.fromId === casa.account.id;

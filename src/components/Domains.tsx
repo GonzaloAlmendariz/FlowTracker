@@ -725,7 +725,7 @@ function MoveMoneyForm({ doc, onDone }: { doc: ProfileDocument; onDone: () => vo
       return;
     }
     const validMinor = minor ?? 0;
-    const saved = store.addMovement({ kind: "transfer", amountMinor: validMinor, amountToMinor: receivedMinor ?? undefined, date: todayISO(), from: { kind: "account", id: from }, to: { kind: "account", id: to }, ...(enSaldo.inBalance ? { inBalance: true } : {}) });
+    const saved = store.addMovement({ kind: "transfer", amountMinor: validMinor, amountToMinor: receivedMinor ?? undefined, date: todayISO(), from: { kind: "account", id: from }, to: { kind: "account", id: to }, ...(enSaldo.inBalance ? { inBalance: true, inBalanceFrom: enSaldo.inBalanceFrom } : {}) });
     if (!saved) {
       setErrors({ amount: store.getSnapshot().notice?.message ?? "No se pudo registrar la transferencia." });
       return;

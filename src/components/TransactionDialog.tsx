@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useAtras } from "../lib/atras";
 import { useAnotarHoja } from "../lib/hojaAbierta";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
@@ -30,7 +30,7 @@ import { categoriasALaVista, conMoneda, medioAlGuardar, opcionesDeCuotas, paymen
 import { Glifo } from "./Glifo";
 import { MarcaCategoria } from "./MarcaCategoria";
 import { esMedioPropio, idDelMedioPropio, type MediosPropios } from "../state/mediosPropios";
-import { horaDelSaldo, savedAccountFor } from "../state/savedBalance";
+import { horaDelSaldo, horasDistintas, marcaDelSaldo, savedAccountFor } from "../state/savedBalance";
 import { deviceOwnerId } from "../data/ownership";
 import { horaDe } from "../lib/cuando";
 import type { DepositChange } from "../data/houseCycle";
@@ -140,7 +140,7 @@ interface TransactionDialogProps {
 /** Opción de la lista de gastos por devolver que no apunta a ninguno. */
 const SIN_GASTO = "sin-gasto";
 
-export interface TransferForm { amountMinor: number; amountToMinor?: number; fromId: string; toId: string; date: string; time?: string; note?: string; /** El gasto de la casa que se devuelve. */ returnOf?: string; /** El saldo guardado ese día ya la incluye. Ausente: no se preguntó. */ inBalance?: boolean }
+export interface TransferForm { amountMinor: number; amountToMinor?: number; fromId: string; toId: string; date: string; time?: string; note?: string; /** El gasto de la casa que se devuelve. */ returnOf?: string; /** El saldo guardado ese día ya la incluye. Ausente: no se preguntó. */ inBalance?: boolean; inBalanceFrom?: number }
 
 /** `accountId` ausente: vuelve a la tarjeta con que se pagó. */
 export interface RefundForm { movementId: string; accountId?: string; amountMinor: number; date: string; time?: string; note?: string; /** Quién lo devolvió. */ refundBy?: string; /** El contacto a quien se le avisa. */ noticeTo?: string; /** El gasto de la casa que devuelve la cuenta común. */ returnOf?: string }
@@ -163,15 +163,15 @@ const REPOSO_MS = 350;
 
 /** El saldo guardado ese día en las cuentas del movimiento, si hay algo que
  *  preguntar. Desde la casa se busca en el perfil de quien usa este aparato. */
-const saldoDelDia = (accountIds: readonly string[], date: string, movementId?: string): { at: number; yaDicho: boolean } | undefined => {
+const saldoDelDia = (accountIds: readonly string[], date: string, movementId?: string): { horas: number[]; desde: number | null } | undefined => {
   const { document: abierto, registry } = store.getSnapshot();
   const previo = movementId ? abierto.movements.find((movement) => movement.id === movementId) : undefined;
-  const horas = accountIds.flatMap((accountId) => {
+  const horas = horasDistintas(accountIds.flatMap((accountId) => {
     const book = esMedioPropio(accountId) ? store.documentOf(deviceOwnerId(registry) ?? "") : abierto;
     const saved = book && savedAccountFor(book, idDelMedioPropio(accountId), date, previo && !previo.inBalance ? previo.createdAt : undefined);
     return saved?.sameDay ? [saved.at] : [];
-  });
-  return horas.length ? { at: Math.max(...horas), yaDicho: previo?.inBalance === true } : undefined;
+  }));
+  return horas.length ? { horas, desde: previo?.inBalance ? previo.inBalanceFrom ?? 0 : null } : undefined;
 };
 
 export interface MovementDraft {
@@ -369,7 +369,8 @@ function TransactionDialogBody({ leaving: closing = false, vez, draft, open, cat
      ninguna: al cambiar la fecha, la propuesta se va. */
   const [timeProposed, setTimeProposed] = useState(false);
   /** Si el saldo guardado ese día ya lo incluía; sin tocar, lo dice la hora. */
-  const [incluido, setIncluido] = useState<boolean>();
+  /* Desde qué saldo guardado ya estaba incluido. `null`: en ninguno. */
+  const [incluido, setIncluido] = useState<number | null>();
   /* La forma de pago se elige cada vez (Gonzalo, 2026-12-13: «La elijo cada
      vez»): un movimiento nuevo no la trae puesta y no se guarda sin un toque. */
   const [paymentChosen, setPaymentChosen] = useState(false);
@@ -457,7 +458,7 @@ function TransactionDialogBody({ leaving: closing = false, vez, draft, open, cat
      el monto. `apertura` cambia en el mismo cuadro en que el formulario queda
      con sus valores iniciales, y ahí se guarda la huella. */
   const huella = JSON.stringify([type, description.trim(), parseMoneyToMinor(amount, selectedCurrency) ?? amount.trim(), categoryId, behavior, paymentMethod,
-    paymentMethod === "credit" ? [cardId, cardCurrency, installmentCount, installmentInterest.trim()] : accountId, instrumentId, incomeKindChosen ? incomeKind : "", date, time, incluido ?? "",
+    paymentMethod === "credit" ? [cardId, cardCurrency, installmentCount, installmentInterest.trim()] : accountId, instrumentId, incomeKindChosen ? incomeKind : "", date, time, String(incluido),
     tags.trim(), reimbursable, owedBy.trim(), alcance, recibida, cuentaDevolucion, categorySplits.map((row) => [row.categoryId, row.amount.trim()]), splitMode, splitAmounts, transferOn ? [fromId, toId, amountTo.trim(), returnOf, refundOn, refundOf, parcial, origen, origenOtro.trim(), avisar] : ""]);
   /* El efecto del gasto se lee cuando la persona deja de escribir. */
   const [asentada, setAsentada] = useState("");
@@ -931,8 +932,14 @@ function TransactionDialogBody({ leaving: closing = false, vez, draft, open, cat
     : type === "income" ? [selectedAccountId] : paymentMethod === "debit" ? [selectedAccountId] : [];
   const guardado = open && (transferOn || !paymentMissing) ? saldoDelDia(cuentasDelMovimiento, date, initialMovement?.id) : undefined;
   const horaDicha = time && !timeProposed && time !== initialMovement?.time ? time : undefined;
-  const pudoIncluirse = guardado != null && (!horaDicha || horaDicha <= horaDelSaldo(guardado.at));
-  const enElSaldo = pudoIncluirse && (incluido ?? (horaDicha != null || guardado.yaDicho));
+  const saldosPosibles = guardado?.horas.filter((at) => !horaDicha || horaDicha <= horaDelSaldo(at)) ?? [];
+  const desdeSaldo = incluido !== undefined ? incluido : horaDicha ? saldosPosibles[0] ?? null : guardado?.desde ?? null;
+  const primerSaldo = saldosPosibles.find((at) => desdeSaldo != null && at >= desdeSaldo);
+  const enElSaldo = primerSaldo != null;
+  const marcaDeSaldo = guardado ? marcaDelSaldo(guardado.horas, primerSaldo) : {};
+  /* La hora puesta sola, o una posterior al saldo que la persona acaba de marcar, lo
+     contradice y no se guarda. La que ya tenía el movimiento se conserva. */
+  const horaAGuardar = enElSaldo && (timeProposed || (incluido != null && time > horaDelSaldo(primerSaldo))) ? undefined : time || undefined;
   const selectedPaymentKey = paymentMissing ? ""
     : type === "expense" && paymentMethod === "credit" ? `card:${selectedCardId}:${selectedCardCurrency}`
     : type === "expense" && instrumentId && choices.some((choice) => choice.key === `medio:${instrumentId}`) ? `medio:${instrumentId}`
@@ -1165,7 +1172,7 @@ function TransactionDialogBody({ leaving: closing = false, vez, draft, open, cat
       if (!date) faltas.date = "Elige una fecha.";
       setErrors(faltas);
       if (Object.keys(faltas).length) { focusFirstInvalid(formRef.current); return; }
-      const failure = onSubmitTransfer!({ amountMinor: minor!, amountToMinor: received ?? undefined, fromId, toId, date, time: enElSaldo && !horaDicha ? undefined : time || undefined, ...(guardado ? { inBalance: enElSaldo } : {}), note: description.trim() || undefined, returnOf: devuelto?.linkId });
+      const failure = onSubmitTransfer!({ amountMinor: minor!, amountToMinor: received ?? undefined, fromId, toId, date, time: horaAGuardar, ...marcaDeSaldo, note: description.trim() || undefined, returnOf: devuelto?.linkId });
       if (failure) { setSubmissionError(failure); window.requestAnimationFrame(() => submissionErrorRef.current?.focus()); return; }
       setErrors({}); setSubmissionError(null);
       setSaved(true);
@@ -1224,7 +1231,7 @@ function TransactionDialogBody({ leaving: closing = false, vez, draft, open, cat
     const aMedias = type === "expense" && alcance === "medias" && otro;
     /* A medias con alguien que ya no está en la casa: su parte se conserva. */
     const parteSuelta = !otro && initialMovement?.owedMinor != null ? Math.min(initialMovement.owedMinor, typedMinor ?? 0) : undefined;
-    const saveError = onSubmit({ ...(removedVouchers.length ? { removedVouchers } : {}), description: description.trim(), amount, type, behavior: paga ? "fixed" : behavior, categoryId: selectedCategory, date, time: enElSaldo && !horaDicha ? undefined : time || undefined, ...(guardado ? { inBalance: enElSaldo } : {}), paymentMethod, accountId: selectedAccountId, cardId: selectedCardId, cardCurrency: paymentMethod === "credit" ? selectedCardCurrency : undefined, medium: medium || undefined, instrumentId: medioElegido || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined, refundOf: initialMovement?.refundOf, recurrence: "none", recurringRuleId: initialMovement?.recurringRuleId ?? paga, installmentCount: type === "expense" && paymentMethod === "credit" ? installmentCount : undefined, installmentInterest: type === "expense" && paymentMethod === "credit" ? installmentInterest : undefined, ...(aMedias
+    const saveError = onSubmit({ ...(removedVouchers.length ? { removedVouchers } : {}), description: description.trim(), amount, type, behavior: paga ? "fixed" : behavior, categoryId: selectedCategory, date, time: horaAGuardar, ...marcaDeSaldo, paymentMethod, accountId: selectedAccountId, cardId: selectedCardId, cardCurrency: paymentMethod === "credit" ? selectedCardCurrency : undefined, medium: medium || undefined, instrumentId: medioElegido || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined, refundOf: initialMovement?.refundOf, recurrence: "none", recurringRuleId: initialMovement?.recurringRuleId ?? paga, installmentCount: type === "expense" && paymentMethod === "credit" ? installmentCount : undefined, installmentInterest: type === "expense" && paymentMethod === "credit" ? installmentInterest : undefined, ...(aMedias
       ? { reimbursable: true, owedBy: aMedias.name, owedMinor: parteDelOtro }
       : { reimbursable: type === "expense" && !pagoPropio ? reimbursable : undefined, owedBy: type === "expense" && !pagoPropio && reimbursable ? owedBy.trim() : undefined, owedMinor: type === "expense" && !pagoPropio && reimbursable ? parteSuelta : undefined }), returnedTo: conDevolucion && recibida ? cuentaRecibida : undefined, returnNoticeTo: aMedias && conDevolucion && recibida && avisar ? avisable?.id : undefined, categorySplits: type === "expense" && !pagoPropio && categorySplits.length ? categorySplits : undefined, forHousehold: type === "expense" ? pagoPropio : undefined, shareMedium: type === "expense" && pagoPropio ? shareMedium : undefined, splitMode: type === "expense" && pagoPropio ? splitMode : undefined, splitAmounts: type === "expense" && pagoPropio && splitMode === "custom" ? splitAmounts : undefined, tags, quickCapture: short && !pagoPropio && !description.trim() });
     if (saveError) {
@@ -1407,7 +1414,10 @@ function TransactionDialogBody({ leaving: closing = false, vez, draft, open, cat
       <ToqueIPhone />
     </button>
   );
-  const filaDelSaldo = pudoIncluirse && interruptor(`Incluido en el saldo ${/^1:/.test(horaDe(guardado!.at)) ? "de la" : "de las"} ${horaDe(guardado!.at)}`, enElSaldo, () => setIncluido(!enElSaldo));
+  const filaDelSaldo = saldosPosibles.length > 0 && saldosPosibles.map((at, i) => {
+    const puesto = enElSaldo && at >= primerSaldo;
+    return <Fragment key={at}>{interruptor(`Incluido en el saldo ${/^1:/.test(horaDe(at)) ? "de la" : "de las"} ${horaDe(at)}`, puesto, () => setIncluido(puesto ? saldosPosibles[i + 1] ?? null : at))}</Fragment>;
+  });
   /* Total o parcial y de quién viene. Escribir un monto menor también lo hace parcial. */
   const alcanceReembolso = reembolsado && (
     <div className="registro-lista">
