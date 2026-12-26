@@ -52,16 +52,29 @@ function altaEnLaCasa<T extends Versioned>(x: T, y: T): T | undefined {
   return deLaCasa.deletedAt == null ? deLaCasa : undefined;
 }
 
+/** Los dos valores se escriben igual, con las claves en el mismo orden. */
+function identico(x: unknown, y: unknown): boolean {
+  if (x === y) return true;
+  if (typeof x !== "object" || typeof y !== "object" || !x || !y || Array.isArray(x) !== Array.isArray(y)) return false;
+  const [a, b] = [x as Record<string, unknown>, y as Record<string, unknown>];
+  const [clavesA, clavesB] = [Object.keys(a), Object.keys(b)];
+  return clavesA.length === clavesB.length && clavesA.every((clave, i) => clave === clavesB[i] && identico(a[clave], b[clave]));
+}
+
 // Merge two lists of versioned records by id under the total order above — field by field
 // when the records say when each field was written (`camposMarcados.ts`). Tombstones
 // are retained (never resurrected) so a delete on one device propagates.
+// What did not change keeps its identity —the row and the whole list— so the screens do not
+// recompute everything when one expense arrives from the other device.
 export function mergeById<T extends Versioned>(local: T[], remote: T[]): T[] {
   const winner = new Map<string, T>();
   for (const rec of [...sinRepetir(local), ...sinRepetir(remote)]) {
     const cur = winner.get(rec.id);
-    winner.set(rec.id, cur ? altaEnLaCasa(cur, rec) ?? fundirRegistro(cur, rec, better) : rec);
+    const fundido = cur ? altaEnLaCasa(cur, rec) ?? fundirRegistro(cur, rec, better) : rec;
+    winner.set(rec.id, cur && identico(cur, fundido) ? cur : fundido);
   }
-  return [...winner.values()];
+  const fundidos = [...winner.values()];
+  return fundidos.length === local.length && fundidos.every((rec, i) => rec === local[i]) ? local : fundidos;
 }
 
 /** Preferencias que NO viajan: son de este aparato, no del documento.
@@ -173,6 +186,7 @@ export const MAX_CLOCK_SKEW_MS = 5 * 60 * 1000;
    —así la fusión sigue siendo conmutativa— y lo fundido guarda la marca
    acotada, de modo que una edición posterior vuelve a ganar. */
 function acotarMarcas<T extends Versioned>(records: T[], tope: number): T[] {
+  if (records.every((record) => record.updatedAt <= tope && (record.deletedAt == null || record.deletedAt <= tope))) return records;
   return records.map((record) => {
     if (record.updatedAt <= tope && (record.deletedAt == null || record.deletedAt <= tope)) return record;
     return {

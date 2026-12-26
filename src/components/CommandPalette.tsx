@@ -6,10 +6,12 @@
  * escribirlo. El filtro es propio y no el de `cmdk`: busca palabra por palabra
  * y sin tildes, igual que Movimientos. */
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import * as Dialog from "@radix-ui/react-dialog";
 import { Command } from "cmdk";
 import { parseQuickLine, type QuickLineContext } from "../lib/quickLine";
 import { useAtras } from "../lib/atras";
+import { useSalida } from "../lib/salida";
 import { formatMoney, parseMoneyToMinor } from "../data/money";
 import { dayMonthLabel } from "../data/format";
 import type { MovementDraft } from "./TransactionDialog";
@@ -240,17 +242,8 @@ export function CommandPalette({ open, onOpenChange, onNavigate, onAdd, onSearch
   const [marcado, setMarcado] = useState({ search: "", value: "" });
   const value = marcado.search === search && marcado.value ? marcado.value : primero;
   return (
-    <Command.Dialog
-      value={value}
-      onValueChange={(next) => setMarcado({ search, value: next })}
-      open={open}
-      onOpenChange={onOpenChange}
-      label="Buscar"
-      overlayClassName="cmdk-overlay"
-      contentClassName="cmdk-content"
-      shouldFilter={false}
-      loop
-    >
+    <Ventana open={open} onOpenChange={onOpenChange}>
+    <Command value={value} onValueChange={(next) => setMarcado({ search, value: next })} label="Buscar" shouldFilter={false} loop>
       <div className="cmdk-inputwrap">
         <IconSearch size={17} aria-hidden="true" />
         <Command.Input className="cmdk-input" placeholder="Buscar en toda la app" autoFocus value={search} onValueChange={setSearch} />
@@ -282,7 +275,44 @@ export function CommandPalette({ open, onOpenChange, onNavigate, onAdd, onSearch
         {onDraft && <span>Registro rápido: <b>taxi 12.50 yape</b></span>}
         <span className="cmdk-teclas" aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd> navegar <kbd>↵</kbd> abrir <kbd>esc</kbd> cerrar</span>
       </footer>
-    </Command.Dialog>
+    </Command>
+    </Ventana>
+  );
+}
+
+/* La ventana de `cmdk` apaga los toques, el desplazamiento y la lectura de todo lo de
+   atrás cambiando `body`, y con eso el navegador vuelve a calcular el estilo de la página
+   entera al abrir y al cerrar. Aquí el velo cubre la pantalla y detiene los toques y la
+   rueda; el foco se queda adentro y `aria-modal` aparta lo demás del lector de pantalla. */
+function Ventana({ open, onOpenChange, children }: { open: boolean; onOpenChange: (open: boolean) => void; children: ReactNode }) {
+  const { shown, leaving } = useSalida(open, 150);
+  const velo = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const quieta = (event: Event) => {
+      /* Con dos dedos se amplía la pantalla, no se desplaza. */
+      if ("touches" in event && (event as TouchEvent).touches.length > 1) return;
+      const lista = event.target instanceof Element ? event.target.closest(".cmdk-list") : null;
+      if (!lista || lista.scrollHeight <= lista.clientHeight) event.preventDefault();
+    };
+    const capas = [velo.current, panel.current];
+    for (const capa of capas) for (const tipo of ["wheel", "touchmove"]) capa?.addEventListener(tipo, quieta, { passive: false });
+    return () => { for (const capa of capas) for (const tipo of ["wheel", "touchmove"]) capa?.removeEventListener(tipo, quieta); };
+  }, [open]);
+  return (
+    <Dialog.Root open={open} onOpenChange={onOpenChange} modal={false}>
+      <Dialog.Portal forceMount>
+        {shown && <div ref={velo} className="cmdk-overlay" data-state={leaving ? "closed" : "open"} aria-hidden="true" />}
+      </Dialog.Portal>
+      <Dialog.Portal>
+        <Dialog.Content ref={panel} className="cmdk-content" aria-label="Buscar" aria-modal="true" aria-describedby={undefined}
+          onKeyDown={(event) => { if (event.key === "PageDown" || event.key === "PageUp") event.preventDefault(); }}
+          onFocusOutside={(event) => event.preventDefault()}>
+          {children}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }
 
