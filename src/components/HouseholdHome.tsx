@@ -7,6 +7,7 @@
  *
  * La voz sigue siendo la de la casa: la plata compartida se cuenta como APORTE,
  * nunca como deuda entre ellos («falta aportar», no «debe»). */
+import { publishAviso } from "../account/session";
 import { useState } from "react";
 import type { ProfileDocument } from "../data/model";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
@@ -447,7 +448,7 @@ export function HouseholdContributionsView({ members, currency, funding, contrib
               {members.map((member) => (
                 <button key={member.id} type="button" className="drawer-row"
                   aria-label={`Registrar el ingreso del ${dayMonthLabel(item.date)} por ${m(item.amountMinor)} como aporte de ${member.name}`}
-                  onClick={() => { if (store.reclassifyHouseIncomeAsContribution({ movementId: item.id, fromProfileId: member.id })) setDeclaring(null); }}>
+                  onClick={() => { if (store.reclassifyHouseIncomeAsContribution({ movementId: item.id, fromProfileId: member.id })) { setDeclaring(null); publishAviso({ message: `Ingreso registrado como aporte de ${member.name}.`, undo: true }); } }}>
                   <MemberAvatar member={member} />
                   <span><strong>Fue aporte de {member.name}</strong><small>Reduce lo que le falta aportar</small></span>
                 </button>

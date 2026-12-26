@@ -243,7 +243,7 @@ export function MovementAside({ tx, visible = [], counts, kind = "expense", shar
       {confirming === tx.id ? (
         <InlineDeleteConfirmation ariaLabel={`Confirmar eliminación de ${tx.description}`}
           title={household ? "¿Eliminar este gasto de la casa?" : "¿Eliminar este movimiento?"}
-          detail={household ? "Se elimina de tu perfil y de la casa." : "Se recalculan los saldos y las categorías."}
+          detail={household ? "Se elimina de tu perfil y de la casa." : tx.withCharge ? "También se eliminan sus intereses y comisiones." : "Se recalculan los saldos y las categorías."}
           confirmLabel="Eliminar" onCancel={() => setConfirming(undefined)}
           onConfirm={() => { setConfirming(undefined); onDelete(tx.id); }} />
       ) : (

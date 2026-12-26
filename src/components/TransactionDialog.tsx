@@ -1125,6 +1125,7 @@ function TransactionDialogBody({ leaving: closing = false, vez, draft, open, cat
     ...accounts.filter((account) => !account.archived && account.currency === reembolsado.currency).map((account) => ({ value: account.id, label: conMoneda(account.name, account.currency), emoji: account.emoji }))
   ] : [];
   const avisoEnviado = initialMovement?.refundNoticeId ? store.refundNotice(initialMovement.refundNoticeId) : undefined;
+  const avisable = otro && refundPeople?.contacts.find((contact) => contact.id === otro.id);
   const contacto = refundOn ? refundPeople?.contacts.find((contact) => contact.name === origen) : undefined;
   // Con un solo destino no hay qué elegir.
   const destinoDelReembolso = destinosDelReembolso.some((option) => option.value === toId) ? toId : destinosDelReembolso.length === 1 ? destinosDelReembolso[0]!.value : "";
@@ -1231,7 +1232,7 @@ function TransactionDialogBody({ leaving: closing = false, vez, draft, open, cat
     olvidarPendiente();
     const saveError = onSubmit({ ...(removedVouchers.length ? { removedVouchers } : {}), description: description.trim(), amount, type, behavior: paga ? "fixed" : behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId: selectedAccountId, cardId: selectedCardId, cardCurrency: paymentMethod === "credit" ? selectedCardCurrency : undefined, medium: medium || undefined, instrumentId: medioElegido || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined, refundOf: initialMovement?.refundOf, recurrence: "none", recurringRuleId: initialMovement?.recurringRuleId ?? paga, installmentCount: type === "expense" && paymentMethod === "credit" ? installmentCount : undefined, installmentInterest: type === "expense" && paymentMethod === "credit" ? installmentInterest : undefined, ...(aMedias
       ? { reimbursable: true, owedBy: aMedias.name, owedMinor: parteDelOtro }
-      : { reimbursable: type === "expense" && !pagoPropio ? reimbursable : undefined, owedBy: type === "expense" && !pagoPropio && reimbursable ? owedBy.trim() : undefined, owedMinor: type === "expense" && !pagoPropio && reimbursable ? parteSuelta : undefined }), returnedTo: conDevolucion && recibida ? cuentaRecibida : undefined, categorySplits: type === "expense" && !pagoPropio && categorySplits.length ? categorySplits : undefined, forHousehold: type === "expense" ? pagoPropio : undefined, shareMedium: type === "expense" && pagoPropio ? shareMedium : undefined, splitMode: type === "expense" && pagoPropio ? splitMode : undefined, splitAmounts: type === "expense" && pagoPropio && splitMode === "custom" ? splitAmounts : undefined, tags, quickCapture: short && !pagoPropio && !description.trim() });
+      : { reimbursable: type === "expense" && !pagoPropio ? reimbursable : undefined, owedBy: type === "expense" && !pagoPropio && reimbursable ? owedBy.trim() : undefined, owedMinor: type === "expense" && !pagoPropio && reimbursable ? parteSuelta : undefined }), returnedTo: conDevolucion && recibida ? cuentaRecibida : undefined, returnNoticeTo: aMedias && conDevolucion && recibida && avisar ? avisable?.id : undefined, categorySplits: type === "expense" && !pagoPropio && categorySplits.length ? categorySplits : undefined, forHousehold: type === "expense" ? pagoPropio : undefined, shareMedium: type === "expense" && pagoPropio ? shareMedium : undefined, splitMode: type === "expense" && pagoPropio ? splitMode : undefined, splitAmounts: type === "expense" && pagoPropio && splitMode === "custom" ? splitAmounts : undefined, tags, quickCapture: short && !pagoPropio && !description.trim() });
     if (saveError) {
       setSubmissionError(saveError);
       window.requestAnimationFrame(() => submissionErrorRef.current?.focus());
@@ -1766,6 +1767,7 @@ function TransactionDialogBody({ leaving: closing = false, vez, draft, open, cat
                   <FieldError id={`${titleId}-returned-error`}>{errors.returnedTo}</FieldError>
                 </div>
               )}
+              {conDevolucion && recibida && alcance === "medias" && avisable && interruptor(`Aviso a ${avisable.name}`, avisar, () => setAvisar(!avisar))}
             </div></div>
           )}
           {!short && campoDeCuotas}

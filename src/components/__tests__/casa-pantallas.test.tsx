@@ -18,7 +18,7 @@ const lista = (detachedAt?: number) => renderToStaticMarkup(
     profiles={[{ id: "g", name: "Gonzalo", kind: "personal" }, { id: "casa", name: "Casita", kind: "shared", linkedProfileIds: ["g", "r"], ...(detachedAt ? { detachedAt } : {}) }]}
     people={[{ id: "g", name: "Gonzalo" }, { id: "r", name: "Rocco", remote: true }]}
     activeProfileId="g" ownerId="g" housemates={new Set(["r"])}
-    onCreate={nada} onSwitch={nada} onRename={nada} onSetAvatar={nada} onSetOwner={nada} onForgetHouse={nada} onKeepHouse={nada} />
+    onCreate={() => "nuevo"} onSwitch={nada} onRename={nada} onSetAvatar={nada} onSetOwner={nada} onForgetHouse={nada} onKeepHouse={nada} />
 );
 
 describe("perfiles", () => {
@@ -53,6 +53,17 @@ describe("el gasto del ciclo", () => {
     movements: [gas], householdPlan: [{ id: "p", cycle: "2026-12", label: "Mercado", plannedMinor: 40_000, included: true, updatedAt: 1 }]
   } as unknown as ProfileDocument;
   const members = [{ id: "g", name: "Gonzalo", you: true, tone: 0 }, { id: "r", name: "Rocco", tone: 1 }];
+
+  it("ofrece invitar solo en una casa sin presupuesto donde vive una persona", () => {
+    const pantalla = (libro: ProfileDocument, ids: string[], onInvite?: () => void) => renderToStaticMarkup(
+      <HouseCycleHome doc={libro} view={houseCycle(libro, "2026-12", ids, "2026-12-22", "PEN")} members={members.filter((member) => ids.includes(member.id))}
+        onOpenBudget={nada} onOpenAportes={nada} onAdd={nada} onRegister={nada} onInvite={onInvite} />);
+    const vacia = { ...doc, movements: [], householdPlan: [] } as unknown as ProfileDocument;
+    expect(pantalla(vacia, ["g"], nada)).toContain("Invitar a alguien");
+    expect(pantalla(vacia, ["g"])).not.toContain("Invitar a alguien");
+    expect(pantalla(vacia, ["g", "r"], nada)).not.toContain("Invitar a alguien");
+    expect(pantalla(doc, ["g"], nada)).not.toContain("Invitar a alguien");
+  });
 
   it("un gasto sin partida se cuenta una sola vez", () => {
     const view = houseCycle(doc, "2026-12", ["g", "r"], "2026-12-22", "PEN");

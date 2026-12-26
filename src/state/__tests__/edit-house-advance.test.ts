@@ -64,7 +64,7 @@ describe("editar un gasto de la casa", () => {
     const { store, mine, casaId, privado } = casa("credit");
     const doc = store.getSnapshot().document;
     store.switchProfile(casaId);
-    expect(store.upsertCategory({ id: "solo-casa", name: "Limpieza" } as never)).toBe(true);
+    expect(store.upsertCategory({ id: "solo-casa", name: "Limpieza a fondo" } as never)).toBe(true);
     store.switchProfile(mine);
     const pagar = () => store.addHouseholdAdvance({ sharedProfileId: casaId, payerProfileId: mine, amountMinor: 1_000, date: "2026-09-28", sharedCategoryId: "solo-casa", behavior: "flexible", instrument: { method: "credit", cardId: doc.creditCards[0]!.id } });
     expect(privado).toBeTruthy();

@@ -3,6 +3,7 @@
  * El archivo se lee en el aparato y no se guarda. Desde el 2026-12-23 una
  * compra que falta se registra ahí mismo, con la categoría que proponen las
  * reglas y el historial (las mismas de «Por anotar»), y pasa a coincidir. */
+import { publishAviso } from "../account/session";
 import { useId, useMemo, useRef, useState } from "react";
 import type { ProfileDocument } from "../data/model";
 import { gastoDesdeCaptura, proponerGasto, type CapturaDelAtajo } from "../data/captures";
@@ -169,6 +170,7 @@ function BankOnlyRow({ doc, row, cardId, cardName, currency, plan, absorbed, amo
   const [error, setError] = useState<string>();
   const registerPayment = () => {
     if (!store.addMovement({ kind: "transfer", amountMinor: -row.amountMinor, date: row.date, note: `Pago ${cardName}`, from: { kind: "account", id: fromId }, to: { kind: "card", id: cardId, currency } })) setError(store.getSnapshot().notice?.message ?? "No se pudo registrar.");
+    else publishAviso({ message: `Pago de ${amount} registrado.`, undo: true });
   };
   const categoryId = chosen ?? proposed ?? "";
   const name = nombreDeComercio(row.description) ?? "Sin descripción";
@@ -176,6 +178,7 @@ function BankOnlyRow({ doc, row, cardId, cardName, currency, plan, absorbed, amo
     const expense = gastoDesdeCaptura(doc, capture, { pagoKey: `card:${cardId}`, categoryId });
     if ("error" in expense) { setError(expense.error); return; }
     if (!store.addMovement(expense)) setError(store.getSnapshot().notice?.message ?? "No se pudo registrar.");
+    else publishAviso({ message: `${name}: gasto registrado.`, undo: true });
   };
   return (
     <li className={isPurchase || isPayment ? "is-registrable" : undefined}>

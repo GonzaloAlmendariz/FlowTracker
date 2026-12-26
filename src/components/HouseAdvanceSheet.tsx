@@ -37,13 +37,14 @@ function HouseAdvanceForm({ movementId, currency, onDone }: { movementId: string
   const [removed, setRemoved] = useState<string[]>([]);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const sitio = useMemo(() => sitioDelVoucher(store.getSnapshot().document.profileId, movementId), [movementId]);
+  const enLosDos = store.houseIsOpen(movementId);
   if (!leg) return null;
 
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const minor = parseMoneyToMinor(amount, currency);
     if (!minor || minor <= 0) { setError("Ingresa un monto mayor que cero."); focusFirstInvalid(event.currentTarget); return; }
-    if (store.editHouseholdAdvance({ movementId, amountMinor: minor, date, time: time || undefined, note })) onDone("Gasto de la casa actualizado en los dos perfiles.", removed);
+    if (store.editHouseholdAdvance({ movementId, amountMinor: minor, date, time: time || undefined, note })) onDone(`Gasto de la casa actualizado en ${enLosDos ? "los dos perfiles" : "tu perfil"}.`, removed);
     else setError(store.getSnapshot().notice?.message ?? "No se pudo guardar el gasto.");
   };
 
@@ -70,7 +71,7 @@ function HouseAdvanceForm({ movementId, currency, onDone }: { movementId: string
       {confirmDelete ? (
         <InlineDeleteConfirmation ariaLabel="Confirmar eliminación del gasto de la casa" title="¿Eliminar este gasto de la casa?" detail="Se elimina de la casa y de tu perfil personal."
           confirmLabel="Eliminar" onCancel={() => setConfirmDelete(false)}
-          onConfirm={() => { if (store.removeMovement(movementId)) onDone("Gasto de la casa eliminado de los dos perfiles."); else setError(store.getSnapshot().notice?.message ?? "No se pudo eliminar el gasto."); }} />
+          onConfirm={() => { if (store.removeMovement(movementId)) onDone(`Gasto de la casa eliminado de ${enLosDos ? "los dos perfiles" : "tu perfil"}.`); else setError(store.getSnapshot().notice?.message ?? "No se pudo eliminar el gasto."); }} />
       ) : (
         <>
           <div className="house-actions"><button type="button" className="button-danger" onClick={() => setConfirmDelete(true)}>Eliminar gasto</button></div>

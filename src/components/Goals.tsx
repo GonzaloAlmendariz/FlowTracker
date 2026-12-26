@@ -103,7 +103,7 @@ export function SavingsView({ doc, room = null, houseShareMinor = 0, onDraft }: 
   );
 
   if (goals.length === 0) return (
-    <div className="domain-view">
+    <div className="domain-view" id="plan-panel" role="tabpanel" aria-label="Plan, ahorro">
       <div className="fondos">
       <JuntasSection doc={doc} solo="abiertas" />
       <section className="house-card fondos-vacio">
@@ -126,7 +126,7 @@ export function SavingsView({ doc, room = null, houseShareMinor = 0, onDraft }: 
   );
 
   return (
-    <div className="domain-view">
+    <div className="domain-view" id="plan-panel" role="tabpanel" aria-label="Plan, ahorro">
       <div className={`fondos ${goals.length === 1 ? "is-single" : ""}`.trim()}>
         <section className="house-card plan-reparto-head goals-head" aria-label="Dinero apartado">
           <div className="plan-reparto-top">
@@ -236,7 +236,7 @@ function GoalCard({ doc, goal, plan, color, accounts, houseShareMinor, onDraft }
 
   return (
     <article className="house-card goal-row goal-card" style={{ "--meta": color } as CSSProperties}>
-      <button type="button" className="goal-card-open" onClick={() => open("detalle", "detalle")} aria-label={`Ver ${goal.name}`} aria-haspopup="dialog">
+      <button type="button" className="goal-card-open" onClick={() => open("detalle", "detalle")} aria-label={`Ver ${goal.name}: ${goal.reservedLabel} de ${goal.targetLabel}, ${goal.percent}%, ${when.toLocaleLowerCase("es-PE")}`} aria-haspopup="dialog">
         <span className="house-glyph" aria-hidden="true"><Glifo emoji={goal.emoji ?? "🎯"} /></span>
         <span className="goal-card-name"><strong>{goal.name}</strong><small>{when}</small></span>
         {estado && <span className="goal-status"><EstadoTag key={estado} estado={estado} nuevo={complete && !wasComplete} /></span>}

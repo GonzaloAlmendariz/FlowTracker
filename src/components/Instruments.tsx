@@ -5,8 +5,10 @@ import { DetailSheet } from "./TaskPrimitives";
 // ships no fixed catalogue: the user declares which instrument draws from which
 // account, and every breakdown reads that relation instead of assuming it.
 
+import { publishAviso } from "../account/session";
 import { useId, useState } from "react";
 import { motivoDelRechazo, store } from "../state/useStore";
+import { instrumentInUse } from "../state/storeRules";
 import { accountViews } from "../state/views";
 import type { InstrumentKind, PaymentInstrument, ProfileDocument } from "../data/model";
 import { IconAdd, IconDelete, IconOpen, IconWallet } from "../visual-kit/icons";
@@ -97,14 +99,15 @@ export function InstrumentsView({ doc }: { doc: ProfileDocument }) {
               <InlineDeleteConfirmation
                 ariaLabel={`Confirmar retiro de ${open.name}`}
                 title="¿Retirar este medio?"
-                detail="Solo puede retirarse si no tiene movimientos."
+                detail="Deja de aparecer al registrar."
                 confirmLabel="Retirar medio"
                 onCancel={() => setScreen({ id: open.id, confirming: false })}
-                onConfirm={() => { if (store.removeInstrument(open.id)) setScreen(null); else return motivoDelRechazo("No se pudo retirar el medio."); }}
+                onConfirm={() => { if (store.removeInstrument(open.id)) { setScreen(null); publishAviso({ message: `${open.name}: medio de pago retirado.`, undo: true }); } else return motivoDelRechazo("No se pudo retirar el medio."); }}
               />
             ) : (
               <div className="detail-actions">
-                <button className="button-secondary is-danger" type="button" onClick={() => setScreen({ id: open.id, confirming: true })}><IconDelete size={15} /> Retirar medio</button>
+                {instrumentInUse(doc, open.id) && <p className="detail-note">Tiene movimientos, por eso no se puede retirar. Puedes cambiarle el nombre.</p>}
+                <button className="button-secondary is-danger" type="button" disabled={instrumentInUse(doc, open.id)} onClick={() => setScreen({ id: open.id, confirming: true })}><IconDelete size={15} /> Retirar medio</button>
               </div>
             )}
           </div>
