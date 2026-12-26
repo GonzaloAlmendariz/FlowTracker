@@ -78,12 +78,17 @@
 @media (max-width: 760px) {
   :root:root:root .registro.registro .movement-switch:is(.con-tres, .con-cuatro) button { padding-inline: var(--space-1); }
   :root:root:root .registro.registro .movement-switch:is(.con-tres, .con-cuatro) svg { display: none; }
+  :root:root:root .registro.registro .movement-switch.con-cuatro { grid-template-columns: repeat(4, minmax(max-content, 1fr)); }
   .registro .registro-sugeridos { gap: 6px; }
   :root:root:root .registro.registro .registro-sugeridos .registro-opcion { padding-inline: var(--space-2); }
   :root:root:root .registro.registro .dialog-actions:has(> .dialog-repeat) > :is(.dialog-delete, .dialog-repeat) { grid-column: auto; order: 1; width: 100%; font: 600 var(--text-note)/1.2 var(--font-body); }
   /* Guardar arriba, a todo el ancho; eliminar y repetir, debajo y parejos. */
   :root:root:root .registro.registro .dialog-actions:not(.registro-descartar):has(> .dialog-repeat) { display: grid; grid-template-columns: 1fr 1fr; }
   :root:root:root .registro.registro .dialog-actions:has(> .dialog-repeat) > .button-primary { grid-column: 1 / -1; order: -1; }
+}
+/* Con cuatro tipos, "Transferencia" y "Reembolso" se montaban por debajo de 365 px (Zoom de pantalla del iPhone). */
+@media (max-width: 365px) {
+  :root:root:root .registro.registro .movement-switch.con-cuatro button { padding-inline: 3px; font-size: var(--text-foot); }
 }
 
 /* ---- Por anotar ---------------------------------------------------------- */

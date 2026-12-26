@@ -1,6 +1,7 @@
 /* Acuerdo por una deuda vencida (ADR-0013): registrarlo desde la tarjeta, seguir
  * sus pagos y guardar la constancia. Los montos y las fechas son los del papel
  * que entrega el banco; la app no propone descuentos ni calcula cuotas. */
+import { publishAviso } from "../account/session";
 import { useId, useState, type FormEvent } from "react";
 import type { AgreementDue, AgreementStage, Loan, ProfileDocument } from "../data/model";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
@@ -300,7 +301,7 @@ export function AgreementDetail({ doc, loan, reading, confirming, onStep, onVoid
           confirmLabel="Anular acuerdo" onCancel={() => onStep("detalle")} onConfirm={() => { if (store.voidAgreement(loan.id)) onVoided(); else return motivoDelRechazo("No se pudo anular el acuerdo."); }} />
       ) : confirming === "retirar" ? (
         <InlineDeleteConfirmation ariaLabel={`Confirmar retiro de ${loan.name}`} title="¿Retirar este acuerdo?" detail="Está pagado. Sus pagos se conservan."
-          confirmLabel="Retirar acuerdo" onCancel={() => onStep("detalle")} onConfirm={() => { if (store.removeLoan(loan.id)) onRemoved(); else return motivoDelRechazo("No se pudo retirar el acuerdo."); }} />
+          confirmLabel="Retirar acuerdo" onCancel={() => onStep("detalle")} onConfirm={() => { if (store.removeLoan(loan.id)) { onRemoved(); publishAviso({ message: "Acuerdo retirado.", undo: true }); } else return motivoDelRechazo("No se pudo retirar el acuerdo."); }} />
       ) : (
         <div className="detail-actions">
           {!completed && !broken && <button className="button-secondary" type="button" onClick={() => onStep("incumplido")}>Acuerdo incumplido</button>}

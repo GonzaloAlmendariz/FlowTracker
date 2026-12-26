@@ -39,3 +39,14 @@ export const openableProfiles = (registry: Registry): Profile[] => {
   const mates = housemateIds(registry);
   return registry.profiles.filter((profile) => !profile.remote && !mates.has(profile.id));
 };
+
+/** Los nombres se comparan sin distinguir mayúsculas ni espacios de más. */
+export const sameName = (a: string, b: string): boolean =>
+  a.trim().toLocaleLowerCase("es-PE") === b.trim().toLocaleLowerCase("es-PE");
+
+/** Los contactos de un perfil personal: con quienes comparte la casa. */
+export const contactsOf = (registry: Registry, personalId: string): { id: string; name: string }[] =>
+  (houseOf(registry, personalId)?.linkedProfileIds ?? []).flatMap((id) => {
+    const name = id === personalId ? "" : registry.profiles.find((candidate) => candidate.id === id)?.name.trim();
+    return name ? [{ id, name }] : [];
+  });

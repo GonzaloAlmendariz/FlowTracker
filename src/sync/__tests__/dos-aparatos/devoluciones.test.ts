@@ -48,6 +48,30 @@ describe("aviso de devolución", () => {
     expect(gastos(documento(a, a.yo))).toHaveLength(1);
   });
 
+  it.each(["por cobrar", "a medias, ya recibida"])("también sale al registrarla %s (T-33)", async (camino) => {
+    const banco = await montarBanco();
+    const { g, a, documento, abrir, persona } = await montarCasa(banco);
+    await abrir(g, g.yo); await abrir(a, a.yo);
+    await banco.en(g, () => {
+      const { accountId, categoryId } = propia(documento(g, g.yo));
+      const cena = { kind: "expense", amountMinor: 5_000, date: "2026-12-05", paymentMethod: "debit", accountId, categoryId, behavior: "flexible", note: "Cena", reimbursable: true, owedBy: "Ale", owedMinor: 2_500 } as const;
+      const noticeTo = persona(g, a);
+      if (camino === "por cobrar") {
+        expect(g.store.addMovement(cena)).toBe(true);
+        expect(g.store.settleReceivable(gastos(documento(g, g.yo))[0]!.id, { accountId, amountMinor: 2_500, date: "2026-12-05", noticeTo })).toBe(true);
+      } else expect(g.store.addMovement(cena, { returnedTo: accountId, noticeTo })).toBe(true);
+    });
+    await banco.sincronizar(g, a);
+    expect(refundNoticesFor(documento(a), a.yo)).toMatchObject([{ label: "Cena", amountMinor: 2_500, currency: "PEN" }]);
+    const devuelto = gastos(documento(g, g.yo)).find((m) => m.refundOf)!;
+    expect(devuelto).toMatchObject({ amountMinor: 2_500, refundBy: "Ale", refundNoticeId: expect.any(String) });
+    // Un solo «Deshacer» quita la devolución y su aviso.
+    await banco.en(g, () => { expect(g.store.undo()).toBe(true); });
+    await banco.sincronizar(g, a);
+    expect(refundNoticesFor(documento(a), a.yo)).toHaveLength(0);
+    expect(gastos(documento(g, g.yo)).some((m) => m.refundOf)).toBe(false);
+  });
+
   it("se acepta con la casa abierta, y deshacer devuelve los dos libros", async () => {
     const { banco, a, casa, documento, abrir, pendientes } = await conAviso();
     await abrir(a, casa);

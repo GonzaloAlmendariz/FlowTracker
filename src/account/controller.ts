@@ -73,6 +73,13 @@ export interface AccountSnapshot {
 /** El servidor rechazó ESE documento por su tamaño: los demás sí pueden subir. */
 const esPorTamano = (error: unknown) => ["document-too-large", "request-too-large"].includes((error as { code?: string } | null)?.code ?? "");
 
+/** Lo que baja de la cuenta no cabe en este navegador. */
+export function mensajeSinEspacio(nombres: string[]): string {
+  const quienes = nombres.map((n) => `"${n}"`);
+  const lista = quienes.length === 1 ? quienes[0] : `${quienes.slice(0, -1).join(", ")} y ${quienes.at(-1)}`;
+  return `No hay espacio en este navegador para ${lista}. Los datos de tu cuenta se conservan y puedes verlos en otro aparato.`;
+}
+
 /** «"Casa" ya no cabe en tu cuenta. Sigue completo en este aparato…» */
 export function mensajeSinSubir(nombres: string[]): string {
   const quienes = nombres.map((n) => `"${n}"`);
@@ -653,6 +660,8 @@ class AccountController {
       /* Un libro que no se pudo aplicar no frena a los demás. Antes, un dato
          que no cuadraba en la casa dejaba sin subir también el libro personal. */
       const sinAplicar = new Map<string, string>();
+      /* Los que no caben en el almacenamiento de este navegador. */
+      const faltos = new Set<string>();
       let avisos: ReturnType<typeof store.alignOwnBooks> = [];
       this.aplicandoRemoto = true;
       /* La pantalla se entera después: fundir y dibujar en un solo paso la detenía. */
@@ -668,7 +677,11 @@ class AccountController {
           if (!store.adoptRemoteDocument(profileId, document, registroFundido)) {
             /* Si lo que bajó no se puede aplicar, ESE libro no se sube: subir
                sobre un documento que no se aceptó es la forma de perder datos. */
-            sinAplicar.set(profileId, store.getSnapshot().notice?.message ?? "");
+            const aviso = store.getSnapshot().notice;
+            /* Lo dice la sincronización, con el nombre del perfil. El aviso general
+               («Los cambios no se guardaron») aquí no es cierto. */
+            if (aviso?.kind === "quota") { faltos.add(profileId); store.clearNotice(); }
+            sinAplicar.set(profileId, aviso?.message ?? "");
           }
         }
 
@@ -764,8 +777,8 @@ class AccountController {
       anotarSubido(this.subidos);
 
       if (sinAplicar.size || problemas.size) {
-        const nombres = [...sinAplicar].map(([id, reparo]) => `${registro.profiles.find((p) => p.id === id)?.name.trim() || "Un perfil"} no se pudo actualizar. Los datos de este aparato se conservan${reparo ? `. ${reparo}` : "."}`);
-        this.emit({ phase: "error", message: [...nombres, ...[...problemas].map(([motivo, de]) => `${de.length < 2 ? de[0] : `${de.slice(0, -1).join(", ")} y ${de.at(-1)}`}: ${motivo}`), ...(sinSubir.length ? [mensajeSinSubir(sinSubir)] : [])].join(" "), lastSyncedAt: Date.now(), sinSubir: sinSubir.length ? sinSubir : undefined });
+        const nombres = [...sinAplicar].filter(([id]) => !faltos.has(id)).map(([id, reparo]) => `${registro.profiles.find((p) => p.id === id)?.name.trim() || "Un perfil"} no se pudo actualizar. Los datos de este aparato se conservan${reparo ? `. ${reparo}` : "."}`);
+        this.emit({ phase: "error", message: [...nombres, ...(faltos.size ? [mensajeSinEspacio([...faltos].map((id) => perfilDe(id)?.name.trim() || "Un perfil"))] : []), ...[...problemas].map(([motivo, de]) => `${de.length < 2 ? de[0] : `${de.slice(0, -1).join(", ")} y ${de.at(-1)}`}: ${motivo}`), ...(sinSubir.length ? [mensajeSinSubir(sinSubir)] : [])].join(" "), lastSyncedAt: Date.now(), sinSubir: sinSubir.length ? sinSubir : undefined });
         this.programarReintento();
         return;
       }

@@ -1,4 +1,5 @@
 import { CardReconcile } from "./CardReconcile";
+import { contactsOf, sameName } from "../data/ownership";
 import { publishAviso } from "../account/session";
 import { CardCostSheet } from "./CardCostSheet";
 import { CardLineForm } from "./CardLineForm";
@@ -380,7 +381,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
       </DetailSheet>
 
       <DetailSheet open={Boolean(contributing && household)} title="Aportar a la casa" onClose={() => setContributing(false)}>{household && <ContributeForm doc={doc} household={household} onDone={() => setContributing(false)} />}</DetailSheet>
-      <DetailSheet open={Boolean(refunding && household && profile)} title="Registrar devolución de la casa" onClose={() => setRefunding(false)}>{household && profile && <ReturnForm houseId={household.id} profileId={profile.id} currency={store.houseTransfer(profile.id)?.account.currency ?? "PEN"} amountMinor={0} onDone={() => setRefunding(false)} />}</DetailSheet>
+      <DetailSheet open={Boolean(refunding && household && profile)} title="Registrar devolución de la casa" onClose={() => setRefunding(false)}>{household && profile && <ReturnForm houseId={household.id} profileId={profile.id} currency={store.houseTransfer(profile.id)?.account.currency ?? "PEN"} amountMinor={0} onDone={(message) => { setRefunding(false); publishAviso({ message, undo: true }); }} />}</DetailSheet>
       <DetailSheet open={moving} title="Mover dinero" onClose={() => setMoving(false)}><MoveMoneyForm doc={doc} onDone={() => setMoving(false)} /></DetailSheet>
     </div>
   );
@@ -472,14 +473,18 @@ function SettleReceivableForm({ doc, item, onDone }: { doc: ProfileDocument; ite
   const [amount, setAmount] = useState((item.pendingMinor / 100).toFixed(2));
   const [date, setDate] = useState(todayISO());
   const [error, setError] = useState<string | undefined>();
+  const [notify, setNotify] = useState(true);
   const formId = useId();
+  /* El mismo aviso que al registrarla con «+»: si es un contacto, se le ofrece. */
+  const contact = item.owedBy ? contactsOf(store.getSnapshot().registry, doc.profileId).find((one) => sameName(one.name, item.owedBy!)) : undefined;
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const minor = parseMoneyToMinor(amount, item.currency);
     if (!minor || minor <= 0) { setError("Ingresa un monto mayor que cero."); focusFirstInvalid(event.currentTarget); return; }
     if (minor > item.pendingMinor) { setError(`El monto máximo es ${formatMoney(item.pendingMinor, item.currency)}.`); focusFirstInvalid(event.currentTarget); return; }
-    if (!store.settleReceivable(item.movementId, { accountId, amountMinor: minor, date })) { setError(store.getSnapshot().notice?.message ?? "No se pudo registrar."); return; }
+    if (!store.settleReceivable(item.movementId, { accountId, amountMinor: minor, date, noticeTo: notify ? contact?.id : undefined })) { setError(store.getSnapshot().notice?.message ?? "No se pudo registrar."); return; }
     onDone();
+    publishAviso({ message: contact && notify ? "Devolución registrada y aviso enviado." : "Devolución registrada.", undo: true });
   };
   if (accounts.length === 0) return <p className="field-note">{`Registra una cuenta en ${item.currency} para recibirlo.`}</p>;
   return (
@@ -490,6 +495,7 @@ function SettleReceivableForm({ doc, item, onDone }: { doc: ProfileDocument; ite
         <FieldError id={`${formId}-amount-error`}>{error}</FieldError>
       </label>
       <div className="field"><span>Fecha</span><DateField value={date} onChange={setDate} ariaLabel="Fecha de la devolución" /></div>
+      {contact && <SwitchRow checked={notify} onChange={setNotify} label={`Aviso a ${contact.name}`} detail="Incluye el gasto, el monto y la fecha." />}
       <HojaPie><button type="submit" className="button-primary">Registrar</button></HojaPie>
     </form>
   );
@@ -664,6 +670,7 @@ function ContributeForm({ doc, household, onDone }: { doc: ProfileDocument; hous
     });
     if (!saved) { setError(store.getSnapshot().notice?.message ?? "No se pudo registrar el aporte."); return; }
     setAmount(""); setError(undefined); onDone();
+    publishAviso({ message: `Aporte de ${formatMoney(minor, currency)} a ${enFrase(household.name)} registrado.`, undo: true });
   };
 
   if (!accounts.length) return <PanelEmpty title={`Sin cuentas en ${currencyWord(currency)}`} detail={`La cuenta común usa ${currencyWord(currency)}. Para aportar desde otra moneda, primero mueve el dinero entre tus cuentas.`} />;
@@ -724,6 +731,7 @@ function MoveMoneyForm({ doc, onDone }: { doc: ProfileDocument; onDone: () => vo
     }
     setAmount(""); setAmountTo(""); setErrors({});
     onDone();
+    publishAviso({ message: `Transferencia de ${formatMoney(validMinor, fromAccount?.currency ?? "PEN")} a ${toAccount?.name ?? "tu cuenta"} registrada.`, undo: true });
   };
   if (accounts.length < 2) return null;
   return (
@@ -1281,7 +1289,7 @@ function CreditCardRow({ doc, card, paying, onPaying: setPaying, onNotify }: { d
     if (!removed) {
       setRemovalError(store.getSnapshot().notice?.message ?? "No se pudo retirar la tarjeta.");
       store.clearNotice();
-    }
+    } else publishAviso({ message: `${card.name} retirada.`, undo: true });
     window.requestAnimationFrame(() => document.getElementById(removed ? "new-card" : `delete-card-${card.id}`)?.focus());
   };
   return (
@@ -1486,7 +1494,7 @@ function CreditCardRow({ doc, card, paying, onPaying: setPaying, onNotify }: { d
         {splitting && <CardInstallmentsForm doc={doc} cardId={card.id} onDone={(message) => { setSplitting(false); onNotify?.(message, true); }} />}
       </DetailSheet>
       <DetailSheet open={Boolean(notingStatement)} title={`Estado de ${card.name}`} onClose={() => setNotingStatement(false)}>
-        {notingStatement && <CardStatementForm doc={doc} card={card} initialClose={typeof notingStatement === "string" ? notingStatement : undefined} onDone={(message) => { setNotingStatement(false); onNotify?.(message, true); }} />}
+        {notingStatement && <CardStatementForm doc={doc} card={card} initialClose={typeof notingStatement === "string" ? notingStatement : undefined} onDone={(message) => { setNotingStatement(false); onNotify?.(message, true); }} onAdjust={() => { setNotingStatement(false); setRetaking(true); }} />}
       </DetailSheet>
       <RetakeSheet doc={doc} open={retaking} only={{ kind: "card", id: card.id }} onClose={() => setRetaking(false)} onPay={() => setPaying(true)} onDone={(message) => onNotify?.(message, true)} />
       <DetailSheet open={reconciling} title={`Conciliar ${card.name}`} onClose={() => setReconciling(false)}>

@@ -8,7 +8,7 @@
  * Y la regla del aparato (ver `data/ownership.ts`): el perfil personal de otra
  * persona de tu casa se ve, porque la casa lo nombra, pero no se abre. */
 import { mensajeParaLaPersona } from "../account/session";
-import { useId, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { AvatarPicker } from "./AvatarPicker";
 import { DetailSheet } from "./TaskPrimitives";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
@@ -20,8 +20,10 @@ import { useSalida } from "../lib/salida";
 import type { DatosInvitacion, Invitacion } from "../account/session";
 import { primeraLetra } from "../lib/letras";
 import { HojaPie } from "./HojaPie";
+import { invitacionPedida, olvidarInvitacion } from "../lib/invitarAhora";
 
-type Screen = { id: string; step: "detalle" | "renombrar" | "invitar" } | null;
+/** `directo`: la invitación se abrió sin pasar por la ficha, así que cerrarla tampoco lleva ahí. */
+type Screen = { id: string; step: "detalle" | "renombrar" | "invitar"; directo?: boolean } | null;
 
 /** Quien vive en una casa, con lo que este aparato sabe de él. */
 export interface HousePerson { id: string; name: string; remote?: boolean }
@@ -115,8 +117,11 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
     if (!name.trim()) { setError("Escribe un nombre para el perfil."); focusFirstInvalid(event.currentTarget); return; }
     // Una casa nace contigo: la otra persona entra después, con una invitación.
     const members = kind === "shared" && ownerId ? [ownerId] : undefined;
-    if (!onCreate(name.trim(), kind, members)) { setError("No se pudo crear el perfil."); return; }
+    const creado = onCreate(name.trim(), kind, members);
+    if (!creado) { setError("No se pudo crear el perfil."); return; }
     setName(""); setKind("personal"); setError(undefined); setAdding(false);
+    /* Una casa se crea para compartirla: sigue la invitación, que se puede cerrar. */
+    if (kind === "shared" && onInvite) prepararInvitacion(creado, []);
   };
 
   /* Los lugares que la casa ya daba a alguien que todavía no entró con su
@@ -133,13 +138,22 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
     .filter((id) => id !== ownerId && personOf.get(id) && (!personOf.get(id)?.remote || salio(house, id)))
     .map((id) => ({ id, name: nameOf.get(id) ?? "Integrante" }));
 
-  const openInvite = (house: ProfileInstrumentItem) => {
-    const slots = slotsOf(house);
-    setScreen({ id: house.id, step: "invitar" });
+  const prepararInvitacion = (id: string, slots: { id: string }[], directo = true) => {
+    setScreen({ id, step: "invitar", directo });
     setSent(null); setLinkError(undefined); setCopied(false); setGuestEmail("");
     setSlot(slots[0]?.id ?? OTRA);
     setGuestName(""); setMyName("");
   };
+  const openInvite = (house: ProfileInstrumentItem, directo = false) => prepararInvitacion(house.id, slotsOf(house), directo);
+
+  /* Se llegó desde «Invitar a alguien» de otra pantalla. */
+  const pedida = onInvite ? profiles.find((profile) => profile.id === invitacionPedida() && profile.kind === "shared" && profile.detachedAt == null) : undefined;
+  useEffect(() => {
+    if (pedida) openInvite(pedida, true);
+    olvidarInvitacion();
+    // Solo al entrar a la pantalla.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const sendInvite = async (house: ProfileInstrumentItem, withEmail: boolean) => {
     if (!onInvite || sending) return;
@@ -256,7 +270,7 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
         )}
       </DetailSheet>
 
-      <DetailSheet open={Boolean(open) && screen?.step === "invitar"} title={open ? `Invitar a ${open.name}` : ""} onClose={() => setScreen(open ? { id: open.id, step: "detalle" } : null)}>
+      <DetailSheet open={Boolean(open) && screen?.step === "invitar"} title={open ? `Invitar a ${open.name}` : ""} onClose={() => setScreen(open && !screen?.directo ? { id: open.id, step: "detalle" } : null)}>
         {open && !sent && (
           <form className="panel-form invite-form" onSubmit={(event) => { event.preventDefault(); void sendInvite(open, true); }}>
             <p className="detail-note">Recibirá un correo para unirse a <strong>{open.name}</strong>. Si no tiene cuenta, la crea en ese paso.</p>
@@ -320,7 +334,7 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
             </HojaPie>
             <p className="detail-note">Vence el {fechaCorta(sent.expiresAt)} y sirve una sola vez.{sent.forEmail ? ` Solo se acepta con la cuenta ${sent.forEmail}. También aparece dentro de la app.` : ""}</p>
             <FieldError id={`${formId}-copy-error`}>{linkError}</FieldError>
-            <button type="button" className="button-secondary" onClick={() => openInvite(open)}>Invitar a otra persona</button>
+            <button type="button" className="button-secondary" onClick={() => openInvite(open, screen?.directo)}>Invitar a otra persona</button>
           </section>
         )}
       </DetailSheet>
