@@ -43,6 +43,13 @@
 .revisar-gap-form .field > span small { font-size: var(--text-note); font-weight: 400; color: var(--color-ink-muted); }
 @media (pointer: coarse) { :root:is([data-material], :not([data-material])) .revisar-actions > .select-button { min-height: 44px; height: 44px; } }
 @media (min-width: 761px) { .revisar-actions > .select-button { flex: 0 1 320px; } }
+/* En el teléfono la subcategoría va en su propia línea: junto a los botones solo se leía «Su». */
+@media (max-width: 760px) {
+  .revisar-list .revisar-actions { flex-wrap: wrap; }
+  .revisar-list .revisar-actions > .select-button { flex: 1 0 100%; }
+  .revisar-list .revisar-actions > .button-secondary { flex: 1 1 0; justify-content: center; }
+}
+@media (max-width: 359px) { .revisar-list .revisar-actions { padding-left: 0; } }
 
 /* El número dentro de un campo con prefijo (S/) no es un segundo campo,
  * tampoco con el foco: la regla de foco de los campos le daba fondo propio,
