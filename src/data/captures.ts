@@ -15,7 +15,7 @@ import type { Movement, ProfileDocument } from "./model";
 import { parseMoneyToMinor } from "./money";
 import { cardCurrencies, categoryRuleFor, confirmedRecurrenceDates, isHouseAdvanceLeg, normalizeForMatch, recurringRuleCurrency, totals, upcomingDues } from "./selectors";
 import { recurringOccurrenceDates } from "./recurrenceSchedule";
-import { addDays, financialMonthKeyOf, financialMonthRange, peruDateOf, todayISO } from "./dates";
+import { addDays, financialMonthKeyOf, financialMonthRange, peruDateOf, peruTimeOf, todayISO } from "./dates";
 import type { ExpenseInput, IncomeInput, TransferInput } from "./validate";
 import { comercioConocido, nombreDeComercio, normalizar } from "./comercios";
 import { proponerSubcategoria } from "./subcategoria";
@@ -134,13 +134,9 @@ export interface PropuestaDeGasto {
   note?: string;
 }
 
-const dosDigitos = (n: number) => String(n).padStart(2, "0");
-/* El día, en Lima como todo el libro: con el aparato en otro país, un gasto de la
+/* El día y la hora, en Lima como todo el libro: con el aparato en otro país, un gasto de la
    madrugada quedaba con fecha de mañana y fuera de las cifras de hoy. */
-const cuandoLlego = (ms: number) => {
-  const d = new Date(ms);
-  return { date: peruDateOf(ms), time: `${dosDigitos(d.getHours())}:${dosDigitos(d.getMinutes())}` };
-};
+const cuandoLlego = (ms: number) => ({ date: peruDateOf(ms), time: peruTimeOf(ms) });
 
 const NOMBRE_DE_MONEDA: Record<string, string> = { PEN: "soles", USD: "dólares", EUR: "euros" };
 const enPalabras = (moneda: string) => NOMBRE_DE_MONEDA[moneda] ?? moneda;

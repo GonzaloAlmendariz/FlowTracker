@@ -17,7 +17,7 @@ import { formatMoney, parseMoneyToMinor, parsePercent, simboloDeMoneda, splitMin
 import { monthLabelShort, dayMonthLabel, financialMonthLabel, monthLabelLong, monthName } from "../data/format";
 import { figureLabel } from "../data/figures";
 import { addDays, addMonths, daysBetween, financialMonthKeyOf, financialMonthRange, todayISO } from "../data/dates";
-import { gastosRepetidos } from "../data/gastoRepetido";
+import { aportesRepetidos, gastosRepetidos } from "../data/gastoRepetido";
 import { Cifra } from "./Cifra";
 import { HouseDuplicates } from "./HouseDuplicates";
 import { HOUSE_UPCOMING_DAYS, ciclosDelAbono, houseCycle, houseFund, houseUpcoming, nextDeposits, unrecordedDeposit, type NextDeposit, type HouseUpcoming, type HouseUpcomingRow, type CuotaCycle, type CycleEvent, type HouseCycle, type Partida } from "../data/houseCycle";
@@ -281,6 +281,7 @@ export function HouseCycleHome({ doc, view, members, onOpenBudget, onOpenAportes
   return (
     <div className="domain-view house-cycle" data-tarjetas={tarjetas} id="household-panel" role="tabpanel" aria-label="Ciclo de la casa">
       <HouseDuplicates doc={doc} pares={gastosRepetidos(doc, view.range)} members={members} />
+      <HouseDuplicates doc={doc} pares={aportesRepetidos(doc, view.range, commonId, you && store.documentOf(you.id) ? you.id : undefined)} members={members} />
       {upcoming && <HouseAvailableCard view={view} available={houseAvailable(upcoming)} hasBudget={partidas.some((partida) => partida.kind === "bolsa")} onOpenUpcoming={upcoming.rows.length > 0 ? () => setAhead(true) : undefined}>
         {saldo && <SaldoLine saldo={saldo} currency={view.currency} onOpen={() => setSaldoOpen(true)} />}
       </HouseAvailableCard>}

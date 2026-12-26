@@ -327,6 +327,9 @@ export interface TransferMovement extends MovementBase {
    *  Sin él la devolución cubre primero las cuotas pendientes. Opcional y sin
    *  migración: el esquema del movimiento es `looseObject`. */
   returnOf?: string;
+  /** Sólo en la casa: aportes iguales de la misma persona que alguien dijo que son
+   *  otros. Opcional y sin migración. */
+  distinctFrom?: string[];
   /** Sólo en la casa: el ciclo cerrado cuyo saldo se pasó a Ahorro. Es dinero
    *  guardado, no un gasto del ciclo de su fecha. Opcional y sin migración. */
   saldoOf?: string;

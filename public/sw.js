@@ -1,6 +1,6 @@
 /* El nombre sigue la versión de la app (`package.json`): subirla desaloja el
    shell viejo. Una prueba (`sw-version.test.ts`) cuida que no se desalineen. */
-const CACHE = "flowtracker-shell-3.59.1-v1";
+const CACHE = "flowtracker-shell-3.60.0-v1";
 /* Sin «/index.html»: la página la pone `prepararCopia`, al final. */
 const SHELL = [
   "/",
@@ -24,14 +24,18 @@ async function sinRedireccion(response) {
   return new Response(await response.blob(), { status: response.status, statusText: response.statusText, headers: response.headers });
 }
 
-async function cacheCompiledGraph(cache, seedPaths) {
+/* Los archivos de `/assets/` llevan su huella en el nombre: lo que la página
+   acaba de bajar se reutiliza sin preguntar por cada uno. Al reparar una copia
+   se pide todo otra vez. */
+async function cacheCompiledGraph(cache, seedPaths, desdeCero) {
   const pending = [...seedPaths];
   const visited = new Set();
   while (pending.length) {
     const path = pending.shift();
     if (!path || visited.has(path)) continue;
     visited.add(path);
-    const response = await fetch(path, { cache: "reload" });
+    let response = desdeCero ? undefined : await fetch(path, { cache: "force-cache" });
+    if (!response?.ok) response = await fetch(path, { cache: "reload" });
     if (!response.ok) throw new Error(`No se pudo preparar ${path} para uso sin conexión.`);
     await cache.put(path, response.clone());
     if (!path.endsWith(".js") && !path.endsWith(".css")) continue;
@@ -53,7 +57,7 @@ async function cacheCompiledGraph(cache, seedPaths) {
 
 /* La copia completa de la versión publicada. La página entra AL FINAL: mientras
    no esté, la copia no se usa, así que nunca se abre una versión a medias. */
-async function prepararCopia() {
+async function prepararCopia({ desdeCero = false } = {}) {
   const cache = await caches.open(CACHE);
   const indexResponse = await sinRedireccion(await fetch("/", { cache: "reload" }));
   if (!indexResponse.ok) throw new Error("No se pudo preparar FlowTracker para uso sin conexión.");
@@ -67,7 +71,7 @@ async function prepararCopia() {
     if (!response.ok) throw new Error(`No se pudo preparar ${path} para uso sin conexión.`);
     await cache.put(path, response);
   }));
-  await cacheCompiledGraph(cache, compiledAssets);
+  await cacheCompiledGraph(cache, compiledAssets, desdeCero);
   await cache.put("/index.html", indexResponse);
 }
 
@@ -75,7 +79,7 @@ async function prepararCopia() {
    entera. De a una: varios archivos pueden faltar a la vez. */
 let reparacion = null;
 function repararCopia() {
-  reparacion ??= prepararCopia().catch(() => {}).finally(() => { reparacion = null; });
+  reparacion ??= prepararCopia({ desdeCero: true }).catch(() => {}).finally(() => { reparacion = null; });
   return reparacion;
 }
 

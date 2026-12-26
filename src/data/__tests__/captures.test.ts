@@ -19,7 +19,7 @@ const doc = emptyDoc({
   categoryRules: [{ id: "r1", match: "tambo", type: "expense", categoryId: "comida", updatedAt: T0 }]
 });
 
-const captura = (over: Partial<CapturaDelAtajo> = {}): CapturaDelAtajo => ({ id: "c1", receivedAt: new Date(2026, 11, 20, 9, 41).getTime(), monto: "12.50", ...over });
+const captura = (over: Partial<CapturaDelAtajo> = {}): CapturaDelAtajo => ({ id: "c1", receivedAt: Date.UTC(2026, 11, 20, 14, 41), monto: "12.50", ...over });
 
 describe("leerCapturas", () => {
   it("deja fuera lo que no tiene la forma esperada y ordena lo más nuevo primero", () => {
@@ -74,9 +74,9 @@ describe("lo que no es un gasto", () => {
 });
 
 describe("proponerGasto", () => {
-  it("un gasto que llega con el aparato en otro país lleva la fecha de Lima", () => {
+  it("un gasto que llega con el aparato en otro país lleva la fecha y la hora de Lima", () => {
     // 1:00 a. m. del 25 en UTC son las 8:00 p. m. del 24 en Lima.
-    expect(proponerGasto(doc, captura({ receivedAt: Date.UTC(2026, 11, 25, 1) })).date).toBe("2026-12-24");
+    expect(proponerGasto(doc, captura({ receivedAt: Date.UTC(2026, 11, 25, 1) }))).toMatchObject({ date: "2026-12-24", time: "20:00" });
   });
 
   it("la tarjeta que dijo Wallet, aunque las palabras vengan en otro orden", () => {

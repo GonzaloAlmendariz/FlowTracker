@@ -114,7 +114,7 @@ import { houseSpendTotal } from "./data/houseInsight";
 import { proponerSubcategoria } from "./data/subcategoria";
 import { categoryRuleFor, isHouseAdvanceLeg, refundables, upcomingDues, type Refundable } from "./data/selectors";
 import { avisoDeArchivadas } from "./data/archivadas";
-import { compareISO, addMonths, financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO } from "./data/dates";
+import { compareISO, addMonths, financialMonthKeyOf, financialMonthRange, isWithinRange, nowTimeHM, todayISO } from "./data/dates";
 import { OUTLOOK_EVENT_DAYS, outlookEvents, paydayOutlook, salaryRulesOf } from "./data/outlook";
 import { personalCycleView } from "./data/personalCycle";
 import { cyclePlan, groupAmount, groupPlan } from "./data/groupPlan";
@@ -370,7 +370,7 @@ export default function App() {
   const usedNames = useMemo(() => nombresUsados(doc.movements), [doc.movements]);
   /* La hora se lee al abrir el formulario: con él abierto, nada cambia de lugar. */
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const horaAlAbrir = useMemo(() => new Date().toTimeString().slice(0, 5), [dialogOpen]);
+  const horaAlAbrir = useMemo(() => nowTimeHM(), [dialogOpen]);
   const repetidos = useMemo(() => gastosQueRepites(doc, todayISO(), horaAlAbrir), [doc, horaAlAbrir]);
   /* Con qué pagas más y a qué cuenta te entra más, en los mismos 120 días: ordena la fila de la forma de pago. */
   const frequentPayments = useMemo(() => {

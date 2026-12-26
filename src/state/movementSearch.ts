@@ -14,13 +14,14 @@
 import { addDays, compareISO, isValidISODate, todayISO } from "../data/dates";
 import { formatMoney, parseMoneyToMinor, toMinor } from "../data/money";
 import { estaPorCobrar, type DisplayCategory, type DisplayTx } from "./display";
+import { memoPorTexto } from "../data/memo";
 import { HOUSE_SPEND_CATEGORY_ID } from "../data/houseSpending";
 
-export const normalizeSearch = (value: string): string => value
+export const normalizeSearch = memoPorTexto((value: string): string => value
   .normalize("NFD")
   .replace(/\p{Diacritic}/gu, "")
   .toLocaleLowerCase("es-PE")
-  .trim();
+  .trim());
 
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 /** El mes de una palabra: el nombre entero o su abreviatura. «set» y «setiembre» también, que es como se escribe acá. */
@@ -109,14 +110,14 @@ export const movementMatcher = (
   if (!terminos.length) return () => true;
   const names = new Map(categories.map((category) => [category.id, category.name]));
   return (tx) => {
-    const texto = normalizeSearch([
+    // Cada parte por su lado: el nombre y la cuenta se repiten entre movimientos; la frase entera, no.
+    const texto = [
       tx.description, tx.note, names.get(tx.categoryId) ?? tx.categoryName, ...(tx.splits ?? []).map((part) => names.get(part.categoryId)),
       tx.householdLabel, tx.householdLabel || tx.type === "household" ? "para la casa" : undefined,
       tx.type === "transfer" ? `transferencia ${tx.transferTo ?? ""}` : undefined, tx.paymentLabel, tx.paymentMethod === "credit" ? "credito tarjeta" : undefined, tx.mediumLabel, tx.owedBy, tx.paidBy ? people?.get(tx.paidBy) : undefined, estaPorCobrar(tx) ? "por cobrar" : undefined,
       tx.refund ? `reembolso devolucion ${tx.refundOfLabel ?? ""}` : undefined, (tx.installmentCount ?? 0) >= 2 ? "cuotas" : undefined,
       ...(tx.tags ?? []).map((tag) => `#${tag}`)
-    ].filter(Boolean).join(" "));
-    const palabras = texto.split(/[^\p{L}\p{N}#]+/u);
+    ].map((parte) => (parte ? normalizeSearch(parte) : "")).filter(Boolean).join(" ");
     const minor = toMinor(tx.amount, tx.currency);
     return terminos.every((termino) => {
       if (termino.kind === "texto") return texto.includes(termino.texto);
@@ -127,7 +128,7 @@ export const movementMatcher = (
       const paso = [100, 10, 1][termino.decimales] ?? 1;
       const monto = Math.floor(minor / paso) * paso === termino.minor
         && (termino.moneda == null || termino.moneda === tx.currency);
-      return monto || (termino.moneda == null && palabras.some((palabra) => palabra.startsWith(termino.texto)));
+      return monto || (termino.moneda == null && texto.split(/[^\p{L}\p{N}#]+/u).some((palabra) => palabra.startsWith(termino.texto)));
     });
   };
 };

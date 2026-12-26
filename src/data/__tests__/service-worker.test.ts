@@ -16,7 +16,7 @@ import vm from "node:vm";
 
 const codigo = readFileSync(resolve(__dirname, "../../../public/sw.js"), "utf8");
 
-function montar(red: (url: string) => Promise<Response>) {
+function montar(red: (url: string, cache?: string) => Promise<Response>) {
   const oyentes: Record<string, (e: unknown) => void> = {};
   const cajas = new Map<string, Map<string, Response>>();
   /* La caché real conserva `redirected`; `clone()` de Node no. */
@@ -42,7 +42,7 @@ function montar(red: (url: string) => Promise<Response>) {
     delete: async (n: string) => cajas.delete(n)
   };
   const self = { addEventListener: (t: string, f: (e: unknown) => void) => { oyentes[t] = f; }, location: { origin: "https://ft.example" }, skipWaiting: async () => {}, clients: { claim: async () => {} }, registration: {} };
-  vm.runInNewContext(codigo, { self, caches, fetch: (r: string | { url: string }) => red(typeof r === "string" ? r : r.url), Response, URL, setTimeout, clearTimeout, Promise, Intl, console });
+  vm.runInNewContext(codigo, { self, caches, fetch: (r: string | { url: string }, como?: { cache?: string }) => red(typeof r === "string" ? r : r.url, como?.cache), Response, URL, setTimeout, clearTimeout, Promise, Intl, console });
   const navegar = async (url: string) => {
     let respuesta: Promise<Response> | undefined;
     oyentes.fetch({ request: { method: "GET", url, mode: "navigate", destination: "document" }, respondWith: (p: Promise<Response>) => { respuesta = p; }, waitUntil: () => {} });
@@ -116,6 +116,21 @@ describe("service worker", () => {
     const sw = montar(async (url) => { if (url.includes("/assets/")) throw new TypeError("sin red"); return buena(url); });
     await expect(sw.instalar()).rejects.toThrow();
     expect(sw.cajas.has(NOMBRE)).toBe(false);
+  });
+
+  it("reutiliza lo que la página ya bajó, y vuelve a pedir lo que el navegador guardó mal", async () => {
+    const buena = publicada("uno");
+    const pedidos: string[] = [];
+    let mala = "";
+    const sw = montar(async (url, cache) => {
+      if (!url.includes("/assets/")) return buena(url);
+      pedidos.push(`${url} ${cache}`);
+      mala ||= url;
+      return url === mala && cache !== "reload" ? new Response("no está", { status: 404 }) : buena(url);
+    });
+    await sw.instalar();
+    expect(pedidos.filter((pedido) => pedido.endsWith(" reload"))).toEqual([`${mala} reload`]);
+    expect((await sw.pedir(new URL(mala, "https://ft.example").pathname)).ok).toBe(true);
   });
 
   it("conserva la copia anterior para la página abierta y sirve primero la suya", async () => {
