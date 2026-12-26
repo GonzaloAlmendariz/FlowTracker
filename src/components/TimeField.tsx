@@ -7,6 +7,7 @@
 // hora se dice con a. m. y p. m., así que el control también; lo guardado sigue
 // en 24 h y nada se migra.
 
+import { nowTimeHM } from "../data/dates";
 import { Select, type SelectOption } from "./Select";
 import { IconClose } from "../visual-kit/icons";
 import { useRef } from "react";
@@ -41,7 +42,7 @@ export function TimeField({ value, onChange, ariaLabel }: { value: string; onCha
   const actual = hh ? aDoce(hh) : null;
   // Sin hora todavía, el periodo propuesto es el de ahora: quien registra a las
   // 5 p. m. y elige «4» casi siempre habla de la tarde. Se ve, y se cambia.
-  const periodo: Periodo = actual?.periodo ?? (new Date().getHours() >= 12 ? "pm" : "am");
+  const periodo: Periodo = actual?.periodo ?? (Number(nowTimeHM().slice(0, 2)) >= 12 ? "pm" : "am");
   // Keep an off-step minute (e.g. from an imported movement) selectable.
   const minuteOptions = mm && !MINUTES.some((m) => m.value === mm) ? [...MINUTES, { value: mm, label: mm }].sort((a, b) => a.value.localeCompare(b.value)) : MINUTES;
 
