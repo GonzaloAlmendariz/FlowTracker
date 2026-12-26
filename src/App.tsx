@@ -932,6 +932,7 @@ export default function App() {
         behavior: form.behavior,
         split: form.splitMode === "custom" ? customSplit(form.splitAmounts, currency) : undefined,
         shareMedium: form.shareMedium,
+        inBalance: form.inBalance,
         installments: planCuotas,
         instrument: form.paymentMethod === "credit"
           ? { method: "credit", cardId: idDelMedioPropio(form.cardId), cardCurrency: form.cardCurrency }
@@ -1052,7 +1053,8 @@ export default function App() {
   const submitTransfer = useCallback((form: TransferForm) => {
     const input = {
       kind: "transfer" as const, amountMinor: form.amountMinor, amountToMinor: form.amountToMinor, date: form.date, time: form.time, note: form.note,
-      from: { kind: "account" as const, id: form.fromId }, to: { kind: "account" as const, id: form.toId }
+      from: { kind: "account" as const, id: form.fromId }, to: { kind: "account" as const, id: form.toId },
+      ...("inBalance" in form ? { inBalance: form.inBalance || undefined, inBalanceFrom: form.inBalanceFrom } : {})
     };
     const casa = editing ? undefined : store.houseTransfer(store.getSnapshot().document.profileId);
     const devolucion = casa && form.fromId === casa.account.id;
@@ -1060,8 +1062,8 @@ export default function App() {
     const gasto = devolucion ? casa.returns.find((item) => item.linkId === form.returnOf) : undefined;
     const ok = guardarDesdeLaHoja(() => Boolean(editing ? store.editMovement(editing.id, input)
       : devolucion ? store.addHouseholdSettlement({ sharedProfileId: casa.houseId, memberProfileId: store.getSnapshot().document.profileId, amountMinor: form.amountMinor, date: form.date,
-        note: form.note ?? (gasto ? `Devolución de ${gasto.label}` : `Devolución de ${casa.houseName}`), target: { kind: "account", id: form.toId }, returnOf: gasto?.linkId })
-      : aporte ? store.addContribution({ amountMinor: form.amountMinor, date: form.date, fromAccountId: form.fromId, toProfileId: casa.houseId, toAccountId: casa.account.id, note: form.note ?? `Aporte a ${enFrase(casa.houseName)}` })
+        note: form.note ?? (gasto ? `Devolución de ${gasto.label}` : `Devolución de ${casa.houseName}`), target: { kind: "account", id: form.toId }, returnOf: gasto?.linkId, inBalance: form.inBalance })
+      : aporte ? store.addContribution({ amountMinor: form.amountMinor, date: form.date, fromAccountId: form.fromId, toProfileId: casa.houseId, toAccountId: casa.account.id, inBalance: form.inBalance, note: form.note ?? `Aporte a ${enFrase(casa.houseName)}` })
       : store.addMovement(input)),
     () => editing ? "Transferencia actualizada." : devolucion ? "Devolución registrada en tu perfil y en la casa." : aporte ? "Aporte registrado en tu perfil y en la casa." : "Transferencia guardada.");
     return ok ? null : store.getSnapshot().notice?.message ?? "No se pudo guardar la transferencia.";

@@ -587,6 +587,8 @@ export interface MovementForm {
    *  Con menos de dos filas con monto no hay reparto y el gasto va entero a su
    *  categoría. */
   categorySplits?: Array<{ categoryId: string; amount: string }>;
+  /** El saldo guardado ese día en la cuenta ya lo incluye. Ausente: no se preguntó. */
+  inBalance?: boolean;
   /** Lo que se escribió en «Etiquetas», crudo: comas o «#» las separan. */
   tags?: string;
   /** Personal profile only: this expense is the house's, paid with your own money. It
@@ -712,7 +714,7 @@ export const buildMovementInput = (form: MovementForm, doc: ProfileDocument, edi
   const medium = form.medium || undefined;
   if (form.type === "income") {
     if (!form.accountId) return { error: "Elige la cuenta de destino." };
-    return { kind: "income", amountMinor, date: form.date, time, note, accountId: form.accountId, sourceId: form.categoryId, paymentMedium: medium, instrumentId: form.instrumentId || undefined, incomeKind: form.incomeKind, extraordinary: form.extraordinary || undefined, tags };
+    return { kind: "income", amountMinor, date: form.date, time, note, accountId: form.accountId, sourceId: form.categoryId, paymentMedium: medium, instrumentId: form.instrumentId || undefined, incomeKind: form.incomeKind, extraordinary: form.extraordinary || undefined, tags, ...("inBalance" in form ? { inBalance: form.inBalance || undefined } : {}) };
   }
   if (form.paymentMethod === "credit") {
     if (!form.cardId) return { error: "Elige la tarjeta de crédito." };
@@ -738,7 +740,7 @@ export const buildMovementInput = (form: MovementForm, doc: ProfileDocument, edi
   if (debitSplit && "error" in debitSplit) return debitSplit;
   const debitCategories = buildCategorySplits(form, amountMinor, selectedCurrency ?? CUR);
   if (debitCategories && "error" in debitCategories) return debitCategories;
-  return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "debit", accountId: form.accountId, categoryId: form.categoryId, behavior: form.behavior, paymentMedium: medium, instrumentId: form.instrumentId || undefined, splits: debitCategories, reimbursable: form.reimbursable || undefined, owedBy: form.reimbursable ? form.owedBy?.trim() || undefined : undefined, owedMinor: form.reimbursable ? form.owedMinor : undefined, refundOf: form.refundOf, recurringRuleId: form.recurringRuleId, paidBy: form.paidBy || undefined, split: debitSplit, tags, ...(form.quickCapture ? { quickCapture: true } : {}) };
+  return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "debit", accountId: form.accountId, categoryId: form.categoryId, behavior: form.behavior, paymentMedium: medium, instrumentId: form.instrumentId || undefined, splits: debitCategories, reimbursable: form.reimbursable || undefined, owedBy: form.reimbursable ? form.owedBy?.trim() || undefined : undefined, owedMinor: form.reimbursable ? form.owedMinor : undefined, refundOf: form.refundOf, recurringRuleId: form.recurringRuleId, paidBy: form.paidBy || undefined, split: debitSplit, tags, ...("inBalance" in form ? { inBalance: form.inBalance || undefined } : {}), ...(form.quickCapture ? { quickCapture: true } : {}) };
 };
 
 /* Cómo se llama la cifra que la casa reparte en un ciclo.

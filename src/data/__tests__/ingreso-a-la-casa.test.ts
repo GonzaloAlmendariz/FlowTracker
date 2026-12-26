@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { houseCycle, memberCuotasMinor, nextDeposits } from "../houseCycle";
+import { houseCycle, houseReturnables, memberCuotasMinor, nextDeposits } from "../houseCycle";
 import { accountBalance, householdFunding, householdPartOfLinked, householdPositions } from "../selectors";
 import type { Movement, ProfileDocument } from "../model";
 
@@ -93,6 +93,21 @@ describe("quien se une a la casa participa desde que entra", () => {
     const enDeposito = houseCycle(casa([cama({ quotaInDeposit: [{ from: "2027-02", on: true }] })], { reglas: [bolsa] }), "2027-02", ids, "2027-02-10");
     expect(enDeposito.members.map((row) => row.shareMinor)).toEqual([70_000, 50_000]);
     expect(enDeposito.members.map((row) => row.cuotas.map((cuota) => cuota.amountMinor))).toEqual([[20_000], []]);
+  });
+
+  it("un gasto anterior fuera del presupuesto no baja el depósito de quien lo pagó", () => {
+    const ana = { contributionDay: 20 };
+    const deposito = (movements: Movement[], over: object = {}) => houseCycle(casa(movements, { reglas: [bolsa], ana, ...over }), "2027-01", ids, "2027-01-15").members[0]!.toDepositMinor;
+    const fuera = (date: string, over: object = {}) => gasto(date, 8_000, { categoryId: "alquiler", ...over });
+    const previo = fuera("2027-01-09");
+    expect(deposito([previo])).toBe(50_000);
+    expect(houseReturnables(casa([previo], { reglas: [bolsa], ana }), "ana", ids, "2027-01-15")).toEqual([]);
+    // Con reembolso, tampoco cambia: el reembolso sigue a su gasto.
+    expect(deposito([previo, gasto("2027-01-12", 3_000, { categoryId: "alquiler", refundOf: previo.id })])).toBe(50_000);
+    // Dentro del presupuesto, después del ingreso o sin nadie nuevo, se descuenta como siempre.
+    expect(deposito([gasto("2027-01-09", 8_000)])).toBe(46_000);
+    expect(deposito([fuera("2027-01-12")])).toBe(42_000);
+    expect(deposito([previo], { rocco: null })).toBe(42_000);
   });
 
   it("las posiciones siguen sumando lo que hay en la cuenta común", () => {

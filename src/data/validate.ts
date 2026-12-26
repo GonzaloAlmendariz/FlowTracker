@@ -292,7 +292,7 @@ export function validateMovement(input: MovementInput, docEntero: ProfileDocumen
        deuda ni la cuenta: no se compara con ellas (DEU-60). */
     const yaIncluido = (checkpoints: readonly Checkpoint[] | undefined): boolean => {
       const last = checkpointAt(checkpoints);
-      return last != null && absorbedBy({ date: input.date, createdAt: Date.now(), inBalance: input.inBalance }, last);
+      return last != null && absorbedBy({ date: input.date, createdAt: Date.now(), inBalance: input.inBalance, inBalanceFrom: input.inBalanceFrom }, last);
     };
     if (input.to.kind === "savings" && (input.to.profileId == null || input.to.profileId === doc.profileId)) {
       const goal = allowHistorical ? doc.savingsGoals.find((item) => item.id === input.to.id) : liveGoal(doc, input.to.id);

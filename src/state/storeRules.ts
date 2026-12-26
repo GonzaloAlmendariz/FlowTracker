@@ -341,3 +341,10 @@ export function clearPlanAmounts(doc: ProfileDocument, t: number): ProfileDocume
 /** Un medio de pago con movimientos no se retira: dejaría sin nombre lo ya registrado. */
 export const instrumentInUse = (doc: ProfileDocument, id: string): boolean =>
   doc.movements.some((m) => m.deletedAt == null && m.kind !== "transfer" && m.instrumentId === id);
+
+/** Un perfil sin nada registrado: solo así se puede eliminar. Las categorías y las
+ *  cuentas en cero que trae de fábrica no cuentan. */
+export const isBlankProfile = (doc: ProfileDocument): boolean =>
+  [doc.movements, doc.creditCards, doc.loans, doc.recurringRules, doc.juntas, doc.savingsGoals, doc.savingsAllocations, doc.assets, doc.householdPlan]
+    .every((rows) => !(rows ?? []).some((row: { deletedAt?: number }) => row.deletedAt == null))
+  && doc.accounts.every((account) => account.deletedAt != null || (account.openingBalanceMinor === 0 && !account.checkpoints?.length));

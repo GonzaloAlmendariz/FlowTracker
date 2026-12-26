@@ -165,8 +165,8 @@ export type Checkpoint = { date: string; at: number };
 /** Lo que un punto de partida ya resume: todo lo fechado antes, y lo del mismo
  *  día que se registró antes de declararlo o que la persona dijo que ya estaba
  *  descontado (`inBalance`). */
-export const absorbedBy = (m: Pick<Movement, "date" | "createdAt" | "inBalance">, cp: Checkpoint): boolean =>
-  compareISO(m.date, cp.date) < 0 || (m.date === cp.date && ((m.createdAt ?? 0) <= cp.at || m.inBalance === true));
+export const absorbedBy = (m: Pick<Movement, "date" | "createdAt" | "inBalance" | "inBalanceFrom">, cp: Checkpoint): boolean =>
+  compareISO(m.date, cp.date) < 0 || (m.date === cp.date && ((m.createdAt ?? 0) <= cp.at || (m.inBalance === true && cp.at >= (m.inBalanceFrom ?? 0))));
 
 export const sortedCheckpoints = <T extends Checkpoint>(list: readonly T[] | undefined): T[] =>
   [...(list ?? [])].sort((a, b) => compareISO(a.date, b.date) || a.at - b.at);
@@ -4169,12 +4169,16 @@ export const registrationPause = (doc: ProfileDocument, today = todayISO()): { l
 
 // ---- Inicio › Por revisar (registrar en tres toques, 2026-12-12) ---------------
 
-/** Lo que el formulario corto dejó para después: gastos con `quickCapture`
- *  que nadie dio por revisados, los más nuevos primero. */
-export const quickCaptureInbox = (doc: ProfileDocument): ExpenseMovement[] =>
-  liveMovements(doc)
+/** Los gastos del formulario corto que nadie dio por revisados y a los que les
+ *  falta un dato: una subcategoría que exista o de dónde salió el dinero. Sin
+ *  descripción no es un dato pendiente. Los más nuevos primero. */
+export const quickCaptureInbox = (doc: ProfileDocument): ExpenseMovement[] => {
+  const vigentes = new Set(doc.categories.filter(isLive).map((category) => category.id));
+  return liveMovements(doc)
     .filter((m): m is ExpenseMovement => m.kind === "expense" && m.quickCapture === true && m.reviewedAt == null)
+    .filter((m) => !vigentes.has(m.categoryId) || !(m.paymentMethod === "credit" ? m.cardId : m.accountId))
     .sort((a, b) => compareISO(b.date, a.date) || (b.time ?? "").localeCompare(a.time ?? "") || b.createdAt - a.createdAt);
+};
 
 /** Lo «sin registrar» de un punto de partida que todavía se puede repartir en
  *  gastos: la plata que salió de una cuenta (o la deuda que subió en una

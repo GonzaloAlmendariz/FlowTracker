@@ -31,6 +31,7 @@ import {
   householdDueInCycle,
   householdFunding,
   cuotaPeople,
+  houseJoinsOf,
   isLive,
   shareOut,
   splitWeights,
@@ -192,6 +193,28 @@ const signed = (m: ExpenseMovement) => (m.refundOf ? -m.amountMinor : m.amountMi
 const isLoosePurchase = (m: Movement, cashBoxId?: string): m is ExpenseMovement =>
   m.kind === "expense" && m.linkId != null && m.accountId === cashBoxId && !m.refundOf && (m.householdSpread?.count ?? 0) < 2;
 
+/** Lo que alguien pagó fuera del presupuesto antes de que entrara nadie más. No se
+ *  descuenta de su depósito: ese monto no está en lo que se reúne entre todos, y
+ *  descontarlo lo terminaba cubriendo quien entró después. Lo que la casa ya le
+ *  devolvió sigue igual. Vale desde el ciclo en que entra la otra persona. */
+const ownBeforeJoin = (doc: ProfileDocument, cycle: string, members: string[], currency: string): Set<string> => {
+  const joins = [...houseJoinsOf(doc, members).values()].map((join) => join.on);
+  const startDay = doc.preferences.startDayOfMonth ?? 1;
+  if (!joins.some((on) => compareISO(on, financialMonthRange(cycle, startDay).endDate) <= 0)) return new Set();
+  const cashBoxId = householdCashBoxId(doc);
+  const returned = new Set(doc.movements.flatMap((m) => (isLive(m) && m.kind === "transfer" && m.returnOf ? [m.returnOf] : [])));
+  const unplanned = new Map<string, Set<string>>();
+  const unplannedIn = (of: string) => {
+    const plan = unplanned.has(of) ? undefined : householdCyclePlan(doc, of, currency);
+    if (plan) unplanned.set(of, new Set(plan.plannedMinor > 0 ? plan.unplanned.map((row) => row.movementId) : []));
+    return unplanned.get(of)!;
+  };
+  const own = new Set(doc.movements.filter((m) => isLive(m) && isLoosePurchase(m, cashBoxId) && !returned.has(m.linkId!)
+    && cuotaPeople(doc, members, m, cycle).length === 1 && unplannedIn(financialMonthKeyOf(m.date, startDay)).has(m.id)).map((m) => m.id));
+  for (const m of doc.movements) if (m.kind === "expense" && m.refundOf && own.has(m.refundOf)) own.add(m.id);
+  return own;
+};
+
 export const isSaldoTransfer = (m: Movement): m is TransferMovement & { saldoOf: string } => isLive(m) && m.kind === "transfer" && m.saldoOf != null;
 
 /** Lo que se le descuenta a alguien por el saldo de ciclos cerrados. Si otro
@@ -319,6 +342,8 @@ const readHouseCycle = (
   const carries = compareISO(previousStart, EXCEDENTE_DESDE) >= 0 && !(forgivenBefore && compareISO(range.startDate, forgivenBefore) <= 0);
   const previousRows = carries ? houseCycle(doc, previousCycle, members, asOf, currency).members : [];
 
+  const own = ownBeforeJoin(doc, cycle, members, currency);
+
   const memberRows: AbonoMember[] = members.map((profileId) => {
     const carriedMinor = previousRows.find((row) => row.profileId === profileId)?.carryOutMinor ?? 0;
     const agreed = agreements.find((entry) => entry.profileId === profileId)?.contributionDay;
@@ -377,7 +402,7 @@ const readHouseCycle = (
           }
           continue;
         }
-        if (compareISO(m.date, asOf) > 0 || (forgivenBefore && compareISO(m.date, forgivenBefore) < 0)) continue;
+        if (own.has(m.id) || compareISO(m.date, asOf) > 0 || (forgivenBefore && compareISO(m.date, forgivenBefore) < 0)) continue;
         if (inWindow(m.date)) {
           advancedMinor += signed(m);
           if (afterDeposit({ date: m.date, createdAt: m.inHouseSince ?? m.createdAt })) afterDepositMinor += signed(m);
@@ -750,8 +775,9 @@ export const houseReturnables = (doc: ProfileDocument, profileId: string, member
     const bought = isLive(m) && m.kind === "transfer" && m.returnOf && m.to.profileId === profileId ? dateOf.get(m.returnOf) : undefined;
     return bought && compareISO(bought, from) < 0 && compareISO(m.date, from) >= 0 && compareISO(m.date, asOf) <= 0 ? sum + m.amountMinor : sum;
   }, 0);
+  const own = ownBeforeJoin(doc, cycle, members, currency);
   const loose = doc.movements.flatMap((m): HouseReturnable[] => {
-    if (!isLive(m) || !isLoosePurchase(m, cashBoxId) || m.paidBy !== profileId || movementCurrency(doc, m) !== currency) return [];
+    if (!isLive(m) || own.has(m.id) || !isLoosePurchase(m, cashBoxId) || m.paidBy !== profileId || movementCurrency(doc, m) !== currency) return [];
     if (compareISO(m.date, asOf) > 0 || (cut && compareISO(m.date, cut) < 0)) return [];
     const refunds = doc.movements.reduce((sum, other) => isLive(other) && other.kind === "expense" && other.refundOf === m.id ? sum + other.amountMinor : sum, 0);
     const amountMinor = m.amountMinor - refunds - (returned.get(m.linkId!) ?? 0);

@@ -83,6 +83,7 @@ import {
   HOUSEHOLD_ADVANCE_GROUP_ID,
   accountInUse,
   instrumentInUse,
+  isBlankProfile,
   categoryInUse,
   clearPlanAmounts,
   mergeCategoryDoc,
@@ -1395,7 +1396,7 @@ export class FlowStore {
    *  `amountMinor` overrides the rule's when the real bill came in different, which is
    *  the ordinary case for water and electricity. */
   /** `partial`: es sólo una parte y el resto queda pendiente en la misma fecha. */
-  postRecurrence(input: { ruleId: string; date: string; amountMinor?: Minor; partial?: boolean }): boolean {
+  postRecurrence(input: { ruleId: string; date: string; amountMinor?: Minor; partial?: boolean; /** El saldo guardado ese día en la cuenta ya lo incluye. */ inBalance?: boolean }): boolean {
     const doc = this.snapshot.document;
     const rule = doc.recurringRules.find((candidate) => candidate.id === input.ruleId && candidate.deletedAt == null);
     if (!rule) return this.reject(yaNoExiste("Esa regla"));
@@ -1454,7 +1455,7 @@ export class FlowStore {
       : inParts && !input.partial && amountMinor < dueAmountOf(doc, rule)(input.date) ? { skippedDates: add(rule.skippedDates) } : undefined;
     return this.commit({
       ...doc,
-      movements: [{ ...movement, id, createdAt: t, updatedAt: t } as unknown as Movement, ...doc.movements],
+      movements: [{ ...movement, ...(input.inBalance ? { inBalance: true } : {}), id, createdAt: t, updatedAt: t } as unknown as Movement, ...doc.movements],
       ...(parts ? { recurringRules: doc.recurringRules.map((candidate) => (candidate.id === rule.id ? { ...candidate, ...parts, updatedAt: t } : candidate)) } : {})
     });
   }
@@ -1536,6 +1537,8 @@ export class FlowStore {
     behavior: ExpenseBehavior;
     split?: Split;
     privateCategoryId?: string;
+    /** El saldo guardado ese día en la cuenta de quien paga ya lo incluye. */
+    inBalance?: boolean;
     instrument:
       | { method: "debit"; accountId: string; instrumentId?: string }
       | { method: "credit"; cardId: string; cardCurrency?: string };
@@ -1694,6 +1697,7 @@ export class FlowStore {
             kind: "transfer", amountMinor: input.amountMinor, date: input.date, time: input.time, note: input.note,
             from: { kind: "account", id: instrument.accountId },
             to: { kind: "account", id: cashBoxId, profileId: input.sharedProfileId },
+            ...(input.inBalance ? { inBalance: true } : {}),
             ...(forHousehold ? { forHousehold } : {}), ...(tags?.length ? { tags } : {})
           }
         : {
@@ -4452,6 +4456,26 @@ export class FlowStore {
     }
     const actual = this.snapshot.registry;
     if (!this.adoptRegistry({ ...actual, profiles: actual.profiles.filter((profile) => profile.id !== id) })) return false;
+    this.repo.removeProfile(id);
+    return true;
+  }
+
+  /** ¿Se puede eliminar este perfil? Solo uno personal, propio, vacío y que no es
+   *  el principal ni participa en una casa. */
+  canRemoveProfile(id: string): boolean {
+    const { registry } = this.snapshot;
+    const profile = registry.profiles.find((one) => one.id === id);
+    const doc = profile && this.documentOf(id);
+    return Boolean(doc && profile.kind === "personal" && !profile.remote && id !== deviceOwnerId(registry)
+      && !registry.profiles.some((one) => one.linkedProfileIds?.includes(id)) && isBlankProfile(doc));
+  }
+
+  /** Eliminar un perfil creado por error, aquí y en los demás aparatos. */
+  removeBlankProfile(id: string): boolean {
+    if (!this.canRemoveProfile(id)) return this.reject("Solo se puede eliminar un perfil sin registros.", "blocked");
+    if (this.snapshot.registry.activeProfileId === id && !this.switchProfile(deviceOwnerId(this.snapshot.registry)!)) return this.reject("No se pudo abrir tu perfil personal.");
+    const actual = this.snapshot.registry;
+    if (!this.adoptRegistry({ ...actual, profiles: actual.profiles.filter((profile) => profile.id !== id), removedProfileIds: [...(actual.removedProfileIds ?? []), id] })) return false;
     this.repo.removeProfile(id);
     return true;
   }

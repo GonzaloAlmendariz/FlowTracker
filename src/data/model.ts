@@ -166,8 +166,8 @@ interface MovementBase extends Versioned {
    *  campo sigue validando y lee «sin revisar». Marca la lectura, no el hecho:
    *  no cambia ni un saldo ni un total. */
   reviewedAt?: number;
-  /** Se registró con el formulario corto (monto, categoría, guardar): cae en
-   *  Inicio › Por revisar hasta que la persona lo da por revisado
+  /** Se registró con el formulario corto (monto, categoría, guardar). Si le falta
+   *  un dato, queda en Inicio › Por revisar hasta que la persona lo da por revisado
    *  (`reviewedAt`). Opcional y sin migración, por la misma razón que
    *  `reviewedAt`. Lo registrado antes de que existiera no lo trae, así que
    *  la bandeja no se llena de golpe con todo el historial. */
@@ -224,6 +224,9 @@ interface MovementBase extends Versioned {
   insteadOf?: string[];
   /** El pago ya estaba descontado en los saldos guardados ese mismo día. */
   inBalance?: boolean;
+  /** Entre dos cuentas propias con saldos guardados a distinta hora: desde cuál de
+   *  esos saldos (`Checkpoint.at`) ya estaba incluido. Ausente: en todos los del día. */
+  inBalanceFrom?: number;
   createdAt: number;
 }
 
@@ -1085,6 +1088,9 @@ export interface Registry {
    *  Sin él, el primero creado. Los perfiles personales de las otras personas
    *  de su casa no se ofrecen para abrir. */
   ownerProfileId?: string;
+  /** Los perfiles vacíos que se eliminaron. La lista de perfiles se funde sumando,
+   *  así que sin esto otro aparato los devolvía. */
+  removedProfileIds?: string[];
 }
 
 // ---- storage keys --------------------------------------------------------------
