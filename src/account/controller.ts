@@ -73,6 +73,13 @@ export interface AccountSnapshot {
 /** El servidor rechazó ESE documento por su tamaño: los demás sí pueden subir. */
 const esPorTamano = (error: unknown) => ["document-too-large", "request-too-large"].includes((error as { code?: string } | null)?.code ?? "");
 
+/** Lo que baja de la cuenta no cabe en este navegador. */
+export function mensajeSinEspacio(nombres: string[]): string {
+  const quienes = nombres.map((n) => `"${n}"`);
+  const lista = quienes.length === 1 ? quienes[0] : `${quienes.slice(0, -1).join(", ")} y ${quienes.at(-1)}`;
+  return `No hay espacio en este navegador para ${lista}. Los datos de tu cuenta se conservan y puedes verlos en otro aparato.`;
+}
+
 /** «"Casa" ya no cabe en tu cuenta. Sigue completo en este aparato…» */
 export function mensajeSinSubir(nombres: string[]): string {
   const quienes = nombres.map((n) => `"${n}"`);
@@ -80,6 +87,11 @@ export function mensajeSinSubir(nombres: string[]): string {
     ? `${quienes[0]} supera el tamaño máximo de tu cuenta. Los cambios nuevos se guardan solo en este aparato. Descarga un respaldo.`
     : `${quienes.slice(0, -1).join(", ")} y ${quienes.at(-1)} superan el tamaño máximo de tu cuenta. Los cambios nuevos se guardan solo en este aparato. Descarga un respaldo.`;
 }
+
+/** Deja pasar un toque y el dibujo pendiente antes de seguir calculando. Con la app oculta
+ *  no se espera: ahí el sistema puede detenerla con el libro sin subir. */
+const respiro = (): Promise<void> => typeof document !== "undefined" && document.visibilityState === "visible"
+  ? new Promise((listo) => { setTimeout(listo); }) : Promise.resolve();
 
 class AccountController {
   private listeners = new Set<() => void>();
@@ -613,6 +625,8 @@ class AccountController {
         throw new Error(MENSAJE_ESQUEMA_NUEVO);
       }
       this.emit({ houses: remoto.houses ?? [] });
+      await respiro();
+      if (!this.session || this.cedioElAparato()) return;
       /* El registro se FUNDE, no se impone. Reemplazarlo entero borraba en
          silencio cualquier cambio de este aparato que no hubiera subido
          todavía —el nombre de un perfil, su foto— y así fue como «Gonzalo»
@@ -637,7 +651,7 @@ class AccountController {
       const entrantes = remoto.documents.map((d) => (d.sharedFrom ? { ...d, document: translateSharedIn(d.document, perfilDe(d.profileId), "local") } : d));
       const ahora = horaComun();
       const fundidos = mergeRemoteIntoLocal(locales, entrantes, ahora);
-      const enServidor = new Map(entrantes.map((d) => [d.profileId, { updatedAt: d.updatedAt, contenido: contenidoCompartido(conMarcasAcotadas(d.document, ahora)) }]));
+      const enServidor = new Map(entrantes.map((d) => [d.profileId, { updatedAt: d.updatedAt, contenido: () => contenidoCompartido(conMarcasAcotadas(d.document, ahora)) }]));
       /* Lo que el servidor tiene HOY, no lo que tuvo alguna vez: una revisión
          vieja de algo que ya no está ahí daba conflicto en cada vuelta. */
       this.revisiones = new Map(remoto.documents.map((d) => [d.profileId, d.revision]));
@@ -646,9 +660,12 @@ class AccountController {
       /* Un libro que no se pudo aplicar no frena a los demás. Antes, un dato
          que no cuadraba en la casa dejaba sin subir también el libro personal. */
       const sinAplicar = new Map<string, string>();
+      /* Los que no caben en el almacenamiento de este navegador. */
+      const faltos = new Set<string>();
       let avisos: ReturnType<typeof store.alignOwnBooks> = [];
       this.aplicandoRemoto = true;
-      try {
+      /* La pantalla se entera después: fundir y dibujar en un solo paso la detenía. */
+      try { store.holdScreens(() => {
         for (const { profileId, document } of fundidos) {
           /* Si lo fundido es idéntico a lo que ya hay, no se toca nada: volver
              a aplicarlo avisaba al store, y eso era otra vuelta del bucle. */
@@ -660,7 +677,11 @@ class AccountController {
           if (!store.adoptRemoteDocument(profileId, document, registroFundido)) {
             /* Si lo que bajó no se puede aplicar, ESE libro no se sube: subir
                sobre un documento que no se aceptó es la forma de perder datos. */
-            sinAplicar.set(profileId, store.getSnapshot().notice?.message ?? "");
+            const aviso = store.getSnapshot().notice;
+            /* Lo dice la sincronización, con el nombre del perfil. El aviso general
+               («Los cambios no se guardaron») aquí no es cierto. */
+            if (aviso?.kind === "quota") { faltos.add(profileId); store.clearNotice(); }
+            sinAplicar.set(profileId, aviso?.message ?? "");
           }
         }
 
@@ -674,8 +695,10 @@ class AccountController {
         for (const { houseId, memberId, on, at } of ingresosPendientes()) {
           if (enServidor.has(houseId) && !sinAplicar.has(houseId) && store.recordHouseJoin(houseId, memberId, { on, at })) olvidarIngreso(houseId);
         }
-      } finally {
+      }); } finally {
         this.aplicandoRemoto = false;
+        await respiro();
+        store.releaseScreens();
       }
 
       /* En un solo aviso: dos seguidos se tapan y sólo se leía el último. */
@@ -704,11 +727,13 @@ class AccountController {
       };
       for (const perfil of registro.profiles) {
         if (perfil.detachedAt != null || sinAplicar.has(perfil.id)) continue;
+        await respiro();
+        if (!this.session || this.cedioElAparato()) return;
         const documento = store.documentOf(perfil.id);
         if (!documento) continue;
         const updatedAt = documento.meta.updatedAt;
         const remota = enServidor.get(perfil.id);
-        const yaEsta = remota && (remota.contenido === contenidoCompartido(documento)
+        const yaEsta = remota && (remota.contenido() === contenidoCompartido(documento)
           // En un libro propio también viajan las preferencias del aparato, para estrenar otro con ellas.
           && (perfil.kind === "shared" || remota.updatedAt === updatedAt || this.subidos.get(perfil.id) === updatedAt));
         if (yaEsta) { this.subidos.set(perfil.id, updatedAt); continue; }
@@ -752,8 +777,8 @@ class AccountController {
       anotarSubido(this.subidos);
 
       if (sinAplicar.size || problemas.size) {
-        const nombres = [...sinAplicar].map(([id, reparo]) => `${registro.profiles.find((p) => p.id === id)?.name.trim() || "Un perfil"} no se pudo actualizar. Los datos de este aparato se conservan${reparo ? `. ${reparo}` : "."}`);
-        this.emit({ phase: "error", message: [...nombres, ...[...problemas].map(([motivo, de]) => `${de.length < 2 ? de[0] : `${de.slice(0, -1).join(", ")} y ${de.at(-1)}`}: ${motivo}`), ...(sinSubir.length ? [mensajeSinSubir(sinSubir)] : [])].join(" "), lastSyncedAt: Date.now(), sinSubir: sinSubir.length ? sinSubir : undefined });
+        const nombres = [...sinAplicar].filter(([id]) => !faltos.has(id)).map(([id, reparo]) => `${registro.profiles.find((p) => p.id === id)?.name.trim() || "Un perfil"} no se pudo actualizar. Los datos de este aparato se conservan${reparo ? `. ${reparo}` : "."}`);
+        this.emit({ phase: "error", message: [...nombres, ...(faltos.size ? [mensajeSinEspacio([...faltos].map((id) => perfilDe(id)?.name.trim() || "Un perfil"))] : []), ...[...problemas].map(([motivo, de]) => `${de.length < 2 ? de[0] : `${de.slice(0, -1).join(", ")} y ${de.at(-1)}`}: ${motivo}`), ...(sinSubir.length ? [mensajeSinSubir(sinSubir)] : [])].join(" "), lastSyncedAt: Date.now(), sinSubir: sinSubir.length ? sinSubir : undefined });
         this.programarReintento();
         return;
       }

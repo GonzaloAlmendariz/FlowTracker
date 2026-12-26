@@ -9,7 +9,7 @@ afterEach(() => vi.useRealTimers());
 const preparado = () => {
   const s = new FlowStore(new MemoryAdapter());
   for (const id of ["a", "b"]) s.upsertAccount({ id, name: `Cuenta ${id}`, currency: "PEN", openingBalanceMinor: id === "a" ? 100_000 : 0, openingAsOf: "2026-12-01" });
-  for (const id of ["cine", "libros"]) s.upsertCategory({ id, name: id });
+  for (const id of ["cine", "libros"]) s.upsertCategory({ id, name: `${id} de prueba` });
   return { s, doc: () => s.getSnapshot().document, mov: (id: string) => s.getSnapshot().document.movements.find((m) => m.id === id)! };
 };
 const gasto = (over: Partial<Extract<MovementInput, { kind: "expense" }>>): MovementInput =>

@@ -1,5 +1,6 @@
 /* «Posible gasto duplicado» o «Posible aporte duplicado»: los dos lo anotaron y la casa lo cuenta dos veces.
    Cuándo se pregunta está en data/gastoRepetido.ts. */
+import { publishAviso } from "../account/session";
 import { useState, type CSSProperties } from "react";
 import { store } from "../state/useStore";
 import { formatMoney } from "../data/money";
@@ -97,7 +98,7 @@ export function HouseDuplicates({ doc, pares, members }: { doc: ProfileDocument;
             ))}
           </div>
           <FieldError id="house-duplicates-sheet-error">{error}</FieldError>
-          <HojaPie><button type="button" className="button-danger confirm" onClick={() => { if (store.removeMovement(sobra.id)) cerrar(); else fallo(`No se pudo eliminar el ${nombre}.`); }}><IconDelete /> Eliminar {deQuien(sobra)}</button></HojaPie>
+          <HojaPie><button type="button" className="button-danger confirm" onClick={() => { if (store.removeMovement(sobra.id)) { cerrar(); publishAviso({ message: `${nombre === "aporte" ? "Aporte" : "Gasto"} repetido eliminado.`, undo: true }); } else fallo(`No se pudo eliminar el ${nombre}.`); }}><IconDelete /> Eliminar {deQuien(sobra)}</button></HojaPie>
         </section>
       </DetailSheet>
     </section>

@@ -46,6 +46,8 @@ const effect = (tx: DisplayTx) => (tx.refund ? -tx.amount : tx.amount);
 const HISTORY_ROW_CAP = 300;
 /** Las que se dibujan al entrar, antes que el resto. */
 const FIRST_ROWS = 20;
+/** Cuántas se agregan cada vez hasta completar la lista. */
+const ROWS_STEP = 70;
 
 /* El mismo lector que al registrar: «12,50» es doce con cincuenta y «1,500»
    mil quinientos. Antes borraba las comas y «12,50» filtraba desde 1 250. */
@@ -186,12 +188,21 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
      ordenaba sólo los 300 más recientes y el gasto más grande no aparecía. */
   const sorted = useMemo(() => (desk ? sortMovements(visible, sort.key, sort.dir, categories) : visible), [visible, desk, sort, categories]);
   const shown = useMemo(() => (history && sorted.length > HISTORY_ROW_CAP ? sorted.slice(0, HISTORY_ROW_CAP) : sorted), [history, sorted]);
-  /* Al entrar se dibujan primero las filas que llenan la pantalla; las demás,
-     enseguida y sin detener lo que se toque. Después la lista va siempre entera:
-     un gasto recién guardado no espera. */
-  const [entered, setEntered] = useState(false);
-  useEffect(() => startTransition(() => setEntered(true)), []);
-  const drawn = entered ? shown : shown.slice(0, FIRST_ROWS);
+  /* Al entrar, y al cambiar lo que se busca o su alcance, se dibujan primero las filas
+     que llenan la pantalla; las demás, por partes y sin detener lo que se toque. Al
+     cambiar solo el alcance quedan las que ya estaban: «Ver más» está al final de la
+     lista. Después va siempre entera: un gasto recién guardado no espera. */
+  const vista = [q, source, categoryFilter, min, max, fromDate, toDate, tagFilter].join("|");
+  const [dibujo, setDibujo] = useState({ vista, scope, filas: FIRST_ROWS, antes: 0 });
+  if (dibujo.vista !== vista) setDibujo({ vista, scope, filas: FIRST_ROWS, antes: 0 });
+  else if (dibujo.scope !== scope) setDibujo({ vista, scope, filas: Math.max(FIRST_ROWS, dibujo.antes), antes: dibujo.antes });
+  const drawn = dibujo.filas < shown.length ? shown.slice(0, dibujo.filas) : shown;
+  const falta = drawn.length < shown.length;
+  useEffect(() => {
+    if (dibujo.filas === Infinity) return;
+    const paso = window.setTimeout(() => startTransition(() => setDibujo((d) => (d === dibujo ? { ...d, filas: falta ? d.filas + ROWS_STEP : Infinity, antes: drawn.length } : d))));
+    return () => window.clearTimeout(paso);
+  }, [drawn.length, dibujo, falta]);
   const active = wide ? shown.find((tx) => tx.id === activeId) : undefined;
   const aside = wide && visible.length > 0;
   const filtering = Boolean(q || source || fineFilters);

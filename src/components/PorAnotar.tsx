@@ -62,7 +62,7 @@ export function PorAnotarView({ doc, casa, categories, estado, transactions, onE
 }) {
   const registrados = useMemo(() => registradosDelIphone(doc, categories, transactions), [doc, categories, transactions]);
   return (
-    <div className="por-anotar" id="movimientos-panel" role="tabpanel" aria-label="Por anotar">
+    <div className="por-anotar" id="movements-panel" role="tabpanel" aria-label="Por anotar">
       {estado.items.length > 0
         ? <DesdeAtajos doc={doc} casa={casa} categories={categories} estado={estado} onNotify={onNotify} />
         : <section className="paper-section por-anotar-vacio"><Vacio dibujo="lista" title="Sin movimientos por anotar" detail='Los movimientos que envíes desde el iPhone aparecen aquí. Se configura en Ajustes, "Anotar desde el iPhone".' /></section>}

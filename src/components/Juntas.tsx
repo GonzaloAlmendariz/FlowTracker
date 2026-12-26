@@ -72,11 +72,13 @@ function Cuotas({ reading }: { reading: JuntaReading }) {
   );
 }
 
+const estadoTexto = (reading: JuntaReading) =>
+  reading.status === "completa" ? "Completado" : reading.status === "cerrada" ? "Cerrada" : reading.status === "recibida" ? "Pozo recibido" : reading.status === "por-recibir" ? "Por recibir"
+    : reading.junta.turnOn ? `Turno ${cuando(reading.junta.turnOn)}` : "Turno por definir";
+
 function Estado({ reading }: { reading: JuntaReading }) {
   if (reading.status === "completa") return <EstadoTag estado="completado" />;
-  const text = reading.status === "cerrada" ? "Cerrada" : reading.status === "recibida" ? "Pozo recibido" : reading.status === "por-recibir" ? "Por recibir"
-    : reading.junta.turnOn ? `Turno ${cuando(reading.junta.turnOn)}` : "Turno por definir";
-  return <span className={`junta-estado ${reading.status === "por-recibir" ? "is-late" : ""}`.trim()}>{text}</span>;
+  return <span className={`junta-estado ${reading.status === "por-recibir" ? "is-late" : ""}`.trim()}>{estadoTexto(reading)}</span>;
 }
 
 function Datos({ reading }: { reading: JuntaReading }) {
@@ -192,7 +194,7 @@ function JuntaCard({ doc, reading }: { doc: ProfileDocument; reading: JuntaReadi
   const pot = reading.potLate || !reading.nextDue;
   return (
     <article className="house-card junta-card">
-      <button type="button" className="goal-card-open junta-card-open" onClick={() => setSheet({ hoja: "detalle", desde: "detalle" })} aria-label={`Ver ${junta.name}`} aria-haspopup="dialog">
+      <button type="button" className="goal-card-open junta-card-open" onClick={() => setSheet({ hoja: "detalle", desde: "detalle" })} aria-label={`Ver ${junta.name}: ${formatMoney(junta.quotaMinor, junta.currency)}, ${diasDe(junta)}. ${estadoTexto(reading)}`} aria-haspopup="dialog">
         <span className="house-glyph" aria-hidden="true"><Glifo emoji={junta.emoji ?? EMOJI} /></span>
         <span className="goal-card-name"><strong>{junta.name}</strong><small>{formatMoney(junta.quotaMinor, junta.currency)}, {diasDe(junta)}</small></span>
         <span className="junta-abrir"><Estado reading={reading} /><IconOpen size={14} aria-hidden="true" /></span>
@@ -540,8 +542,10 @@ export function JuntaForm({ doc, junta, onDone, onRemoved }: { doc: ProfileDocum
   const hadPot = canHavePot && potBefore;
   const couldDiscount = hadPot ? before.filter((date) => unpaid.has(date)) : [];
   const deducts = hadPot ? [...(turnPaid === "pozo" ? [turn] : []), ...couldDiscount.filter((date) => discounted[date] ?? false)] : [];
+  /* Al corregir la cuota, las de antes que estaban completas siguen completas. */
+  const conCuota = (amountMinor?: number) => amountMinor == null || amountMinor === junta?.quotaMinor ? quotaMinor : amountMinor;
   /* «Empezar de nuevo» puede dejar aquí una cuota pagada en parte y descontada en el resto. */
-  const deductMinorOf = (date: string) => junta?.openingPot?.deducts?.find((one) => one.date === date)?.amountMinor ?? quotaMinor;
+  const deductMinorOf = (date: string) => conCuota(junta?.openingPot?.deducts?.find((one) => one.date === date)?.amountMinor);
   const potRoomMinor = potMinor - deducts.reduce((sum, date) => sum + deductMinorOf(date), 0);
   const potReceivedMinor = potTyped ? parseMoneyToMinor(potAmount, currency) ?? 0 : potRoomMinor;
 
@@ -556,7 +560,7 @@ export function JuntaForm({ doc, junta, onDone, onRemoved }: { doc: ProfileDocum
       potOn: hadPot ? errorDeFecha(potOn) : undefined
     };
     if (Object.values(next).some(Boolean)) { setErrors(next); focusFirstInvalid(event.currentTarget); return; }
-    const openingPaid = before.filter((date) => !unpaid.has(date)).map((date) => ({ date, amountMinor: junta?.openingPaid?.find((one) => one.date === date)?.amountMinor ?? quotaMinor }));
+    const openingPaid = before.filter((date) => !unpaid.has(date)).map((date) => ({ date, amountMinor: conCuota(junta?.openingPaid?.find((one) => one.date === date)?.amountMinor) }));
     const saved = store.upsertJunta({
       ...(junta ? { id: junta.id } : {}), name: name.trim(), currency, quotaMinor, dates, turnOn: turn || undefined, turnPaid: turnPaid === "aparte" ? "aparte" : undefined,
       openingPaid: openingPaid.length ? openingPaid : undefined,
