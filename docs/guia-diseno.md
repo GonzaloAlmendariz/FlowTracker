@@ -196,7 +196,8 @@ cambia. `DetailSheet` ya lo trae; una capa propia llama a `useAtras`.
 
 Todo lo que se toca contesta al presionarlo, porque la app quita el destello de
 Safari: la cápsula se hunde a 0.97 y cambia de tono, la fila sólo cambia de tono.
-Un control nuevo se suma a la lista de `37-botones.css`, sección 2. Una lista de
+Un control nuevo ya cambia de tono por la regla general de `37-botones.css`; si es
+una cápsula, se suma además a la lista de la sección 2. Una lista de
 acciones repetidas abre una fila a la vez y resume las demás en una línea, como
 "Pagos por confirmar" (`UpcomingDues`).
 

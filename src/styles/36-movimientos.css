@@ -105,7 +105,8 @@
 :root[data-theme="dark"]:not(#x) .pay-badge.refund { color: color-mix(in srgb, var(--color-data-income) 45%, var(--color-ink-primary)); }
 :root:not(#x) .movement-aside-head .pay-badge.refund { display: flex; align-items: center; width: max-content; margin-bottom: var(--space-1); }
 .pay-badge.refund > svg { width: var(--space-3); height: var(--space-3); margin-inline-end: var(--space-1); vertical-align: -1px; }
-.transaction-row .transaction-icon:has(> .tx-refund-mark) { position: relative; }
+/* Al elegir varios, la marca de elegido va encima del ícono y este no la tapa. */
+.transaction-row:not(.selectable) .transaction-icon:has(> .tx-refund-mark) { position: relative; }
 .transaction-icon > .tx-refund-mark {
   position: absolute; right: -5px; bottom: -5px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%;
   background: var(--color-data-income-ink); color: var(--color-surface-paper); box-shadow: 0 0 0 2px var(--color-surface-paper);
