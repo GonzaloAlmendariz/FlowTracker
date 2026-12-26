@@ -119,7 +119,7 @@ export function FirstBalancesForm({ doc, onLater, onSaved }: { doc: ProfileDocum
       balances: parsed as { id: string; balanceMinor: number }[],
       wallets: bank && chosen.length ? { instrumentIds: chosen, accountId: bank.id } : undefined
     });
-    if (!saved) fail(accounts[0].id, store.getSnapshot().notice?.message ?? "No se pudo guardar.");
+    if (!saved) fail(accounts[0].id, store.getSnapshot().notice?.message ?? "No se guardó el cambio. Inténtalo otra vez.");
     else onSaved?.();
   };
 

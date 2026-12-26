@@ -12,6 +12,7 @@ import { daysBetween, financialMonthKeyOf } from "./dates";
 import { houseCycle, houseUpcoming } from "./houseCycle";
 import { houseAvailable } from "./houseInsight";
 import { ruleCurrency } from "./readings";
+import { memoPorTexto } from "./memo";
 import { householdCommonAccountId, isLive, movementCurrency, normalizeForMatch, upcomingDues } from "./selectors";
 
 export interface GastoEnCurso {
@@ -36,7 +37,8 @@ const VENTANA_DEL_FIJO = 15;
 const COMPRAS_PARA_COMPARAR = 5;
 
 const palabras = (texto: string) => normalizeForMatch(texto).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-const nombre = (texto: string | undefined) => palabras(texto ?? "").join(" ");
+const enPalabras = memoPorTexto((texto) => palabras(texto).join(" "));
+const nombre = (texto: string | undefined) => enPalabras(texto ?? "");
 /* «Pago de celular», «Recibo de luz»: lo que se escribe antes del nombre. */
 const PREVIAS = new Set(["pago", "recibo", "plan", "cuota", "mensualidad", "servicio", "de", "del", "la", "el"]);
 

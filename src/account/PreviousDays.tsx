@@ -10,7 +10,7 @@ import type { ProfileDocument } from "../data/model";
 import { store } from "../state/useStore";
 import { IconOpen } from "../visual-kit/icons";
 import { account } from "./controller";
-import { DayReturn } from "./DayReturn";
+import { DayReturnToday } from "./DayReturn";
 import { mensajeParaLaPersona, type CopiaAnterior } from "./session";
 
 const LIMA = "America/Lima";
@@ -118,7 +118,7 @@ export function PreviousDays({ profileId, shared = false, inicial, onReturn }: {
       {elegida && <DetailSheet open={abierta} title={enTitulo(elegida.copia.storedAt)} onClose={() => setAbierta(false)}>
         {error && <p className="form-error" role="alert">{error}</p>}
         {elegida.documento
-          ? <DayReturn ahora={store.getSnapshot().document} antes={elegida.documento} shared={shared} accion="Volver a ese día" onAccion={volver} />
+          ? <DayReturnToday antes={elegida.documento} shared={shared} accion="Volver a ese día" onAccion={volver} />
           : !error && (
             <div className="day-return is-loading" role="status" aria-label="Comparando ese día con hoy">
               <div className="day-return-figures" aria-hidden="true"><div /><div /><div /></div>

@@ -5,7 +5,7 @@
  * registrado — y eso es exactamente lo que nadie perdona.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ensureSharedProfiles, reconcileHouses, translateSharedIn, mergeRemoteIntoLocal, loadSession, saveSession, clearSession, fetchRemote, mensajeParaLaPersona } from "../session";
+import { ensureSharedProfiles, reconcileHouses, translateSharedIn, mergeRemoteIntoLocal, loadSession, saveSession, clearSession, fetchRemote, limiteDe, mensajeParaLaPersona } from "../session";
 import { emptyDoc, expense } from "../../data/__tests__/helpers";
 import type { ProfileDocument } from "../../data/model";
 
@@ -218,5 +218,28 @@ describe("translateSharedIn — el libro de la casa cruza con los nombres de cad
   it("sin mapa no toca nada", () => {
     const d = doc();
     expect(translateSharedIn(d, undefined, "casa")).toBe(d);
+  });
+});
+
+/* Una conexión que se abre y no contesta dejaba la app en «Sincronizando» (R-05). */
+describe("el servidor no contesta", () => {
+  it("se espera más con un libro grande, y siempre hay un límite", () => {
+    expect(limiteDe(undefined)).toBe(30_000);
+    expect(limiteDe("x".repeat(2_000_000))).toBe(230_000);
+  });
+
+  it.each([
+    ["sin respuesta", () => Promise.reject(new DOMException("tarde", "TimeoutError"))],
+    ["respuesta a medias", () => Promise.resolve({ status: 200, ok: true, headers: new Headers(), json: () => Promise.reject(new DOMException("tarde", "TimeoutError")) })]
+  ])("%s: es falta de conexión y se reintenta", async (_que, responder) => {
+    const pedido = vi.fn((_url: string, _init: RequestInit) => responder());
+    vi.stubGlobal("fetch", pedido);
+    vi.stubGlobal("window", { location: { origin: "https://flowtracker.example", protocol: "https:" } });
+    vi.stubGlobal("location", { origin: "https://flowtracker.example", protocol: "https:" });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await expect(fetchRemote("un-codigo")).rejects.toMatchObject({ code: "offline" });
+      expect(pedido.mock.calls[0]![1].signal).toBeInstanceOf(AbortSignal);
+    } finally { vi.unstubAllGlobals(); vi.restoreAllMocks(); }
   });
 });

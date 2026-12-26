@@ -33,6 +33,7 @@ import { colorVar } from "../visual-kit/categoryVisual";
 import { KpiTile } from "./KpiTile";
 import { Select } from "./Select";
 import { DateField } from "./DateField";
+import { useEnElSaldo } from "./EnElSaldo";
 import { IconField } from "./IconField";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
@@ -589,7 +590,7 @@ function AccountDetail({ doc, account, activity, returned = false, canMove, onAd
           <ul className="task-row-list">
             {recent.map((item) => {
               const incoming = item.legs.every((leg) => leg.direction === "in");
-              const kindLabel = item.kind === "income" ? "Ingreso" : item.kind === "expense" ? "Gasto" : "Transferencia";
+              const kindLabel = item.kind === "income" ? "Ingreso" : item.kind === "expense" ? (item.refund ? "Reembolso" : "Gasto") : "Transferencia";
               return (
                 <li key={item.id} className="task-row-item">
                   <div className="task-row account-move-row">
@@ -651,6 +652,7 @@ function ContributeForm({ doc, household, onDone }: { doc: ProfileDocument; hous
   const [error, setError] = useState<string | undefined>();
   const formId = useId();
   const fromAccount = accounts.find((account) => account.id === from);
+  const enSaldo = useEnElSaldo(doc, from, todayISO());
 
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -658,7 +660,7 @@ function ContributeForm({ doc, household, onDone }: { doc: ProfileDocument; hous
     if (!minor || minor <= 0) { setError("Ingresa un monto mayor que cero."); focusFirstInvalid(event.currentTarget); return; }
     const saved = store.addContribution({
       amountMinor: minor, date: todayISO(), fromAccountId: from,
-      toProfileId: household.id, note: `Aporte a ${enFrase(household.name)}`
+      toProfileId: household.id, note: `Aporte a ${enFrase(household.name)}`, inBalance: enSaldo.inBalance
     });
     if (!saved) { setError(store.getSnapshot().notice?.message ?? "No se pudo registrar el aporte."); return; }
     setAmount(""); setError(undefined); onDone();
@@ -678,6 +680,7 @@ function ContributeForm({ doc, household, onDone }: { doc: ProfileDocument; hous
         <span className="input-affix"><b>{simboloDeMoneda(currency)}</b><input id={`${formId}-amount`} type="text" inputMode="decimal" value={amount} onChange={(event) => { setAmount(event.target.value); setError(undefined); }} placeholder="0.00" aria-label="Monto del aporte" /></span>
         <FieldError id={`${formId}-amount-error`}>{error}</FieldError>
       </div>
+      {enSaldo.campo}
       <p className="household-rule">Se registra en {household.name} como aporte tuyo, sin mostrar la cuenta de origen.</p>
       <HojaPie><button type="submit" className="button-primary">Registrar aporte</button></HojaPie>
     </form>

@@ -11,12 +11,13 @@ import type { LoanDue, ProfileDocument } from "../data/model";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda, type Minor } from "../data/money";
 import { addDays, addMonths, compareISO, dayInMonthOf, dayOfMonth, daysBetween, todayISO } from "../data/dates";
 import { loanPlan } from "../data/loanPlan";
-import { checkpointAt, loanDisbursement, loanHasPayments, loanReading, loanSchedule, monthlyRateFromAnnual } from "../data/selectors";
+import { loanDisbursement, loanHasPayments, loanReading, loanSchedule, monthlyRateFromAnnual } from "../data/selectors";
 import { monthLabelShort, withDate } from "../data/format";
 import { dateLabel } from "../state/display";
 import { accountViews } from "../state/views";
 import { IconAdd, IconClose } from "../visual-kit/icons";
 import { DateField } from "./DateField";
+import { useEnElSaldo } from "./EnElSaldo";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { HojaPie } from "./HojaPie";
 import { OverdueFields, overdueDraft, readOverdue } from "./OverdueForm";
@@ -273,8 +274,7 @@ export function LoanForm({ doc, loan, onDone }: { doc: ProfileDocument; loan?: L
   /* Un saldo guardado después de recibir el dinero ya lo trae: la cuenta no sube.
      Sin saldo guardado manda el inicial, y ahí lo rechaza `upsertLoan`. */
   const receiving = intoAccount ? doc.accounts.find((account) => account.id === receivedIn) : undefined;
-  const savedOn = receiving ? checkpointAt(receiving.checkpoints)?.date : undefined;
-  const alreadyInBalance = receiving && savedOn && compareISO(receivedOn, savedOn) < 0 ? receiving : undefined;
+  const enSaldo = useEnElSaldo(doc, receiving?.id ?? "", receivedOn, disbursement?.to.id === receivedIn ? disbursement : undefined);
 
   const balanceMinor = parseMoneyToMinor(balance || "0", currency);
   const typedReceived = receivedAmount.trim() ? parseMoneyToMinor(receivedAmount, currency) : balanceMinor;
@@ -337,10 +337,11 @@ export function LoanForm({ doc, loan, onDone }: { doc: ProfileDocument; loan?: L
       variable: forma === "monthly" && varies === "variable" ? true : undefined,
       // Las cuotas ya conocidas de meses pasados siguen siendo las que se pagaron.
       installmentsOn: forma !== "monthly" ? undefined : varies === "variable" ? loan?.installmentsOn : loan?.installmentsOn?.filter((one) => one.month < today.slice(0, 7))
-    }, intoAccount ? { accountId: receivedIn, amountMinor: typedReceived ?? 0, date: receivedOn } : null);
+    }, intoAccount ? { accountId: receivedIn, amountMinor: typedReceived ?? 0, date: receivedOn, inBalance: enSaldo.inBalance } : null);
     if (!saved) {
       const message = store.getSnapshot().notice?.message ?? "No se pudo guardar el préstamo.";
-      setErrors(intoAccount ? { receivedIn: message } : byPerson ? { person: message } : { name: message });
+      store.clearNotice();
+      setErrors(loan && (balanceMinor ?? 0) < loan.openingBalanceMinor && /^El saldo inicial es menor/.test(message) ? { balance: message } : intoAccount ? { receivedIn: message } : byPerson ? { person: message } : { name: message });
       return;
     }
     onDone();
@@ -387,9 +388,9 @@ export function LoanForm({ doc, loan, onDone }: { doc: ProfileDocument; loan?: L
           <div className={`field ${errors.receivedOn ? "is-error" : ""}`}>
             <span>Fecha de recepción</span>
             <DateField value={receivedOn} onChange={(value) => { setReceivedOn(value); clear("receivedOn"); }} ariaLabel="Fecha en que se recibió el dinero" invalid={Boolean(errors.receivedOn)} describedBy={errors.receivedOn ? `${formId}-received-on-error` : undefined} />
-            {alreadyInBalance && <small className="field-hint">El saldo de {alreadyInBalance.name} guardado el {withDate(dateLabel, savedOn!)} ya incluye este dinero y no cambia.</small>}
             <FieldError id={`${formId}-received-on-error`}>{errors.receivedOn}</FieldError>
           </div>
+          {enSaldo.campo}
         </>
       )}
       {!byPerson && <Segmento label="Dato del costo" value={costBy} options={[["total", "Total por devolver"], ["rate", "Tasa anual"]]} onPick={(value) => { setCostBy(value); clear("balance", "rate"); }} />}

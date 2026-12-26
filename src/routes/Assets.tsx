@@ -83,7 +83,7 @@ function AssetDetail({ asset, today, onNotify, onDone }: { asset: Asset; today: 
       </div>
       <ValueForm currency={asset.currency} submitLabel="Guardar valor" withIdentity={false} initial={history[0]?.valueMinor}
         onSubmit={({ valueMinor, date }) => {
-          if (!store.valueAsset(asset.id, valueMinor, date)) return store.getSnapshot().notice?.message ?? "No se pudo guardar.";
+          if (!store.valueAsset(asset.id, valueMinor, date)) return store.getSnapshot().notice?.message ?? "No se guardó el cambio. Inténtalo otra vez.";
           onNotify(`Valor de ${asset.name} actualizado.`, true);
           onDone();
           return undefined;

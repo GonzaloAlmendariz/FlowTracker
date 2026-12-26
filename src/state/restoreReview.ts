@@ -2,6 +2,7 @@
  * lo que hay ahora. Se lee antes de reemplazar nada. */
 import type { ProfileDocument, Registry } from "../data/model";
 import { backfillDocument } from "../data/migrate";
+import { deviceOwnerId, housemateIds } from "../data/ownership";
 import { dayChanges, sinCambios } from "./dayChanges";
 import type { RestorePlan } from "./store";
 
@@ -45,4 +46,18 @@ export function restoreReview(plan: RestorePlan, registry: Registry, documentOf:
     return document ? [{ id: profile.id, name: profile.name, value: "No está en el respaldo", detail: `Se quita con ${movimientos(vivos(document))}` }] : [];
   });
   return [...filas.filter((f) => !f.integrante), ...fuera, ...filas.filter((f) => f.integrante)].map(({ integrante: _, ...fila }: RestoreRow & { integrante?: boolean }) => fila);
+}
+
+/** De quién es el respaldo, si es de otra persona: quien usa este aparato no está en él
+ *  con sus propios datos. Con el perfil de aquí sin movimientos no hay nada que
+ *  confundir: es la forma de llevar un respaldo a una cuenta o a un aparato nuevos. */
+export function respaldoAjeno(plan: RestorePlan, registry: Registry, documentOf: (id: string) => ProfileDocument | undefined): { de: string; aqui: string } | null {
+  const archivo = plan.backup.registry;
+  const mio = registry.profiles.find((p) => p.id === deviceOwnerId(registry));
+  const suyo = archivo.profiles.find((p) => p.id === deviceOwnerId(archivo));
+  if (!mio || !suyo || mio.id === suyo.id) return null;
+  const propio = archivo.profiles.some((p) => p.id === mio.id && !p.remote) && !housemateIds(archivo).has(mio.id);
+  const documento = documentOf(mio.id);
+  if (propio || !documento || !vivos(documento)) return null;
+  return { de: suyo.name.trim() || "otra persona", aqui: mio.name.trim() || "este aparato" };
 }

@@ -416,7 +416,7 @@ export function RuleForm({ doc, type, onDone, rule, initialLabel = "", initial, 
       endDate: termina ? endDate : undefined
     });
     if (!saved) {
-      setErrors({ label: store.getSnapshot().notice?.message ?? "No se pudo guardar." });
+      setErrors({ label: store.getSnapshot().notice?.message ?? "No se guardó el cambio. Inténtalo otra vez." });
       return;
     }
     if (!rule) { setLabel(""); setAmount(""); setDueDay(""); }

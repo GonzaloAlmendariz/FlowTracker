@@ -18,7 +18,7 @@ export interface DayChanges {
 const MARCAS = new Set(["updatedAt", "createdAt", "fieldUpdatedAt", "bornAt", "deletedAt"]);
 
 /** El contenido en un orden fijo de claves, sin marcas ni ausentes. */
-const contenido = (valor: unknown): string => JSON.stringify(valor, (clave, v: unknown) => {
+export const contenido = (valor: unknown): string => JSON.stringify(valor, (clave, v: unknown) => {
   if (MARCAS.has(clave)) return undefined;
   if (v && typeof v === "object" && !Array.isArray(v)) return Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)));
   return v;
@@ -45,7 +45,7 @@ const NOMBRES: Record<Exclude<SyncArrayKey, "movements">, string> = {
 };
 
 const vivos = <T extends Versioned>(lista: readonly T[] | undefined) => new Map((lista ?? []).filter((r) => r.deletedAt == null).map((r) => [r.id, r]));
-const masNuevoPrimero = (a: Movement, b: Movement) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt;
+export const masNuevoPrimero = (a: Movement, b: Movement) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt;
 
 export function dayChanges(ahora: ProfileDocument, antes: ProfileDocument): DayChanges {
   const hoy = vivos(ahora.movements);

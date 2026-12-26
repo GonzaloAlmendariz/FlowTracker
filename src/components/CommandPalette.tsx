@@ -257,7 +257,7 @@ export function CommandPalette({ open, onOpenChange, onNavigate, onAdd, onSearch
         <button type="button" className="cmdk-cerrar" onClick={() => onOpenChange(false)}>Cerrar</button>
       </div>
       <Command.List key={query} className="cmdk-list">
-        {!quick && <Command.Empty className="cmdk-empty">Sin coincidencias.</Command.Empty>}
+        {!quick && <Command.Empty className="cmdk-empty">Sin coincidencias. Prueba con otro nombre, monto o sección.</Command.Empty>}
         {quick && onDraft && (
           <Command.Group heading={quick.type === "income" ? "Registrar ingreso" : "Registrar gasto"} className="cmdk-group">
             <Command.Item value="registrar" className="cmdk-item cmdk-quick" onSelect={() => run(() => onDraft({ ...quick, description: quick.description || undefined }))}>

@@ -29,7 +29,7 @@ import { HouseholdSyncSettings } from "../sync/household/surfaces";
 import { usePersonalSync } from "../sync/personal/usePersonalSync";
 import { householdSync } from "../sync/household/session";
 import { AccountSettings, AtajosSettings, EspaciosCompartidos } from "../account/surfaces";
-import { DayReturn } from "../account/DayReturn";
+import { DayReturnToday } from "../account/DayReturn";
 import { PreviousDays } from "../account/PreviousDays";
 import { EstadoRespaldo, resumenDelRespaldo, useRespaldo } from "../account/EstadoRespaldo";
 import { VoucherPhotos } from "../components/VoucherPhotos";
@@ -287,7 +287,7 @@ export function SettingsView({ tab: requested, onTab, document, theme, setTheme,
               const data = await readBackupFile(file);
               const suyo = data.profileId !== document.profileId ? profiles.find((profile) => profile.id === data.profileId) : undefined;
               if (suyo) throw new Error(`Ese respaldo es de "${suyo.name}". Abre ese perfil y restáuralo ahí.`);
-              return { data, movementCount: data.movements.filter((movement) => movement.deletedAt == null).length, detail: <DayReturn ahora={store.getSnapshot().document} antes={data} shared={Boolean(houseMemberIds)} /> };
+              return { data, movementCount: data.movements.filter((movement) => movement.deletedAt == null).length, detail: <DayReturnToday antes={data} shared={Boolean(houseMemberIds)} /> };
             }}
             onRestore={onRestore}
             onReset={houseMemberIds ? undefined : onReset}

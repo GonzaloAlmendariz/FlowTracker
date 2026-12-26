@@ -9,7 +9,8 @@
 import { fundirRegistro } from "./camposMarcados";
 import { ahora } from "../lib/reloj";
 import { repararDocumento } from "./reparar";
-import { SYNC_ARRAYS, type Preferences, type Profile, type ProfileDocument, type Registry, type Versioned } from "../data/model";
+import { capturaDelGasto } from "../data/captures";
+import { SYNC_ARRAYS, type Movement, type Preferences, type Profile, type ProfileDocument, type Registry, type Versioned } from "../data/model";
 
 // Total order over two versions of the same record: newer updatedAt wins; on a tie a
 // delete wins over a live edit; on a further tie the larger JSON serialization wins
@@ -41,6 +42,16 @@ export function sinRepetir<T extends Versioned>(filas: T[]): T[] {
   return [...queda.values()];
 }
 
+/** El mismo gasto del atajo confirmado en dos aparatos sin sincronizar: en uno, personal, y
+ *  en el otro, de la casa. Llevan el mismo id y son dos altas. Queda la de la casa, que tiene
+ *  su otra mitad en ese libro: con la personal, la casa contaba un gasto que nadie había pagado. */
+function altaEnLaCasa<T extends Versioned>(x: T, y: T): T | undefined {
+  const [a, b] = [x, y] as unknown as Partial<Movement>[];
+  if (!capturaDelGasto(x.id) || a.createdAt === b.createdAt || Boolean(a.linkId) === Boolean(b.linkId)) return undefined;
+  const deLaCasa = a.linkId ? x : y;
+  return deLaCasa.deletedAt == null ? deLaCasa : undefined;
+}
+
 // Merge two lists of versioned records by id under the total order above — field by field
 // when the records say when each field was written (`camposMarcados.ts`). Tombstones
 // are retained (never resurrected) so a delete on one device propagates.
@@ -48,7 +59,7 @@ export function mergeById<T extends Versioned>(local: T[], remote: T[]): T[] {
   const winner = new Map<string, T>();
   for (const rec of [...sinRepetir(local), ...sinRepetir(remote)]) {
     const cur = winner.get(rec.id);
-    winner.set(rec.id, cur ? fundirRegistro(cur, rec, better) : rec);
+    winner.set(rec.id, cur ? altaEnLaCasa(cur, rec) ?? fundirRegistro(cur, rec, better) : rec);
   }
   return [...winner.values()];
 }

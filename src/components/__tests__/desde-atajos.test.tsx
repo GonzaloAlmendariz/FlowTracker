@@ -31,7 +31,7 @@ const categories = [
   { id: "taxi", name: "Taxi", emoji: "🚕", color: "olive", icon: () => null, isIncome: false },
   { id: "super", name: "Supermercado", emoji: "🛒", color: "olive", icon: () => null, isIncome: false }
 ] as unknown as DisplayCategory[];
-const llegada = new Date(2026, 11, 20, 9, 41).getTime();
+const llegada = Date.UTC(2026, 11, 20, 14, 41); // 9:41 a. m. en Lima
 /* «hoy» para estas pruebas es el día en que llegaron los gastos de ejemplo. */
 beforeAll(() => { vi.useFakeTimers({ now: new Date(2026, 11, 20, 15, 0), toFake: ["Date"] }); });
 afterAll(() => { vi.useRealTimers(); });

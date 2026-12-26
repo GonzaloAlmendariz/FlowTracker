@@ -7,7 +7,7 @@ import type { Category, CategoryGroup, Movement, PaidWith, ProfileDocument, Recu
 import { addDays, compareISO } from "../data/dates";
 import { HOUSE_GROUP_ID } from "../data/groupPlan";
 import { recurringOccurrenceDates } from "../data/recurrenceSchedule";
-import { categoryLimitOn, DUES_LOOKBACK_DAYS, isUndatedRule, partialPayments, recurrenceMatches } from "../data/selectors";
+import { categoryLimitOn, duesFloor, isUndatedRule, partialPayments, recurrenceMatches } from "../data/selectors";
 import { validateDocumentIntegrity, validateProfileAccountHolders } from "../data/validate";
 
 
@@ -161,6 +161,11 @@ export function goalReturnPlan(doc: ProfileDocument, goalId: string, reservedMin
   return remaining === 0 ? plan : [];
 }
 
+/** Otro aparato lo eliminó con su formulario abierto aquí: guardarlo no lo
+ *  devolvía y la app decía que sí (R-07). */
+export const yaEliminado = (lista: readonly { id: string; deletedAt?: number }[], id: string | undefined): boolean =>
+  id != null && lista.some((r) => r.id === id && r.deletedAt != null);
+
 export function prepareDocument(document: ProfileDocument, profileId: string, registry: Registry): { document: ProfileDocument; error?: string } {
   const profile = registry.profiles.find((candidate) => candidate.id === profileId);
   const sharedMembers = profile?.kind === "shared" ? [...new Set(profile.linkedProfileIds ?? [])] : [];
@@ -288,7 +293,7 @@ export function editRecurringRule(doc: ProfileDocument, id: string, patch: Parti
   const changes = MATCHING_FIELDS.some((field) => before[field] !== after[field]);
   const tied = new Set<string>();
   if (changes && before.deletedAt == null && !isUndatedRule(before)) {
-    const floor = addDays(today, -DUES_LOOKBACK_DAYS);
+    const floor = duesFloor(today, before.type);
     const dates = recurringOccurrenceDates(before, addDays(today, 31)).filter((date) => compareISO(date, floor) >= 0);
     /* Sólo los que calzan por concepto: uno que coincide apenas en monto y fecha
        puede ser otra cosa, y atarlo lo volvería un error permanente. */
@@ -314,7 +319,7 @@ export function sinReabrirElFijo(doc: ProfileDocument, movementId: string, t: nu
   const paid = doc.movements.find((m) => m.id === movementId);
   const rule = paid?.kind === "expense" ? doc.recurringRules.find((r) => r.id === paid.recurringRuleId && r.deletedAt == null) : undefined;
   if (!paid || !rule || isUndatedRule(rule)) return doc.recurringRules;
-  const dates = recurringOccurrenceDates(rule, addDays(paid.date, 45)).filter((date) => compareISO(date, addDays(paid.date, -DUES_LOOKBACK_DAYS)) >= 0);
+  const dates = recurringOccurrenceDates(rule, addDays(paid.date, 45)).filter((date) => compareISO(date, duesFloor(paid.date, rule.type)) >= 0);
   const settled = [...recurrenceMatches(doc, rule, dates)].find(([, match]) => "movementId" in match && match.movementId === movementId)?.[0];
   if (!settled) return doc.recurringRules;
   return doc.recurringRules.map((r) => (r.id === rule.id ? { ...r, skippedDates: [...new Set([...(r.skippedDates ?? []), settled])].sort(), updatedAt: t } : r));

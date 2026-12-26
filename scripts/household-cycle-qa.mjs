@@ -26,8 +26,10 @@ const record = (id, passed, evidence) => checks.push({ id, passed: Boolean(passe
 
 const seed = () => {
   const now = Date.now();
-  const hoy = new Date();
-  const iso = (d) => d.toISOString().slice(0, 10);
+  /* «Hoy» es el de Lima, como en la app. Con el del servidor (UTC), un 26 después
+     de las 7 p. m. del 25 la semilla caía en un ciclo que para la app no empezó. */
+  const hoy = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Lima" }));
+  const iso = (d) => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
   // Anclado al ciclo vigente, no al mes: el día 26 del mes en curso si ya pasó,
   // y si no el del anterior. Así la semilla vale cualquier día que se corra.
   const abre = new Date(hoy); abre.setDate(26);

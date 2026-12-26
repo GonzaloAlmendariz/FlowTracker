@@ -101,7 +101,7 @@ import { DebtPlanner } from "./components/DebtPlanner";
 import { MonthReport } from "./components/MonthReport";
 import type { MovementsFilter } from "./components/Movements";
 import { LecturasLink } from "./components/LecturasLink";
-import { useGlobalShortcuts, ShortcutsHelp } from "./components/Shortcuts";
+import { tecladoOcupado, useGlobalShortcuts, ShortcutsHelp } from "./components/Shortcuts";
 import type { MovementDraft, RefundForm, TransferForm } from "./components/TransactionDialog";
 import { AvisoDeLaApp, type Aviso } from "./components/AvisoDeLaApp";
 import { categoriasFrecuentes, frequentPaymentKeys, gastosQueRepites, nombresUsados } from "./state/paymentChoices";
@@ -113,7 +113,8 @@ import { pedirFicha } from "./state/fichaPedida";
 import { houseSpendTotal } from "./data/houseInsight";
 import { proponerSubcategoria } from "./data/subcategoria";
 import { categoryRuleFor, isHouseAdvanceLeg, refundables, upcomingDues, type Refundable } from "./data/selectors";
-import { compareISO, addMonths, financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO } from "./data/dates";
+import { avisoDeArchivadas } from "./data/archivadas";
+import { compareISO, addMonths, financialMonthKeyOf, financialMonthRange, isWithinRange, nowTimeHM, todayISO } from "./data/dates";
 import { OUTLOOK_EVENT_DAYS, outlookEvents, paydayOutlook, salaryRulesOf } from "./data/outlook";
 import { personalCycleView } from "./data/personalCycle";
 import { cyclePlan, groupAmount, groupPlan } from "./data/groupPlan";
@@ -369,7 +370,7 @@ export default function App() {
   const usedNames = useMemo(() => nombresUsados(doc.movements), [doc.movements]);
   /* La hora se lee al abrir el formulario: con él abierto, nada cambia de lugar. */
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const horaAlAbrir = useMemo(() => new Date().toTimeString().slice(0, 5), [dialogOpen]);
+  const horaAlAbrir = useMemo(() => nowTimeHM(), [dialogOpen]);
   const repetidos = useMemo(() => gastosQueRepites(doc, todayISO(), horaAlAbrir), [doc, horaAlAbrir]);
   /* Con qué pagas más y a qué cuenta te entra más, en los mismos 120 días: ordena la fila de la forma de pago. */
   const frequentPayments = useMemo(() => {
@@ -906,7 +907,7 @@ export default function App() {
       /* Un gasto ya guardado que pasa a la casa: las piernas nuevas lo reemplazan
          en el mismo acto, y sus vouchers van con él. */
       const original = editing ? store.getSnapshot().document.movements.find((movement) => movement.id === editing.id) : undefined;
-      if (editing && !original) return "Ese gasto ya no está.";
+      if (editing && !original) return "Ese gasto ya no existe. Pudo eliminarse en otro aparato.";
       const amountMinor = parseMoneyToMinor(form.amount, currency);
       if (amountMinor == null || amountMinor <= 0) return "Ingresa un monto mayor que cero.";
       /* La lavadora de la casa se paga en doce igual que cualquier compra.
@@ -967,7 +968,7 @@ export default function App() {
       return (editing
         ? revisado ? "Gasto completo y revisado." : "Movimiento actualizado."
         /* Con otra fecha puede no salir en la lista que se está viendo: se dice. */
-        : `${form.type === "income" ? "Ingreso" : "Gasto"} guardado${form.type === "expense" ? enSubcategoria(saved.categories, form) : ""}${form.date === todayISO() ? "" : ` con fecha ${sinPuntoFinal(dayMonthLabel(form.date))}`}.`) + limitText;
+        : `${form.type === "income" ? "Ingreso" : "Gasto"} guardado${form.type === "expense" ? enSubcategoria(saved.categories, form) : ""}${form.date === todayISO() ? "" : ` con fecha ${sinPuntoFinal(dayMonthLabel(form.date))}`}.`) + (editing ? avisoDeArchivadas(doc, saved) : "") + limitText;
     });
     if (ok) quitarVouchers(form.removedVouchers);
     return ok ? null : store.getSnapshot().notice?.message ?? "No se pudo guardar el movimiento.";
@@ -989,10 +990,9 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "z") return;
-      /* Dentro de un campo, ⌘Z es del campo: deshace lo tecleado, no el libro. */
-      const target = e.target as HTMLElement | null;
-      if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
-      if (document.querySelector(".dialog-backdrop:not(.is-leaving)")) return;
+      /* Dentro de un campo, ⌘Z es del campo: deshace lo tecleado, no el libro. Con una
+         hoja abierta, deshacía un registro que no estaba a la vista. */
+      if (tecladoOcupado(e.target)) return;
       if (!store.getSnapshot().canUndo) return;
       e.preventDefault();
       undoLast();
@@ -1031,17 +1031,19 @@ export default function App() {
   }, [deshacerAccion]);
 
   const bulkDelete = useCallback((ids: string[]) => {
+    const antes = store.getSnapshot().document;
     const result = store.removeMovements(ids);
     setToast(result
-      ? { message: `${result.changed} ${result.changed === 1 ? "movimiento eliminado" : "movimientos eliminados"}${result.skipped ? `. ${result.skipped} de la casa o con reembolsos se eliminan uno por uno` : ""}.`, action: deshacerAccion() }
+      ? { message: `${result.changed} ${result.changed === 1 ? "movimiento eliminado" : "movimientos eliminados"}${result.skipped ? `. ${result.skipped} de la casa o con reembolsos se eliminan uno por uno` : ""}.${avisoDeArchivadas(antes, store.getSnapshot().document)}`, action: deshacerAccion() }
       : { message: store.getSnapshot().notice?.message ?? "No se pudieron eliminar.", tone: "error" });
     return Boolean(result);
   }, [deshacerAccion]);
 
   const deleteMovement = useCallback((id: string) => {
+    const antes = store.getSnapshot().document;
     const removed = store.removeMovement(id);
     setToast(removed
-      ? { message: "Movimiento eliminado.", action: deshacerAccion() }
+      ? { message: `Movimiento eliminado.${avisoDeArchivadas(antes, store.getSnapshot().document)}`, action: deshacerAccion() }
       : { message: store.getSnapshot().notice?.message ?? "No se pudo eliminar el movimiento.", tone: "error" });
     return removed;
   }, [deshacerAccion]);

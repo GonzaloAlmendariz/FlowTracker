@@ -17,7 +17,7 @@ import { formatMoney, parseMoneyToMinor, parsePercent, simboloDeMoneda, splitMin
 import { monthLabelShort, dayMonthLabel, financialMonthLabel, monthLabelLong, monthName } from "../data/format";
 import { figureLabel } from "../data/figures";
 import { addDays, addMonths, daysBetween, financialMonthKeyOf, financialMonthRange, todayISO } from "../data/dates";
-import { gastosRepetidos } from "../data/gastoRepetido";
+import { aportesRepetidos, gastosRepetidos } from "../data/gastoRepetido";
 import { Cifra } from "./Cifra";
 import { HouseDuplicates } from "./HouseDuplicates";
 import { HOUSE_UPCOMING_DAYS, ciclosDelAbono, houseCycle, houseFund, houseUpcoming, nextDeposits, unrecordedDeposit, type NextDeposit, type HouseUpcoming, type HouseUpcomingRow, type CuotaCycle, type CycleEvent, type HouseCycle, type Partida } from "../data/houseCycle";
@@ -35,6 +35,7 @@ import { MemberAgreement } from "./HouseholdAgreements";
 import { MemberAvatar, type HouseMember } from "./HouseholdHome";
 import { Select } from "./Select";
 import { DateField } from "./DateField";
+import { useEnElSaldo } from "./EnElSaldo";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { cycleChartScale } from "./CycleChart";
 import { HouseFlowChart } from "./HouseFlowChart";
@@ -275,6 +276,7 @@ export function HouseCycleHome({ doc, view, members, onOpenBudget, onOpenAportes
   return (
     <div className="domain-view house-cycle" data-tarjetas={tarjetas} id="household-panel" role="tabpanel" aria-label="Ciclo de la casa">
       <HouseDuplicates doc={doc} pares={gastosRepetidos(doc, view.range)} members={members} />
+      <HouseDuplicates doc={doc} pares={aportesRepetidos(doc, view.range, commonId, you && store.documentOf(you.id) ? you.id : undefined)} members={members} />
       {upcoming && <HouseAvailableCard view={view} available={houseAvailable(upcoming)} hasBudget={partidas.some((partida) => partida.kind === "bolsa")} onOpenUpcoming={upcoming.rows.length > 0 ? () => setAhead(true) : undefined}>
         {saldo && <SaldoLine saldo={saldo} currency={view.currency} onOpen={() => setSaldoOpen(true)} />}
       </HouseAvailableCard>}
@@ -916,7 +918,7 @@ function PartidaEditor({ doc, partida, cycle, currency, members, onDone }: { doc
       if (minor == null || minor < 0) { setError("Escribe un monto válido."); focusFirstInvalid(event.currentTarget); return; }
       const edited = minor !== partida.plannedMinor || scope !== savedScope;
       if (edited && !store.setPlanLine({ id: partida.line.lineId, cycle, ruleId: partida.line.ruleId, label: partida.label, categoryId: partida.categoryId, plannedMinor: minor, included: partida.included }, scope)) {
-        setError(store.getSnapshot().notice?.message ?? "No se pudo guardar."); return;
+        setError(store.getSnapshot().notice?.message ?? "No se guardó el cambio. Inténtalo otra vez."); return;
       }
     }
     const changed = JSON.stringify(split ?? null) !== JSON.stringify(current ?? null);
@@ -925,7 +927,7 @@ function PartidaEditor({ doc, partida, cycle, currency, members, onDone }: { doc
       const lineId = target.lineId ?? (!target.ruleId && !target.movementId
         ? store.getSnapshot().document.householdPlan?.find((line) => line.cycle === cycle && line.label === partida.label && line.deletedAt == null)?.id
         : undefined);
-      if (!store.setPartidaSplit({ ...target, lineId }, split ?? undefined)) { setError(store.getSnapshot().notice?.message ?? "No se pudo guardar."); return; }
+      if (!store.setPartidaSplit({ ...target, lineId }, split ?? undefined)) { setError(store.getSnapshot().notice?.message ?? "No se guardó el cambio. Inténtalo otra vez."); return; }
     }
     onDone();
   };
@@ -1353,6 +1355,7 @@ export function ReturnForm({ houseId, profileId, currency, amountMinor, largest 
   const [date, setDate] = useState(todayISO());
   const [to, setTo] = useState(accounts.find((option) => option.id === chosen?.accountId)?.id ?? accounts[0]?.id ?? "");
   const [error, setError] = useState<string>();
+  const enSaldo = useEnElSaldo(book, to, date);
   const choose = (linkId: string) => {
     const item = returns.find((entry) => entry.linkId === linkId);
     setReturnOf(item?.linkId ?? ""); setError(undefined);
@@ -1366,7 +1369,7 @@ export function ReturnForm({ houseId, profileId, currency, amountMinor, largest 
     if (chosen && minor > chosen.amountMinor) { setError(`Supera el monto por devolver, ${money(chosen.amountMinor, currency)}.`); focusFirstInvalid(event.currentTarget); return; }
     if (!to) { setError("Tu perfil personal no tiene una cuenta en esta moneda."); return; }
     const name = store.getSnapshot().registry.profiles.find((profile) => profile.id === houseId)?.name ?? "la casa";
-    if (!store.addHouseholdSettlement({ sharedProfileId: houseId, memberProfileId: profileId, amountMinor: minor, date, note: `Devolución de ${chosen?.label ?? name}`, target: { kind: "account", id: to }, returnOf: chosen?.linkId })) {
+    if (!store.addHouseholdSettlement({ sharedProfileId: houseId, memberProfileId: profileId, amountMinor: minor, date, note: `Devolución de ${chosen?.label ?? name}`, target: { kind: "account", id: to }, returnOf: chosen?.linkId, inBalance: enSaldo.inBalance })) {
       setError(store.getSnapshot().notice?.message ?? "No se pudo registrar la devolución."); return;
     }
     onDone(`Devolución de ${money(minor, currency)} registrada en ${accounts.find((option) => option.id === to)?.name ?? "tu cuenta"}.`);
@@ -1393,6 +1396,7 @@ export function ReturnForm({ houseId, profileId, currency, amountMinor, largest 
         {accounts.length > 0 && <Select value={to} onChange={(value) => { setTo(value); setError(undefined); }} ariaLabel="Cuenta a la que entra la devolución" options={accounts.map((option) => ({ value: option.id, label: option.name, emoji: option.emoji }))} />}
         <small className="field-hint">Sale de la cuenta común</small>
       </div>
+      {enSaldo.campo}
       <FieldError id={`${formId}-error`}>{error}</FieldError>
       <HojaPie><button className="button-primary" type="submit">Guardar</button></HojaPie>
     </form>

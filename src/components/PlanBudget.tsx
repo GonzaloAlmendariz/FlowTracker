@@ -123,7 +123,7 @@ function BudgetEditor({ doc, monthKey, editing, onClose, display }: {
       : group ? store.upsertCategoryGroup({ id: group.id, name: group.name, budgetMinor: minor > 0 ? minor : undefined })
       : category ? store.upsertCategory({ id: category.id, name: category.name, budgetMinor: minor > 0 ? minor : undefined })
       : false;
-    if (!ok) { setError(store.getSnapshot().notice?.message ?? "No se pudo guardar."); return; }
+    if (!ok) { setError(store.getSnapshot().notice?.message ?? "No se guardó el cambio. Inténtalo otra vez."); return; }
     onClose();
   };
 

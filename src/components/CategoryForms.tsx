@@ -39,7 +39,7 @@ export function GroupForm({ doc, id, currency, limit, onStep, onDone }: { doc: P
     event.preventDefault();
     if (!name.trim()) { setError("Escribe un nombre para la categoría."); return; }
     const ok = store.upsertCategoryGroup({ id: id ?? `pg-${Date.now().toString(36)}`, name: name.trim(), emoji: group?.emoji, colorRole });
-    if (!ok) { setError(store.getSnapshot().notice?.message ?? "No se pudo guardar."); return; }
+    if (!ok) { setError(store.getSnapshot().notice?.message ?? "No se guardó el cambio. Inténtalo otra vez."); return; }
     onDone();
   };
   return (
@@ -115,7 +115,7 @@ export function CategoryForm({ initialName = "", usedMinor, onExpenses, doc, id,
     event.preventDefault();
     if (!name.trim()) { setError("Escribe un nombre para la subcategoría."); return; }
     const ok = store.upsertCategory({ id: id ?? `cat-${Date.now().toString(36)}`, name: name.trim(), emoji: emoji || undefined, colorRole, groupId: group || undefined });
-    if (!ok) { setError(store.getSnapshot().notice?.message ?? "No se pudo guardar."); return; }
+    if (!ok) { setError(store.getSnapshot().notice?.message ?? "No se guardó el cambio. Inténtalo otra vez."); return; }
     onDone();
   };
   return (
