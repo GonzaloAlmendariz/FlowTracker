@@ -29,4 +29,13 @@ describe("recorrido del reparto de la casa", () => {
   it("sin presupuesto no hay recorrido", () => {
     expect(houseRoute({ ...vista([], [0, 0]), plannedMinor: 0 })).toBeNull();
   });
+
+  it("una cuota anterior al ingreso de alguien conserva su propio reparto", () => {
+    const view = { ...vista([{ ...partida("Cama", 20_000), kind: "cuota" }, partida("Luz", 10_000)], [25_000, 5_000]), cuotaShares: [[20_000, 0]] };
+    expect(houseRoute(view)!.steps.map((step) => step.parts)).toEqual([[20_000, 0], [5_000, 5_000]]);
+  });
+
+  it("si los gastos no explican la parte de alguien, no hay recorrido", () => {
+    expect(houseRoute(vista([partida("Luz", 10_000, { mode: "even" })], [9_000, 1_000]))).toBeNull();
+  });
 });

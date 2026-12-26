@@ -24,14 +24,19 @@ export interface HouseRouteData { cycle: string; totalMinor: Minor; steps: House
 /** Los gastos con nombre propio; los demás van juntos. */
 const NOMBRADOS = 6;
 
-export const houseRoute = (view: Pick<HouseCycle, "cycle" | "partidas" | "plannedMinor" | "members">): HouseRouteData | null => {
+export const houseRoute = (view: Pick<HouseCycle, "cycle" | "partidas" | "plannedMinor" | "members" | "cuotaShares">): HouseRouteData | null => {
   if (view.plannedMinor <= 0) return null;
   const ids = view.members.map((member) => member.profileId);
   const included = view.partidas.filter((partida) => partida.included && partida.plannedMinor > 0);
   const ownParts = new Map(included.filter((partida) => partida.line.split).map((partida) => [partida.key, shareOut(partida.plannedMinor, splitWeights(partida.line.split!, ids))]));
+  /* Quien se unió después no participa en las cuotas anteriores: su parte ya viene hecha. */
+  if (view.cuotaShares) view.partidas.filter((partida) => partida.kind === "cuota" && partida.included)
+    .forEach((partida, index) => { if (partida.plannedMinor > 0) ownParts.set(partida.key, view.cuotaShares![index]!); });
   const general = included.filter((partida) => !ownParts.has(partida.key));
   const generalMinor = general.reduce((sum, partida) => sum + partida.plannedMinor, 0);
   const generalOf = view.members.map((member, index) => member.shareMinor - [...ownParts.values()].reduce((sum, parts) => sum + parts[index]!, 0));
+  // Si los gastos no explican la parte de alguien, no se dibuja un reparto que no es.
+  if (generalOf.some((minor) => minor < 0 || (generalMinor === 0 && minor !== 0))) return null;
   /* Lo general se reparte por acumulado: el redondeo de un gasto lo corrige el
      siguiente y el último cierra con la parte exacta. */
   let run = 0;

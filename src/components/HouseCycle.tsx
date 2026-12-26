@@ -451,7 +451,15 @@ function ProximoDeposito({ doc, deposits, members, currency }: { doc: ProfileDoc
   const [showing, setShowing] = useState(false);
   /* Con depósitos de dos ciclos distintos no hay un solo reparto que mostrar. */
   const cycle = deposits.every((entry) => entry.cycle === deposits[0]!.cycle) ? deposits[0]!.cycle : undefined;
-  const route = useMemo(() => (cycle ? houseRoute(houseCycle(doc, cycle, deposits.map(({ row }) => row.profileId), todayISO(), currency)) : null), [doc, cycle, deposits, currency]);
+  const route = useMemo(() => {
+    if (!cycle) return null;
+    // Con todos los integrantes: quien no tiene depósito también cuenta en el reparto.
+    const ids = members.map((member) => member.id);
+    const view = houseCycle(doc, cycle, ids, todayISO(), currency);
+    /* En el ciclo en que alguien se une, cada gasto se reparte según su fecha. */
+    const joining = [...houseJoinsOf(doc, ids).values()].some((join) => join.on >= view.range.startDate);
+    return joining ? null : houseRoute(view);
+  }, [doc, cycle, members, currency]);
   return (
     <section className="house-card house-proximo" aria-label="Próximo depósito">
       <header className="house-section-head"><h2>Próximo depósito</h2>{dates.length > 0 && <span className="house-figure"><small>{dates.map(dayMonthLabel).join(" y ")}</small></span>}</header>
