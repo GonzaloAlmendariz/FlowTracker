@@ -31,3 +31,19 @@ export const memoByDoc = <A extends unknown[], R>(read: (doc: ProfileDocument, .
 /** Lo mismo que `memoByDoc`, sin perder los argumentos opcionales ni su tipo. */
 export const memoLibro = <F extends (doc: ProfileDocument, ...args: never[]) => unknown>(read: F): F =>
   memoByDoc(read as unknown as (doc: ProfileDocument, ...args: unknown[]) => unknown) as unknown as F;
+
+/** Más textos distintos que un libro de muchos años; pasado ese número se empieza de cero. */
+const TEXTOS_GUARDADOS = 20_000;
+
+/** Una lectura que solo depende de un texto. Los nombres se repiten («Pan», «Yape») y
+ *  quitarles las tildes uno por uno, con 5 000 movimientos, detenía cada letra de la búsqueda. */
+export const memoPorTexto = <R>(read: (texto: string) => R): ((texto: string) => R) => {
+  const hechos = new Map<string, R>();
+  return (texto) => {
+    if (hechos.has(texto)) return hechos.get(texto)!;
+    const value = read(texto);
+    if (hechos.size >= TEXTOS_GUARDADOS) hechos.clear();
+    hechos.set(texto, value);
+    return value;
+  };
+};
